@@ -58,6 +58,7 @@ describe('AuthService', () => {
   const mockSessionsService = {
     createSession: vi.fn(),
     removeSessionByToken: vi.fn(),
+    revokeAllSessions: vi.fn(),
   };
   let allowRegistration: string | undefined;
   const mockConfigService = {

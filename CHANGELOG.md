@@ -18,10 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Settings asked for a new password of 8 characters or more, while the API requires 12: one of 8 to 11 was refused only after it was sent.
 - The development setup in the docs starts PostgreSQL and Redis from `docker-compose.dev.yml`, on the ports that `.env.example` points at, and builds the shared packages before `pnpm dev`. `docker-compose.yml` publishes them on 5433 and 6380, so the database commands could not connect.
 
 ### Security
 
+- **A signed-out device stays out.** Revoking a session, **Revoke all other sessions** and a password change left the devices' refresh tokens valid: a revoked device got a new session from `/auth/refresh`, and a new password signed no one out. A session now belongs to its device's sign-in (its refresh-token family), and revoking it revokes the sign-in; a password change signs every other device out. Each access token has a `jti`, so two sign-ins in the same second no longer share one token and one session. Sessions from before this version name no sign-in: revoking one revokes all of the user's refresh tokens, and their devices sign in again when their access token ends.
 - basic-ftp 6.2.6 (from 5.3.1), which Puppeteer reaches only when a proxy variable points its browser download at a `pac+ftp://` URL. It closes two advisories that crash the process: a password with a line break, and a crafted directory listing. Both fixes exist only in the new major; its one breaking change, no data connection to a host other than the server by default, does not touch that use.
 - **No default points at somebody else's domain.** The n8n credential's **API URL** started filled in with `https://your-instance.com/api`, a domain registered by someone else in November 2026, so a workflow run without changing it would send its API key and messages there. It now starts empty. A dashboard built by `docker-compose.production.yml` from an unchanged `.env.production.example` would send every sign-in to `api.yourdomain.com`, a live server that is not ours; the template and the compose defaults now use `example.com` addresses. The n8n node's documentation link and author email were on `multiwa.io`, and web push named `admin@multiwa.id` as its contact. Nobody has registered either domain yet. They now point at the docs site and the repository, and a server that stored the old push contact replaces it when it starts.
 

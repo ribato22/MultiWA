@@ -24,6 +24,7 @@ export class SessionsService {
     accessToken: string,
     ipAddress?: string,
     userAgent?: string,
+    family?: string,
     expiresInDays: number = 7,
   ): Promise<string> {
     const tokenHash = this.hashToken(accessToken);
@@ -40,6 +41,7 @@ export class SessionsService {
         ipAddress: ipAddress || null,
         userAgent: userAgent ? userAgent.substring(0, 255) : null,
         expiresAt,
+        family: family ?? null,
       },
       update: { lastActiveAt: new Date(), expiresAt },
     });
@@ -132,8 +134,16 @@ export class SessionsService {
       throw new NotFoundException('Session not found');
     }
 
-    await prisma.session.delete({ where: { id: sessionId } });
-    this.gateway.disconnectSession(session.tokenHash);
+    // The device's whole sign-in goes: its refresh tokens, or it would refresh straight back in, and the access tokens
+    // it refreshed before this one. A session from before families were kept names none, so every refresh token goes.
+    await prisma.refreshToken.updateMany({
+      where: { userId, revokedAt: null, ...(session.family ? { family: session.family } : {}) },
+      data: { revokedAt: new Date() },
+    });
+    const gone = session.family ? await prisma.session.findMany({ where: { userId, family: session.family } }) : [session];
+    if (session.family) await prisma.session.deleteMany({ where: { userId, family: session.family } });
+    else await prisma.session.delete({ where: { id: sessionId } });
+    for (const s of gone) this.gateway.disconnectSession(s.tokenHash);
     this.logger.log(`Session ${sessionId} revoked for user ${userId}`);
   }
 
@@ -146,7 +156,15 @@ export class SessionsService {
     if (!userId) return 0;
     const where: any = { userId };
     const currentHash = currentToken ? this.hashToken(currentToken) : undefined;
+    const current = currentHash ? await prisma.session.findUnique({ where: { tokenHash: currentHash } }) : null;
+    const keep = current?.userId === userId ? current.family : null;
 
+    // Their refresh tokens go too, or they would refresh straight back in. This device's sign-in stays; one from before
+    // families were kept cannot be told apart, so its refresh token goes as well (it signs in again when its access ends).
+    await prisma.refreshToken.updateMany({
+      where: { userId, revokedAt: null, ...(keep ? { family: { not: keep } } : {}) },
+      data: { revokedAt: new Date() },
+    });
     if (currentHash) where.tokenHash = { not: currentHash };
 
     const result = await prisma.session.deleteMany({ where });

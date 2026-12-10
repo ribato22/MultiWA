@@ -133,7 +133,7 @@ export class AuthController {
   @Roles(...ANY_ROLES)
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Change user password' })
+  @ApiOperation({ summary: 'Change user password', description: 'Signs every other session out, refresh tokens included.' })
   @ApiResponse({ status: 200, description: 'Password changed successfully' })
   @ApiResponse({ status: 400, description: 'Current password incorrect or new password too short' })
   @ApiValidationError()
@@ -141,8 +141,9 @@ export class AuthController {
   async changePassword(
     @Request() req: any,
     @Body() body: { currentPassword: string; newPassword: string },
+    @Headers('authorization') auth: string,
   ) {
-    return this.authService.changePassword(req.user.id, body.currentPassword, body.newPassword);
+    return this.authService.changePassword(req.user.id, body.currentPassword, body.newPassword, auth?.replace('Bearer ', ''));
   }
 
   @Delete('account')
@@ -233,7 +234,7 @@ export class AuthController {
   @Roles(...ANY_ROLES)
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Revoke a specific session' })
+  @ApiOperation({ summary: 'Revoke a specific session', description: "Signs that device out: its refresh tokens are revoked with it." })
   @ApiResponse({ status: 200, description: 'Session revoked' })
   @ApiNotFound('Session')
   @ApiAuthErrors()
@@ -249,7 +250,7 @@ export class AuthController {
   @Roles(...ANY_ROLES)
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Revoke all other sessions', description: 'Revokes every session except the one making this request.' })
+  @ApiOperation({ summary: 'Revoke all other sessions', description: 'Revokes every session except the one making this request, and their refresh tokens.' })
   @ApiResponse({ status: 200, description: 'All other sessions revoked' })
   @ApiAuthErrors()
   async revokeAllSessions(
