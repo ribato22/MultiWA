@@ -1,5 +1,6 @@
 import type {ReactNode} from 'react';
 import Link from '@docusaurus/Link';
+import useBaseUrl from '@docusaurus/useBaseUrl';
 import Layout from '@theme/Layout';
 import Heading from '@theme/Heading';
 import CodeBlock from '@theme/CodeBlock';
@@ -75,7 +76,14 @@ const GROUPS: {title: string; entries: Entry[]}[] = [
       {to: '/architecture/system-architecture', title: 'System architecture', text: 'How the API, worker, dashboard and engines fit together.'},
       {to: '/architecture/database-design', title: 'Database design', text: 'The PostgreSQL schema behind Prisma.'},
       {to: '/architecture/engine-abstraction', title: 'Engine abstraction', text: 'How a WhatsApp client library plugs in.'},
+    ],
+  },
+  {
+    title: 'Project',
+    entries: [
+      {to: '/getting-started/project-overview', title: 'Project overview', text: 'What MultiWA is, what it is not, and how it is built.'},
       {to: '/operations/development', title: 'Development', text: 'Run MultiWA from source and send a pull request.'},
+      {to: '/operations/releasing-and-distribution', title: 'Releases', text: 'How versions, images and packages are published.'},
     ],
   },
 ];
@@ -101,6 +109,7 @@ function EntryLink({to, title, text}: Entry) {
 }
 
 export default function Home(): ReactNode {
+  const searchPage = useBaseUrl('/search');
   return (
     <Layout
       title="Documentation"
@@ -113,11 +122,30 @@ export default function Home(): ReactNode {
           <p className={styles.lead}>
             Run MultiWA on your own server, link your WhatsApp numbers, and build on its REST API, webhooks and SDKs.
           </p>
+          <form className={styles.search} action={searchPage} role="search">
+            <label htmlFor="docs-search" className={styles.visuallyHidden}>
+              Search the documentation
+            </label>
+            <svg
+              className={styles.searchIcon}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+            <input id="docs-search" name="q" type="search" placeholder="Search the docs" />
+            <button type="submit">Search</button>
+          </form>
         </header>
 
         <section className={styles.start} aria-labelledby="start-here">
-          <div>
-            <Heading as="h2" id="start-here" className={styles.groupTitle}>
+          <div className={styles.startSteps}>
+            <Heading as="h2" id="start-here" className={styles.blockTitle}>
               Start here
             </Heading>
             <ol className={styles.steps}>

@@ -1,37 +1,117 @@
 .page {
-  width: min(1120px, 100% - 48px);
+  width: min(1200px, 100% - 48px);
   margin: 0 auto;
-  padding: 64px 0 96px;
+  padding: 80px 0 96px;
 }
 
 .head {
-  max-width: 44rem;
+  max-width: 46rem;
+  margin: 0 auto;
+  text-align: center;
 }
 
 .title {
   margin: 0;
-  font-size: clamp(2.25rem, 1.6rem + 2vw, 3rem);
-  font-weight: 700;
-  line-height: 1.08;
-  letter-spacing: -0.03em;
+  font-size: clamp(2.25rem, 1.5rem + 2.4vw, 3.25rem);
+  font-weight: 650;
+  line-height: 1.06;
+  letter-spacing: -0.035em;
 }
 
 .lead {
-  margin: 16px 0 0;
+  margin: 16px auto 0;
   color: var(--mw-text);
   font-size: 1.1875rem;
   line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 36rem;
+  height: 52px;
+  margin: 32px auto 0;
+  padding: 0 6px 0 16px;
+  border: 1px solid var(--mw-line-strong);
+  border-radius: 12px;
+  background: var(--mw-surface);
+  transition: border-color 0.15s ease;
+}
+
+.search:focus-within {
+  border-color: var(--ifm-color-primary);
+}
+
+.searchIcon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--mw-muted);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--ifm-heading-color);
+  font: inherit;
+  font-size: 1rem;
+  caret-color: var(--ifm-color-primary);
+}
+
+.search input::placeholder {
+  color: var(--mw-muted);
+}
+
+.search input:focus {
+  outline: none;
+}
+
+.search button {
+  flex: none;
+  height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--mw-action);
+  color: var(--mw-on-action);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.search button:hover {
+  background: var(--mw-action-hover);
+}
+
+.search button:focus-visible {
+  outline-offset: 2px;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .start {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-  gap: 48px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 56px;
   align-items: start;
-  margin-top: 56px;
+  margin-top: 80px;
 }
 
-.groupTitle {
+.blockTitle {
   margin: 0 0 8px;
   font-size: 1.125rem;
   font-weight: 600;
@@ -49,14 +129,10 @@
   counter-reset: step;
 }
 
-.steps li,
-.list li {
-  border-top: 1px solid var(--mw-line);
-}
-
 .steps li {
   position: relative;
   padding-left: 44px;
+  border-top: 1px solid var(--mw-line);
   counter-increment: step;
 }
 
@@ -71,7 +147,7 @@
   height: 28px;
   border-radius: 50%;
   background: var(--mw-green-soft);
-  color: var(--ifm-color-primary);
+  color: var(--mw-step);
   font-size: 0.8125rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -114,31 +190,49 @@
   min-width: 0;
 }
 
+.sample :global(.theme-code-block) {
+  margin-bottom: 0;
+}
+
 .sampleNote {
-  margin: 10px 0 0;
+  margin: 12px 0 0;
   color: var(--mw-muted);
   font-size: 0.875rem;
 }
 
+/* Every part of the docs as a column of links, under one rule: no boxes, so a short list leaves no empty card. */
 .groups {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 56px 40px;
-  margin-top: 80px;
+  gap: 56px 48px;
+  margin-top: 88px;
+  padding-top: 56px;
+  border-top: 1px solid var(--mw-line-strong);
+}
+
+.groupTitle {
+  margin: 0 0 8px;
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.list li {
+  border-top: 1px solid var(--mw-line);
 }
 
 .note {
   max-width: 48rem;
-  margin: 80px 0 0;
-  padding-top: 24px;
-  border-top: 1px solid var(--mw-line);
+  margin: 64px auto 0;
   color: var(--mw-muted);
   font-size: 0.875rem;
+  text-align: center;
 }
 
 @media (max-width: 996px) {
   .start {
     grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
   }
 
   .groups {
@@ -148,13 +242,18 @@
 
 @media (max-width: 600px) {
   .page {
-    width: min(1120px, 100% - 32px);
-    padding: 40px 0 72px;
+    width: min(1200px, 100% - 32px);
+    padding: 48px 0 72px;
+  }
+
+  .start {
+    margin-top: 56px;
   }
 
   .groups {
     grid-template-columns: minmax(0, 1fr);
     gap: 40px;
-    margin-top: 56px;
+    margin-top: 64px;
+    padding-top: 40px;
   }
 }
