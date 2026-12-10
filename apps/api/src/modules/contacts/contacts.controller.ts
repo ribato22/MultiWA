@@ -12,7 +12,7 @@ import { RequireScope } from '../auth/decorators/require-scope.decorator';
 import { ADMIN_ROLES, AGENT_ROLES, ANY_ROLES } from '../auth/roles';
 import { TenantGuard } from '../../common/tenant/tenant.guard';
 import { RequireTenant } from '../../common/tenant/require-tenant.decorator';
-import { CreateContactDto, UpdateContactDto, ImportContactsDto, ImportCsvDto, ValidateBulkDto, SaveWhatsAppContactDto } from './dto';
+import { CreateContactDto, UpdateContactDto, ImportContactsDto, ImportCsvDto, ValidateBulkDto, SaveWhatsAppContactDto, ContactTagsDto } from './dto';
 
 @ApiTags('Contacts')
 @Controller('contacts')
@@ -134,7 +134,7 @@ export class ContactsController {
   @ApiOperation({ summary: 'Add tags to contact' })
   @ApiValidationError()
   @ApiNotFound('Contact')
-  async addTags(@Param('id') id: string, @Body('tags') tags: string[]) {
+  async addTags(@Param('id') id: string, @Body() { tags }: ContactTagsDto) {
     return this.service.addTags(id, tags);
   }
 
@@ -144,7 +144,7 @@ export class ContactsController {
   @ApiOperation({ summary: 'Remove tags from contact' })
   @ApiValidationError()
   @ApiNotFound('Contact')
-  async removeTags(@Param('id') id: string, @Body('tags') tags: string[]) {
+  async removeTags(@Param('id') id: string, @Body() { tags }: ContactTagsDto) {
     return this.service.removeTags(id, tags);
   }
 

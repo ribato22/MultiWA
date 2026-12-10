@@ -13,6 +13,7 @@ import { ServerOwnerOnly } from '../auth/decorators/server-owner.decorator';
 import { TypeBotService } from './typebot.service';
 import { ChatwootService } from './chatwoot.service';
 import { ConfigService } from '@nestjs/config';
+import { TestIntegrationDto } from './dto';
 
 interface IntegrationConfig {
   typebot?: {
@@ -68,16 +69,13 @@ export class IntegrationsController {
   }
 
   @Put('config')
-  @ApiOperation({ summary: 'Update integration configuration (env-based, restart required)' })
-  @ApiResponse({ status: 200, description: 'Configuration noted, restart needed' })
-  @ApiValidationError()
-  async updateConfig(@Body() _config: IntegrationConfig) {
-    // Note: The services read from environment variables.
-    // This endpoint acknowledges the config but env changes require a restart.
-    this.logger.log('Integration config update requested — environment restart needed for changes to take effect');
+  @ApiOperation({ summary: 'Saves nothing: the integrations are configured with environment variables' })
+  @ApiResponse({ status: 200, description: 'Where the settings go instead' })
+  async updateConfig() {
+    // The services read their settings from the environment only, so there is nothing to save here.
     return {
-      success: true,
-      message: 'Configuration saved. Server restart may be required for changes to take effect.',
+      success: false,
+      message: 'Nothing was saved: set TYPEBOT_API_URL or the CHATWOOT_ variables in the environment, then restart the server.',
     };
   }
 
@@ -85,7 +83,7 @@ export class IntegrationsController {
   @ApiOperation({ summary: 'Test integration connection' })
   @ApiResponse({ status: 200, description: 'Connection test result' })
   @ApiValidationError()
-  async testConnection(@Body() body: { type: 'typebot' | 'chatwoot' }) {
+  async testConnection(@Body() body: TestIntegrationDto) {
     try {
       if (body.type === 'typebot') {
         if (!this.typebotService.isEnabled()) {
