@@ -13,7 +13,20 @@ vi.mock('@multiwa/database', () => ({
 }));
 
 import { prisma } from '@multiwa/database';
-import { SendGateService, nextMidnightWIB, SEND_TIMEOUT_MS } from '@multiwa/engine-runtime';
+import { SendGateService, nextMidnightWIB, SEND_TIMEOUT_MS, sendGateRejections } from '@multiwa/engine-runtime';
+
+/** The codes the gate reports while `run` runs. */
+async function reported(run: () => Promise<unknown>): Promise<string[]> {
+  const reasons: string[] = [];
+  const listener = (reason: string) => reasons.push(reason);
+  sendGateRejections.on('rejected', listener);
+  try {
+    await run();
+  } finally {
+    sendGateRejections.off('rejected', listener);
+  }
+  return reasons;
+}
 
 const FUTURE = new Date(Date.now() + 60 * 60 * 1000); // avoids the lazy-reset path
 
@@ -77,6 +90,21 @@ describe('SendGateService', () => {
     await expect(gate.executeWithGate('p1', sendFn)).rejects.toBeInstanceOf(HttpException); // count 2 >= 2
 
     expect(sendFn).toHaveBeenCalledTimes(2); // third never sent
+  });
+
+  it('reports each send it stops, by its code, and no send that failed in the engine', async () => {
+    vi.mocked(prisma.profile.findUnique)
+      .mockResolvedValueOnce(profileRow({ dailyMessageLimit: 1, dailyMessageCount: 1 }) as any)
+      .mockResolvedValue(profileRow() as any);
+
+    const reasons = await reported(async () => {
+      await expect(gate.executeWithGate('p1', vi.fn())).rejects.toBeInstanceOf(HttpException);
+      await expect(gate.executeWithGate('p1', () => Promise.reject(new Error('engine down')))).rejects.toThrow();
+      const gone = new HttpException('Profile not connected', HttpStatus.CONFLICT);
+      await expect(gate.executeWithGate('p1', () => Promise.reject(gone))).rejects.toBe(gone);
+    });
+
+    expect(reasons).toEqual(['DAILY_LIMIT_REACHED']);
   });
 
   it('never throws 429 when the limit is null (unlimited)', async () => {
@@ -162,11 +190,14 @@ describe('SendGateService send timeout', () => {
   });
 
   it('fails a send that never settles with 504 SEND_TIMEOUT and frees the profile', async () => {
-    const send = startSend();
+    let send: ReturnType<typeof startSend> | undefined;
+    const reasons = await reported(async () => {
+      send = startSend();
+      await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS);
+    });
 
-    await vi.advanceTimersByTimeAsync(SEND_TIMEOUT_MS);
-
-    expectTimedOut(send.outcome);
+    expectTimedOut(send!.outcome);
+    expect(reasons).toEqual(['SEND_TIMEOUT']);
     expect(increments()).toBe(0); // it did not go out, so it does not count
     // The next send of the same profile is no longer stuck behind it.
     await expect(gate.executeWithGate('p1', async () => 'next')).resolves.toBe('next');

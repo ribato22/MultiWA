@@ -8,7 +8,7 @@ dashboard.
 | Process | Metrics endpoint | Notes |
 |---|---|---|
 | API | `http://<api>:3333/metrics` | Default Node/process metrics + HTTP RED series |
-| Worker | `http://<worker>:3002/metrics` | Default metrics + `multiwa_bullmq_jobs` queue gauge |
+| Worker | `http://<worker>:3002/metrics` | Default metrics + `multiwa_bullmq_jobs` queue gauge + webhook deliveries |
 
 Both are public like `/health` — **restrict `/metrics` at your proxy/firewall.**
 
@@ -50,6 +50,23 @@ Emitted off the internal event bus by a listener (never on the send hot path).
 # Send failure ratio
 sum(rate(multiwa_messages_failed_total[5m]))
   / sum(rate(multiwa_messages_sent_total[5m]) + rate(multiwa_messages_failed_total[5m]))
+```
+
+## Send gate and webhook metrics
+
+| Metric | Process | Type | Labels | Meaning |
+|---|---|---|---|---|
+| `multiwa_send_gate_rejections_total` | API (the worker with `ENGINE_HOST=worker`) | counter | `reason` | sends the send gate stopped: `DAILY_LIMIT_REACHED` (the profile's daily cap, replies too), `COLD_DAILY_LIMIT_REACHED` (the cap on sends to contacts outside the service window), `COLD_CIRCUIT_OPEN` (those sends paused while their delivery fails), `REPEAT_SUPPRESSED` (the same text to the same chat again within the repeat window), `SEND_TIMEOUT` (the engine did not finish the send in `SEND_TIMEOUT_MS`: a 504) |
+| `multiwa_webhook_deliveries_total` | worker | counter | `outcome` | webhook delivery attempts: `delivered` (a 2xx), `failed` (no answer, or not a 2xx: tried again, up to `WEBHOOK_RETRY_ATTEMPTS`), `skipped` (the webhook no longer subscribes to the event) |
+
+Every series starts at 0, so an `increase(...) > 0` alert also fires on the first one.
+
+```promql
+# Sends refused in the last hour, by reason
+sum by (reason) (increase(multiwa_send_gate_rejections_total[1h]))
+# Share of webhook attempts that failed
+sum(rate(multiwa_webhook_deliveries_total{outcome="failed"}[10m]))
+  / sum(rate(multiwa_webhook_deliveries_total{outcome=~"delivered|failed"}[10m]))
 ```
 
 ## Calls metrics (API)
@@ -100,7 +117,10 @@ actually took MultiWA down and were invisible until a human noticed:
 | `MultiWAApiDown` / `MultiWAWorkerDown` | scrape target unreachable | critical |
 | `WhatsAppAllProfilesDisconnected` | `multiwa_connected_profiles == 0` for 3m | critical |
 | `WhatsAppSendingStalled` | a profile is connected but **0 sends for 20m** (the "sending dead" incident) | critical |
-| `WhatsAppHighSendFailureRate` | send failure ratio > 20% for 10m | warning |
+| `WhatsAppHighSendFailureRate` | send failure ratio > 20% for 10m (3 failures, below 10 sends in 10m) | warning |
+| `WhatsAppSendsRefused` | the send gate refused a send for a daily cap or the cold circuit (any, in 15m) | warning |
+| `WhatsAppSendTimeouts` | more than 2 sends ran past `SEND_TIMEOUT_MS` in 15m | warning |
+| `WebhookDeliveriesFailing` | webhook attempt failure ratio > 20% for 10m (3 failures, below 10 attempts in 10m) | warning |
 | `HighHttpErrorRate` | 5xx ratio > 5% for 5m | warning |
 | `HighHttpLatencyP95` | p95 latency > 1s for 10m | warning |
 | `MultiWAGroupListDegraded` | the group list is served from the database fallback for 15m | warning |
@@ -109,6 +129,9 @@ actually took MultiWA down and were invisible until a human noticed:
 | `CallRecordingsStoragePublic` | a privacy check found the recordings storage readable without credentials (any, in 1h) | critical |
 | `CallRecordingUploadFailed` | a recording was not stored after its tries (any, in 1h) | warning |
 | `CallRecorderFailed` | a call with recording on went on unrecorded (any, in 1h) | warning |
+
+[`alert-rules.test.yml`](./alert-rules.test.yml) tests the rules on made-up series:
+`promtool test rules docs/monitoring/alert-rules.test.yml`. The release gate runs it.
 
 Target **SLOs** (tune to your traffic): availability — < 1 % of requests return 5xx;
 latency — p95 < 500 ms; WhatsApp — at least one profile connected and outbound sends
@@ -125,6 +148,4 @@ With `SENTRY_DSN` set, errors also go to Sentry.
 
 ## Roadmap
 
-Remaining observability follow-ups: send-gate 429 by lane and webhook
-delivery/failure counters (these live in the engine-runtime / worker, a
-different process registry), plus OpenTelemetry tracing.
+Remaining observability follow-up: OpenTelemetry tracing.

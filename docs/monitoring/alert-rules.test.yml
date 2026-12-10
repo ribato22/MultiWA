@@ -1,0 +1,106 @@
+# Unit tests for alert-rules.yml: promtool test rules docs/monitoring/alert-rules.test.yml
+# CI runs them in the release gate.
+
+rule_files:
+  - alert-rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: half of a few sends fail
+    interval: 1m
+    input_series:
+      # One send every 2 minutes, and one failure every 2 minutes.
+      - series: 'multiwa_messages_sent_total{type="text"}'
+        values: '0+0.5x40'
+      - series: 'multiwa_messages_failed_total{type="text"}'
+        values: '0+0.5x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: WhatsAppHighSendFailureRate
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: "WhatsApp send failure rate above 20%"
+              description: "Over 20% of attempted sends failed in the last 10 minutes (value: 50%). Below 10 sends in 10 minutes, 3 failures fire it."
+
+  - name: one failure among a few sends
+    interval: 1m
+    input_series:
+      - series: 'multiwa_messages_sent_total{type="text"}'
+        values: '0+0.5x40'
+      - series: 'multiwa_messages_failed_total{type="text"}'
+        values: '0x10 1x30'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: WhatsAppHighSendFailureRate
+        exp_alerts: []
+
+  - name: a profile reaches its daily cap
+    interval: 1m
+    input_series:
+      # From 0, as the API exposes every reason before the first.
+      - series: 'multiwa_send_gate_rejections_total{reason="DAILY_LIMIT_REACHED"}'
+        values: '0 0 1 4 4 4 4 4'
+      - series: 'multiwa_send_gate_rejections_total{reason="COLD_CIRCUIT_OPEN"}'
+        values: '0x7'
+      - series: 'multiwa_send_gate_rejections_total{reason="SEND_TIMEOUT"}'
+        values: '0x7'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: WhatsAppSendsRefused
+        exp_alerts:
+          - exp_labels: { severity: warning, reason: DAILY_LIMIT_REACHED }
+            exp_annotations:
+              summary: "Sends are refused: DAILY_LIMIT_REACHED"
+              description: "The send gate refused 4 sends in 15 minutes. DAILY_LIMIT_REACHED (replies too) and COLD_DAILY_LIMIT_REACHED (sends to contacts outside the service window) last until the counters reset at 00:00 WIB. COLD_CIRCUIT_OPEN pauses those sends while their delivery fails."
+      - eval_time: 5m
+        alertname: WhatsAppSendTimeouts
+        exp_alerts: []
+
+  - name: sends time out
+    interval: 1m
+    input_series:
+      - series: 'multiwa_send_gate_rejections_total{reason="SEND_TIMEOUT"}'
+        values: '0 1 2 3 3 3'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: WhatsAppSendTimeouts
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: "The WhatsApp engine does not finish its sends"
+              description: "3 sends ran past SEND_TIMEOUT_MS in 15 minutes and were failed with 504, though each may still go out. A WhatsApp Web page that is stuck or out of memory does this: read the api logs."
+      - eval_time: 4m
+        alertname: WhatsAppSendsRefused
+        exp_alerts: []
+
+  - name: a webhook URL fails half its deliveries
+    interval: 1m
+    input_series:
+      - series: 'multiwa_webhook_deliveries_total{outcome="delivered"}'
+        values: '0+1x40'
+      - series: 'multiwa_webhook_deliveries_total{outcome="failed"}'
+        values: '0+1x40'
+      - series: 'multiwa_webhook_deliveries_total{outcome="skipped"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: WebhookDeliveriesFailing
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: "Webhook deliveries are failing"
+              description: "Over 20% of webhook delivery attempts failed in 10 minutes (value: 50%). Each is tried again (WEBHOOK_RETRY_ATTEMPTS, default 5), then dropped. The webhook's delivery log shows what its URL answered."
+
+  - name: one webhook attempt fails among a few
+    interval: 1m
+    input_series:
+      - series: 'multiwa_webhook_deliveries_total{outcome="delivered"}'
+        values: '0+0.2x40'
+      - series: 'multiwa_webhook_deliveries_total{outcome="failed"}'
+        values: '0x10 1x30'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: WebhookDeliveriesFailing
+        exp_alerts: []

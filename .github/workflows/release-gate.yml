@@ -62,6 +62,12 @@ jobs:
             exit 1
           fi
 
+      - name: The alert rules pass their tests
+        run: |
+          docker run --rm -v "$PWD/docs/monitoring:/rules:ro" --entrypoint promtool \
+            prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 \
+            test rules /rules/alert-rules.test.yml
+
       - name: Confirm no internal-only files are tracked
         run: |
           set -e
