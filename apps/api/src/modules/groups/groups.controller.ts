@@ -24,6 +24,7 @@ import {
 } from './dto';
 import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { RequireScope } from '../auth/decorators/require-scope.decorator';
 import { ADMIN_ROLES } from '../auth/roles';
 import { TenantGuard } from '../../common/tenant/tenant.guard';
 import { RequireTenant } from '../../common/tenant/require-tenant.decorator';
@@ -38,6 +39,7 @@ export class GroupsController {
   constructor(private readonly groupsService: GroupsService) {}
 
   @Get('profile/:profileId')
+  @RequireScope('contacts:read')
   @RequireTenant({ from: 'param', key: 'profileId', resource: 'profile' })
   @ApiOperation({ summary: 'Get all groups for a profile' })
   @ApiParam({ name: 'profileId', description: 'Profile ID' })
@@ -46,6 +48,7 @@ export class GroupsController {
   }
 
   @Get(':groupId')
+  @RequireScope('contacts:read')
   @RequireTenant({ from: 'query', key: 'profileId', resource: 'profile' })
   @ApiOperation({ summary: 'Get detailed group info including participants' })
   @ApiParam({ name: 'groupId', description: 'Group ID (e.g., 628xxx-xxx@g.us)' })
@@ -59,6 +62,7 @@ export class GroupsController {
   }
 
   @Post()
+  @RequireScope('contacts:write')
   @Roles(...ADMIN_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiOperation({ summary: 'Create a new WhatsApp group' })
@@ -68,6 +72,7 @@ export class GroupsController {
   }
 
   @Patch(':groupId')
+  @RequireScope('contacts:write')
   @Roles(...ADMIN_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiOperation({ summary: 'Update group info (name, description)' })
@@ -82,6 +87,7 @@ export class GroupsController {
   }
 
   @Post(':groupId/participants/add')
+  @RequireScope('contacts:write')
   @Roles(...ADMIN_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiOperation({ summary: 'Add participants to a group' })
@@ -96,6 +102,7 @@ export class GroupsController {
   }
 
   @Post(':groupId/participants/remove')
+  @RequireScope('contacts:write')
   @Roles(...ADMIN_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiOperation({ summary: 'Remove participants from a group' })
@@ -110,6 +117,7 @@ export class GroupsController {
   }
 
   @Post(':groupId/participants/promote')
+  @RequireScope('contacts:write')
   @Roles(...ADMIN_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiOperation({ summary: 'Promote participants to group admin' })
@@ -124,6 +132,7 @@ export class GroupsController {
   }
 
   @Post(':groupId/participants/demote')
+  @RequireScope('contacts:write')
   @Roles(...ADMIN_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiOperation({ summary: 'Demote participants from group admin' })
@@ -138,6 +147,7 @@ export class GroupsController {
   }
 
   @Post(':groupId/leave')
+  @RequireScope('contacts:write')
   @Roles(...ADMIN_ROLES)
   @RequireTenant({ from: 'query', key: 'profileId', resource: 'profile' })
   @ApiOperation({ summary: 'Leave a group' })
@@ -152,6 +162,7 @@ export class GroupsController {
   }
 
   @Get(':groupId/invite-link')
+  @RequireScope('contacts:write')
   @Roles(...ADMIN_ROLES)
   @RequireTenant({ from: 'query', key: 'profileId', resource: 'profile' })
   @ApiOperation({ summary: 'Get group invite link' })
@@ -166,6 +177,7 @@ export class GroupsController {
   }
 
   @Post(':groupId/invite-link/revoke')
+  @RequireScope('contacts:write')
   @Roles(...ADMIN_ROLES)
   @RequireTenant({ from: 'query', key: 'profileId', resource: 'profile' })
   @ApiOperation({ summary: 'Revoke and regenerate group invite link' })
