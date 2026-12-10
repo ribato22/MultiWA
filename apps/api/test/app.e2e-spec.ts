@@ -265,7 +265,7 @@ describe('API (e2e)', () => {
       expect(bogus.statusCode).toBe(401);
     });
 
-    it('enforces API-key scopes: a message:read key is blocked from send but not from unscoped routes', async () => {
+    it('enforces API-key scopes: a messages:read key reads, cannot send, and reaches no route outside its scopes', async () => {
       const token = await register(app, `scope_${Date.now()}@test.local`);
 
       // A restricted, read-only messaging key.
@@ -273,13 +273,13 @@ describe('API (e2e)', () => {
         method: 'POST',
         url: '/api/v1/api-keys',
         headers: { authorization: `Bearer ${token}` },
-        payload: { name: 'read-only', permissions: ['message:read'] },
+        payload: { name: 'read-only', permissions: ['messages:read'] },
       });
       expect([200, 201]).toContain(created.statusCode);
       const readKey: string = created.json().key;
 
       // The scope gate runs before tenant/validation, so sending is a clean 403
-      // (missing message:send) — not a 400/404 from the body/tenant.
+      // (missing messages:write) — not a 400/404 from the body/tenant.
       const send = await app.inject({
         method: 'POST',
         url: '/api/v1/messages/text',
@@ -288,13 +288,21 @@ describe('API (e2e)', () => {
       });
       expect(send.statusCode).toBe(403);
 
-      // A route with no @RequireScope is unaffected by the key's scopes.
+      // A read its scope names goes through.
+      const unread = await app.inject({
+        method: 'GET',
+        url: '/api/v1/conversations/unread-count',
+        headers: { 'x-api-key': readKey },
+      });
+      expect(unread.statusCode).toBe(200);
+
+      // A route that names no scope is closed to a key with a scope list.
       const list = await app.inject({
         method: 'GET',
         url: '/api/v1/accounts',
         headers: { 'x-api-key': readKey },
       });
-      expect(list.statusCode).toBe(200);
+      expect(list.statusCode).toBe(403);
     });
   });
 
