@@ -298,7 +298,7 @@ The recordings, the call settings (`GET /calls/media/status` reads them) and the
 | Change the call settings; upload, listen to or remove the announcement | `profiles:write` (Manage Profiles) |
 | Change `retentionDays` | `profiles:write` and `recordings:delete` |
 
-The other calls routes ask for no scope: the list, a call and the open count, the follow-up and the assignee (`PATCH /calls/:id`), Reject, and the media status. Keys with no scopes, or with `*`, skip these checks. Calls are answered by people signed in to the dashboard: an API key is never rung, and its socket cannot answer.
+The other calls routes ask for no scope: the list, a call and the open count, the follow-up and the assignee (`PATCH /calls/:id`), Reject, and the media status. A key with a scope list gets `403` on them; keys with no scopes, or with `*`, skip these checks and call them all. Calls are answered by people signed in to the dashboard: an API key is never rung, and its socket cannot answer.
 
 ---
 

@@ -91,6 +91,8 @@ services:
       PUPPETEER_EXECUTABLE_PATH: /usr/bin/chromium
       PUPPETEER_SKIP_CHROMIUM_DOWNLOAD: "true"
       SESSIONS_DIR: /data/sessions
+      # Uploaded files (STORAGE_TYPE local, the default) go on a volume: in the container they would go with it.
+      STORAGE_PATH: /data/media
       # Webhook retry policy (read by BOTH dispatchers — apps/api and apps/worker).
       # Defaults preserve the historical 5 attempts x 30s exponential backoff.
       WEBHOOK_RETRY_ATTEMPTS: ${WEBHOOK_RETRY_ATTEMPTS:-5}
@@ -124,6 +126,7 @@ services:
       - "${API_PORT:-3333}:3333"
     volumes:
       - sessions_data:/data/sessions
+      - media_data:/data/media
       - call_recordings:/data/call-recordings
       - call_recordings_tmp:/data/call-recordings-tmp
     depends_on:
@@ -279,6 +282,7 @@ volumes:
   postgres_data:
   redis_data:
   sessions_data:
+  media_data:
   minio_data:
   call_recordings:
   call_recordings_tmp:

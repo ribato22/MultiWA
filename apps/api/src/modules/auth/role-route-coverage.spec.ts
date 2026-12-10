@@ -8,6 +8,7 @@
 //   3. two handlers make one route.
 // A change to who may call a route is then a change to the snapshot, and shows in the pull request's diff. After
 // reviewing such a change: UPDATE_ROLE_SNAPSHOT=1 pnpm --filter api test:meta
+// The same for what an API key with a scope list may call (@RequireScope), held to scripts/api-key-scopes.snapshot.json.
 import 'reflect-metadata';
 import { readFileSync, writeFileSync } from 'fs';
 import path from 'path';
@@ -17,12 +18,16 @@ import { GUARDS_METADATA, METHOD_METADATA, MODULE_METADATA, PATH_METADATA } from
 import { MetadataScanner } from '@nestjs/core';
 import { AppModule } from '../../app.module';
 import { ROLES_KEY } from './decorators/roles.decorator';
+import { API_KEY_SCOPE } from './decorators/require-scope.decorator';
 import { SERVER_OWNER_KEY } from './decorators/server-owner.decorator';
 import { JwtAuthGuard, JwtOrApiKeyGuard } from './guards/jwt-auth.guard';
 import { READ_METHODS } from './guards/role-check';
 
 const SRC = path.resolve(__dirname, '../..');
 const SNAPSHOT = path.resolve(SRC, '../../../scripts/api-roles.snapshot.json');
+const KEY_SNAPSHOT = path.resolve(SRC, '../../../scripts/api-key-scopes.snapshot.json');
+const KEY_NOTE =
+  "What an API key with a scope list may call, by route: the scopes any one of which lets it through, or refused when the route names none (JwtOrApiKeyGuard). Only the routes an API key can sign in to. A key with no scopes or with * reaches what its user's role does (api-roles.snapshot.json). role-route-coverage.spec.ts compares it with the controllers' @RequireScope; change it together with them. Regenerate: UPDATE_ROLE_SNAPSHOT=1 pnpm --filter api test:meta";
 const NOTE =
   "Who may call each route: Public (no sign-in), Any, Agent (owner, admin, member), Admin (owner, admin) or Server owner. role-route-coverage.spec.ts compares it with the controllers' @Roles; change it together with them. Regenerate: UPDATE_ROLE_SNAPSHOT=1 pnpm --filter api test:meta";
 // Spelled out, not taken from roles.ts: a role added to a list there must change the class of every route using it.
@@ -80,7 +85,16 @@ function classOf(controller: Controller, handler: object, method: string): strin
   return CLASSES.find(([, r]) => sameRoles(r, roles))?.[0] ?? [...roles].sort().join(',');
 }
 
+/** What a key with a scope list needs for the route (any one of the scopes), or refused; undefined for a route no key signs in to. */
+function keyScopeOf(controller: Controller, handler: object): string | undefined {
+  const guards = [...(Reflect.getMetadata(GUARDS_METADATA, controller) ?? []), ...(Reflect.getMetadata(GUARDS_METADATA, handler) ?? [])];
+  if (!guards.some((g) => g === JwtOrApiKeyGuard || g?.prototype instanceof JwtOrApiKeyGuard)) return undefined;
+  const scopes: string[] | undefined = Reflect.getMetadata(API_KEY_SCOPE, handler) ?? Reflect.getMetadata(API_KEY_SCOPE, controller);
+  return scopes?.length ? scopes.join(' | ') : 'refused';
+}
+
 async function walk() {
+  const keyRoutes: Record<string, string> = {};
   const routes: Record<string, string> = {};
   const handlers: Record<string, string[]> = {};
   const scanner = new MetadataScanner();
@@ -93,29 +107,33 @@ async function walk() {
       const method = RequestMethod[Reflect.getMetadata(METHOD_METADATA, handler) as RequestMethod];
       const route = `${method} /${[base, segment(Reflect.getMetadata(PATH_METADATA, handler))].filter(Boolean).join('/')}`;
       routes[route] = classOf(controller, handler, method);
+      const keyScope = keyScopeOf(controller, handler);
+      if (keyScope) keyRoutes[route] = keyScope;
       (handlers[route] ??= []).push(`${controller.name}.${name}`);
     }
   }
-  return { routes, handlers };
+  return { routes, keyRoutes, handlers };
 }
 
-function snapshotText(routes: Record<string, string>): string {
+function snapshotText(routes: Record<string, string>, note = NOTE): string {
   const sorted = Object.fromEntries(Object.keys(routes).sort(byPath).map((r) => [r, routes[r]]));
-  return JSON.stringify({ note: NOTE, routeCount: Object.keys(sorted).length, routes: sorted }, null, 2) + '\n';
+  return JSON.stringify({ note, routeCount: Object.keys(sorted).length, routes: sorted }, null, 2) + '\n';
 }
 
 describe('role route coverage', () => {
   let routes: Record<string, string>;
+  let keyRoutes: Record<string, string>;
   let handlers: Record<string, string[]>;
 
   beforeAll(async () => {
-    ({ routes, handlers } = await walk());
+    ({ routes, keyRoutes, handlers } = await walk());
     if (process.env.UPDATE_ROLE_SNAPSHOT === '1') {
       // CI holds the routes to the committed file; rewriting it there would pass any change.
       if (process.env.CI) {
         throw new Error('UPDATE_ROLE_SNAPSHOT=1 rewrites scripts/api-roles.snapshot.json, so it is refused in CI: run it locally and commit the file');
       }
       writeFileSync(SNAPSHOT, snapshotText(routes));
+      writeFileSync(KEY_SNAPSHOT, snapshotText(keyRoutes, KEY_NOTE));
     }
   }, 120_000);
 
@@ -129,6 +147,11 @@ describe('role route coverage', () => {
 
   it('scripts/api-roles.snapshot.json is exactly what UPDATE_ROLE_SNAPSHOT=1 writes (note, routeCount, order)', () => {
     expect(readFileSync(SNAPSHOT, 'utf8')).toBe(snapshotText(routes));
+  });
+
+  it('what an API key with a scope list may call is what scripts/api-key-scopes.snapshot.json says, written as UPDATE_ROLE_SNAPSHOT=1 writes it', () => {
+    expect(keyRoutes).toEqual(JSON.parse(readFileSync(KEY_SNAPSHOT, 'utf8')).routes);
+    expect(readFileSync(KEY_SNAPSHOT, 'utf8')).toBe(snapshotText(keyRoutes, KEY_NOTE));
   });
 
   it('no two handlers make the same route', () => {

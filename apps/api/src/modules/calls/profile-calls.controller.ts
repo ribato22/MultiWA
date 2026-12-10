@@ -14,7 +14,7 @@ import { ANNOUNCEMENT_MAX_BYTES, ANNOUNCEMENT_TYPES } from './recordings/announc
 import { UpdateCallSettingsDto } from './dto';
 import { CallAnnouncementResultDto, CallsRefusalDto, CallsSettingsDto } from './dto/responses';
 import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
-import { ApiKeyScopeGuard, apiKeyLacksScope } from '../auth/guards/api-key-scope.guard';
+import { apiKeyLacksScope } from '../auth/guards/api-key-scope.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RequireScope } from '../auth/decorators/require-scope.decorator';
 import { TenantGuard } from '../../common/tenant/tenant.guard';
@@ -59,7 +59,7 @@ export async function readUpload(request: FastifyRequest, maxBytes: number): Pro
 
 @ApiTags('Calls')
 @Controller('profiles')
-@UseGuards(JwtOrApiKeyGuard, ApiKeyScopeGuard, TenantGuard)
+@UseGuards(JwtOrApiKeyGuard, TenantGuard)
 @ApiBearerAuth()
 @ApiSecurity('api-key')
 @ApiAuthErrors()

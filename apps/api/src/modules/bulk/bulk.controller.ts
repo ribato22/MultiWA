@@ -14,7 +14,6 @@ import { ApiTags, ApiOperation, ApiBearerAuth, ApiSecurity, ApiParam, ApiQuery }
 import { BulkService } from './bulk.service';
 import { SendBulkDto } from './dto';
 import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
-import { ApiKeyScopeGuard } from '../auth/guards/api-key-scope.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RequireScope } from '../auth/decorators/require-scope.decorator';
 import { ADMIN_ROLES } from '../auth/roles';
@@ -29,7 +28,7 @@ import {
 
 @ApiTags('Bulk Messaging')
 @Controller('bulk')
-@UseGuards(JwtOrApiKeyGuard, ApiKeyScopeGuard, TenantGuard)
+@UseGuards(JwtOrApiKeyGuard, TenantGuard)
 @ApiBearerAuth()
 @ApiSecurity('api-key')
 @ApiAuthErrors()
@@ -52,6 +51,7 @@ export class BulkController {
   }
 
   @Get('batches')
+  @RequireScope('broadcast:write')
   @RequireTenant({ from: 'query', key: 'profileId', resource: 'profile' })
   @ApiOperation({ summary: 'List all batches for a profile' })
   @ApiQuery({ name: 'profileId', required: true })
@@ -60,6 +60,7 @@ export class BulkController {
   }
 
   @Get('batch/:batchId')
+  @RequireScope('broadcast:write')
   @RequireTenant({ from: 'query', key: 'profileId', resource: 'profile' })
   @ApiOperation({ summary: 'Get batch status with detailed results' })
   @ApiParam({ name: 'batchId', description: 'Batch ID returned from send-bulk' })
