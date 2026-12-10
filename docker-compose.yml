@@ -58,8 +58,7 @@ services:
   api:
     build:
       context: .
-      dockerfile: Dockerfile
-      target: api
+      dockerfile: docker/Dockerfile.api
     container_name: multiwa-api
     restart: unless-stopped
     # tini as PID 1: node here registers SIGTRAP/SEGV handlers (puppeteer), so as
@@ -214,8 +213,7 @@ services:
   admin:
     build:
       context: .
-      dockerfile: Dockerfile
-      target: admin
+      dockerfile: docker/Dockerfile.admin
       args:
         # NEXT_PUBLIC_API_URL → browser (client-side) requests
         # INTERNAL_API_URL → server-side proxy over the Docker network.

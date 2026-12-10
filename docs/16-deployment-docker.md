@@ -51,8 +51,7 @@ services:
   api:
     build:
       context: .
-      dockerfile: Dockerfile
-      target: api
+      dockerfile: docker/Dockerfile.api
     container_name: multiwa-api
     environment:
       NODE_ENV: production
@@ -81,8 +80,7 @@ services:
   admin:
     build:
       context: .
-      dockerfile: Dockerfile
-      target: admin
+      dockerfile: docker/Dockerfile.admin
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3333}
     container_name: multiwa-admin

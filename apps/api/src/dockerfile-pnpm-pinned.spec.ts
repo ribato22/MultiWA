@@ -13,11 +13,11 @@
 // So: every `npm install -g pnpm` in every Dockerfile must pin the exact version the
 // root package.json declares in `packageManager`.
 //
-// This guard once scanned only docker/, and the root Dockerfile (the quick start's api
-// and admin) rotted unseen: unpinned pnpm, `--no-frozen-lockfile`, no `COPY patches`.
-// From #145 (2026-07-30, the first pnpm.patchedDependencies entry) its build died with
-// ENOENT patches/…. So the root Dockerfile is scanned too, and every `pnpm install` must
-// use `--frozen-lockfile` and run after its stage has copied patches/.
+// The quick start once built its api and admin from a second, root Dockerfile, which this
+// guard did not scan and which rotted unseen: unpinned pnpm, `--no-frozen-lockfile`, no
+// `COPY patches`. From #145 (2026-07-30, the first pnpm.patchedDependencies entry) its build
+// died with ENOENT patches/…. Every image now builds from docker/, and every `pnpm install`
+// must use `--frozen-lockfile` and run after its stage has copied patches/.
 
 import { readFileSync, readdirSync } from 'fs';
 import path from 'path';
@@ -34,14 +34,11 @@ function declaredPnpmVersion(): string {
   return version;
 }
 
-/** The root Dockerfile plus every docker/Dockerfile.*, named by repo-relative path. */
+/** Every docker/Dockerfile.*, named by repo-relative path. */
 function dockerfiles(): { name: string; body: string }[] {
-  const names = [
-    'Dockerfile',
-    ...readdirSync(DOCKER_DIR)
-      .filter((f) => f.startsWith('Dockerfile'))
-      .map((f) => `docker/${f}`),
-  ];
+  const names = readdirSync(DOCKER_DIR)
+    .filter((f) => f.startsWith('Dockerfile'))
+    .map((f) => `docker/${f}`);
   return names.map((name) => ({ name, body: readFileSync(path.join(REPO_ROOT, name), 'utf8') }));
 }
 

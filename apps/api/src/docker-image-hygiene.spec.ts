@@ -17,21 +17,19 @@
 // including docker/Dockerfile.admin, which installs no puppeteer today. That way the guard
 // needs no list of which --filter pulls in which package.
 
-import { readFileSync, readdirSync } from 'fs';
+import { existsSync, readFileSync, readdirSync } from 'fs';
 import path from 'path';
 import { describe, it, expect } from 'vitest';
+import { readCompose } from './testing/compose';
 
 const REPO_ROOT = path.join(__dirname, '..', '..', '..');
 const PNPM_INSTALL = /\bpnpm\s+(?:install|i)\b/;
 
-/** The root Dockerfile plus every docker/Dockerfile.*, command lines only (comments discuss the flag without running it). */
+/** Every docker/Dockerfile.*, command lines only (comments discuss the flag without running it). */
 function dockerfiles(): { name: string; lines: { line: string; no: number }[] }[] {
-  const names = [
-    'Dockerfile',
-    ...readdirSync(path.join(REPO_ROOT, 'docker'))
-      .filter((f) => f.startsWith('Dockerfile'))
-      .map((f) => `docker/${f}`),
-  ];
+  const names = readdirSync(path.join(REPO_ROOT, 'docker'))
+    .filter((f) => f.startsWith('Dockerfile'))
+    .map((f) => `docker/${f}`);
   return names.map((name) => ({
     name,
     lines: readFileSync(path.join(REPO_ROOT, name), 'utf8')
@@ -73,6 +71,30 @@ describe('Dockerfiles do not download a Chrome nobody launches', () => {
     }
     expect(offenders, offenders.join('\n')).toEqual([]);
   });
+});
+
+// 3. A build step that ignores its failure (`|| true`) shipped images with a half-built package, or with a
+//    fallback that copied TypeScript sources into dist. And the quick start once built from a second, root
+//    Dockerfile that drifted from these; every compose file builds from docker/ now.
+describe('Images build from docker/ and stop at a failed step', () => {
+  it('no step ignores its own failure with `|| true`', () => {
+    const offenders = dockerfiles().flatMap(({ name, lines }) =>
+      lines.filter(({ line }) => /\|\|\s*true\b/.test(line)).map(({ line, no }) => `${name}:${no}: ${line.trim()}`),
+    );
+    expect(offenders, offenders.join('\n')).toEqual([]);
+  });
+
+  it.each(['docker-compose.yml', 'docker-compose.production.yml', 'docker-compose.dev.yml'])(
+    '%s builds from Dockerfiles in docker/',
+    (file) => {
+      const named = [...readCompose(file).matchAll(/^\s*dockerfile:\s*(\S+)/gm)].map((m) => m[1]);
+      expect(named.length, `${file} builds nothing`).toBeGreaterThan(0);
+      for (const f of named) {
+        expect(f, file).toMatch(/^docker\/Dockerfile\.\w+$/);
+        expect(existsSync(path.join(REPO_ROOT, f)), `${file}: ${f}`).toBe(true);
+      }
+    },
+  );
 });
 
 describe('.dockerignore keeps env files out of images', () => {
