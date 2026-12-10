@@ -6,6 +6,9 @@
 //
 // The WhatsApp engine is stubbed so no Chromium/puppeteer or reconnect timer starts.
 
+import { randomUUID } from 'crypto';
+import { mkdirSync, rmSync, writeFileSync } from 'fs';
+import { resolve } from 'path';
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { Test } from '@nestjs/testing';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -66,6 +69,27 @@ describe('API (e2e)', () => {
   it('boots and answers the root route', async () => {
     const res = await app.inject({ method: 'GET', url: '/' });
     expect(res.statusCode).toBeLessThan(500);
+  });
+
+  // Through the dashboard's /api proxy the API shares the dashboard's origin: it runs no script but its own.
+  it('sends a Content-Security-Policy that allows scripts from this origin only, and none to a stored file', async () => {
+    const csp = (await app.inject({ method: 'GET', url: '/api/v1/health' })).headers['content-security-policy'];
+    expect(csp).toContain("script-src 'self'");
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).not.toContain('upgrade-insecure-requests'); // a plain-HTTP install still loads Swagger UI
+
+    // A stored file keeps the stricter policy of its route, which replaces helmet's.
+    const dir = resolve(process.env.STORAGE_PATH || './media', 'media');
+    const name = `${randomUUID()}.png`;
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(resolve(dir, name), Buffer.from('89504e470d0a1a0a', 'hex'));
+    try {
+      const file = await app.inject({ method: 'GET', url: `/api/v1/uploads/file/media/${name}` });
+      expect(file.statusCode).toBe(200);
+      expect(file.headers['content-security-policy']).toBe("sandbox; default-src 'none'");
+    } finally {
+      rmSync(resolve(dir, name), { force: true });
+    }
   });
 
   it('registers a user then logs in (HTTP -> pipe -> bcrypt -> Postgres)', async () => {

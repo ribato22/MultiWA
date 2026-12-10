@@ -286,7 +286,7 @@ Other problems:
 - **Signing out during a call** ends the call after 15 seconds, without asking first.
 - **Firefox and Safari:** answering in them has not been checked on a live call yet. Use Chrome or Edge.
 - **A dialog open when a call rings** keeps the keyboard focus. The banner still shows and is announced, but a click on it also closes the dialog, and a form being filled in can be lost.
-- **The admin sends no Content-Security-Policy.** One added by a proxy must allow, for calls, the realtime connection on the dashboard's own address (`connect-src 'self' wss://<the dashboard's host>`), and the `blob:` URLs the recording and announcement players play (`media-src blob:`). The microphone and the camera are governed by the `Permissions-Policy` instead ([Server setup](#server-setup)).
+- **A proxy's Content-Security-Policy** applies on top of the dashboard's own, which allows what calls need. One added by a proxy must allow the same: the realtime connection on the dashboard's own address (`connect-src 'self' wss://<the dashboard's host>`), and the `blob:` URLs the recording and announcement players play (`media-src blob:`). The microphone and the camera are governed by the `Permissions-Policy` instead ([Server setup](#server-setup)).
 - **One camera:** the call uses the browser's default camera; there is no choice of camera yet.
 
 ---
