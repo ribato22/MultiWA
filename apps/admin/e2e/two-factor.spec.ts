@@ -13,7 +13,7 @@ test('a 2FA sign-in sends the code with the token the password step gave, and no
   backend.route(on('POST', '/auth/login', { json: { requires2FA: true, twoFactorToken: 'pending-2fa-token' } }));
   backend.route(on('POST', '/auth/2fa/verify', { json: { accessToken: 'access', refreshToken: 'refresh', user: ME } }));
   await page.goto('/auth/login');
-  await page.getByLabel('Email', { exact: true }).fill(ME.email);
+  await page.getByLabel('Email address').fill(ME.email);
   await page.getByLabel('Password', { exact: true }).fill('the right password');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.getByLabel('Digit 1 of 6').fill('123456'); // a pasted code fills all six and sends itself
@@ -32,12 +32,13 @@ test.describe('with 2FA on', () => {
     const disable = page.getByRole('button', { name: 'Disable 2FA' });
     await expect(regenerate).toBeDisabled();
     await expect(disable).toBeDisabled();
-    await expectAccessible(page, '[role="tabpanel"]');
+    await expectAccessible(page, 'section[aria-labelledby="two-factor-heading"]');
 
     await password.fill('the right password');
     await regenerate.click();
     await expect.poll(() => sentBody(backend, 'POST', '/auth/2fa/backup-codes')).toEqual({ password: 'the right password' });
-    await expect(page.getByText('AAAA1111')).toBeVisible();
+    await expect(page.getByText('AAAA1111')).toBeVisible(); // shown, to be saved
+    await page.getByRole('button', { name: 'Done' }).click();
     await expect(password).toHaveValue(''); // used once: the next step asks again
   });
 

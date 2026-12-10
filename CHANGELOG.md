@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Backup codes are shown.** Settings → Security never showed the backup codes, neither when 2FA was turned on nor after **Regenerate**: it said to save them, and showed the 2FA card instead. They are now shown until **Done**.
 - The development setup in the docs starts PostgreSQL and Redis from `docker-compose.dev.yml`, on the ports that `.env.example` points at, and builds the shared packages before `pnpm dev`. `docker-compose.yml` publishes them on 5433 and 6380, so the database commands could not connect.
 
 ### Security

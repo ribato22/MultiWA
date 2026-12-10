@@ -1052,13 +1052,30 @@ export default function SettingsPage() {
                   <Button variant="outline" size="sm" onClick={() => setShowPasswordDialog(true)}>Change Password</Button>
                 </div>
 
-                <div className="p-4 border border-border rounded-xl">
-                  <h4 className="font-medium text-foreground mb-1">Two-Factor Authentication</h4>
+                <section aria-labelledby="two-factor-heading" className="p-4 border border-border rounded-xl">
+                  <h4 id="two-factor-heading" className="font-medium text-foreground mb-1">Two-Factor Authentication</h4>
                   <p className="text-sm text-muted-foreground mb-3">
                     Add an extra layer of security to your account
                   </p>
 
-                  {twoFactorEnabled ? (
+                  {showBackupCodes && backupCodes.length > 0 ? (
+                    <div className="space-y-3">
+                      <p className="text-sm font-medium text-foreground">Save your backup codes:</p>
+                      <p className="text-xs text-muted-foreground">These codes can be used to access your account if you lose your authenticator device. Each code can only be used once.</p>
+                      <div className="bg-secondary/30 rounded-lg p-3 grid grid-cols-2 gap-2">
+                        {backupCodes.map((code, i) => (
+                          <code key={i} className="text-sm font-mono text-foreground">{code}</code>
+                        ))}
+                      </div>
+                      <div className="flex gap-2">
+                        <Button variant="outline" size="sm" onClick={() => {
+                          navigator.clipboard.writeText(backupCodes.join('\n'));
+                          toast({ title: 'Copied', description: 'Backup codes copied to clipboard' });
+                        }}>Copy Codes</Button>
+                        <Button size="sm" onClick={() => setShowBackupCodes(false)}>Done</Button>
+                      </div>
+                    </div>
+                  ) : twoFactorEnabled ? (
                     <div className="space-y-3">
                       <div className="flex items-center gap-3">
                         <Badge className="bg-primary/15 text-primary border border-primary/30">Enabled</Badge>
@@ -1196,23 +1213,6 @@ export default function SettingsPage() {
                         Cancel
                       </Button>
                     </div>
-                  ) : showBackupCodes && backupCodes.length > 0 ? (
-                    <div className="space-y-3">
-                      <p className="text-sm font-medium text-foreground">Save your backup codes:</p>
-                      <p className="text-xs text-muted-foreground">These codes can be used to access your account if you lose your authenticator device. Each code can only be used once.</p>
-                      <div className="bg-secondary/30 rounded-lg p-3 grid grid-cols-2 gap-2">
-                        {backupCodes.map((code, i) => (
-                          <code key={i} className="text-sm font-mono text-foreground">{code}</code>
-                        ))}
-                      </div>
-                      <div className="flex gap-2">
-                        <Button variant="outline" size="sm" onClick={() => {
-                          navigator.clipboard.writeText(backupCodes.join('\n'));
-                          toast({ title: 'Copied', description: 'Backup codes copied to clipboard' });
-                        }}>Copy Codes</Button>
-                        <Button size="sm" onClick={() => setShowBackupCodes(false)}>Done</Button>
-                      </div>
-                    </div>
                   ) : (
                     <div className="flex items-center gap-3">
                       <Badge variant="outline">Not Enabled</Badge>
@@ -1239,7 +1239,7 @@ export default function SettingsPage() {
                       </Button>
                     </div>
                   )}
-                </div>
+                </section>
 
                 <div className="p-4 border border-border rounded-xl">
                   <div className="flex items-center justify-between mb-3">
