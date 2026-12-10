@@ -119,6 +119,9 @@ jobs:
       - name: Build Worker Image
         run: docker build -f docker/Dockerfile.worker -t multiwa-worker:test .
 
+      - name: drop-root.sh gives node what it does not own yet
+        run: docker run --rm --entrypoint sh -v "$PWD/docker:/t:ro" multiwa-worker:test /t/drop-root.test.sh
+
       - name: Build Admin Image
         run: |
           docker build -f docker/Dockerfile.admin \
