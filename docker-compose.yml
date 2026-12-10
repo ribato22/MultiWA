@@ -5,7 +5,7 @@
 #
 # Profiles:
 #   default         → API + Admin + PostgreSQL + Redis (minimal)
-#   --profile full  → + MinIO (S3 storage) + Nginx reverse proxy
+#   --profile full  → + Nginx reverse proxy
 #
 # Access:
 #   Admin Dashboard: http://localhost:3001
@@ -92,6 +92,7 @@ services:
       PUPPETEER_SKIP_CHROMIUM_DOWNLOAD: "true"
       SESSIONS_DIR: /data/sessions
       # Uploaded files (STORAGE_TYPE local, the default) go on a volume: in the container they would go with it.
+      STORAGE_TYPE: ${STORAGE_TYPE:-local}
       STORAGE_PATH: /data/media
       # Webhook retry policy (read by BOTH dispatchers — apps/api and apps/worker).
       # Defaults preserve the historical 5 attempts x 30s exponential backoff.
@@ -99,7 +100,7 @@ services:
       WEBHOOK_RETRY_DELAY_MS: ${WEBHOOK_RETRY_DELAY_MS:-30000}
       SEND_TIMEOUT_MS: ${SEND_TIMEOUT_MS:-60000}
       WWEBJS_MEMORY_LIMIT_MB: ${WWEBJS_MEMORY_LIMIT_MB:-2500}
-      # S3/MinIO (optional, for media storage)
+      # S3-compatible storage of your own (STORAGE_TYPE=s3): MultiWA bundles none. See docs/18.
       S3_ENDPOINT: ${S3_ENDPOINT:-}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
       S3_SECRET_KEY: ${S3_SECRET_KEY:-}
@@ -235,29 +236,6 @@ services:
     networks:
       - multiwa
 
-  # ─── MinIO S3 Storage (optional) ───────────
-  minio:
-    image: minio/minio:latest
-    container_name: multiwa-minio
-    restart: unless-stopped
-    profiles: ["full"]
-    environment:
-      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-minio}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-minio123}
-    ports:
-      - "9000:9000"
-      - "9001:9001"
-    volumes:
-      - minio_data:/data
-    command: server /data --console-address ":9001"
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
-      interval: 30s
-      timeout: 20s
-      retries: 3
-    networks:
-      - multiwa
-
   # ─── Nginx Reverse Proxy (optional) ────────
   nginx:
     image: nginx:alpine
@@ -283,7 +261,6 @@ volumes:
   redis_data:
   sessions_data:
   media_data:
-  minio_data:
   call_recordings:
   call_recordings_tmp:
 

@@ -62,7 +62,8 @@ JWT_SECRET=your-32-char-jwt-secret-here
 # Optional
 OPENAI_API_KEY=sk-...           # For AI features
 STORAGE_TYPE=local              # local | s3
-S3_BUCKET=multiwa-uploads       # If using S3
+S3_ENDPOINT=https://...         # If using S3: a store of your own
+S3_BUCKET=multiwa-uploads
 S3_REGION=ap-southeast-1
 S3_ACCESS_KEY=...
 S3_SECRET_KEY=...
