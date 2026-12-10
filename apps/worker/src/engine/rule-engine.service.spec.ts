@@ -6,7 +6,7 @@
 // "Action reply succeeded" for a reply that never went out. The media actions
 // already check it. Mirrors the API rule engine (send-soft-failure.spec.ts).
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('@multiwa/database', () => {
   const prisma = {
@@ -79,5 +79,37 @@ describe('WorkerRuleEngineService: a text reply that was not sent', () => {
     const results = await engine.processMessage(INCOMING);
 
     expect(results).toEqual([{ action: 'ai_reply', success: false, error: 'Client not ready' }]);
+  });
+});
+
+// The webhook action's URL is the tenant's to choose, so the worker fetches it only past the SSRF guard, as the api does.
+describe('WorkerRuleEngineService: an automation webhook', () => {
+  const fetchMock = vi.fn();
+  beforeEach(() => {
+    delete process.env.WEBHOOK_ALLOW_PRIVATE_TARGETS;
+    fetchMock.mockReset().mockResolvedValue({ status: 200, ok: true });
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ['cloud metadata', 'http://169.254.169.254/latest/meta-data/'],
+    ['a service on the host', 'http://127.0.0.1:6379/'],
+  ])('never fetches %s', async (_label, url) => {
+    runWithAction({ type: 'webhook', url });
+
+    const results = await makeEngine(vi.fn()).processMessage(INCOMING);
+
+    expect(results).toEqual([expect.objectContaining({ action: 'webhook', success: false })]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('fetches a public target, without following redirects', async () => {
+    runWithAction({ type: 'webhook', url: 'https://8.8.8.8/hook' });
+
+    const results = await makeEngine(vi.fn()).processMessage(INCOMING);
+
+    expect(results).toEqual([{ action: 'webhook', success: true, data: { status: 200, ok: true } }]);
+    expect(fetchMock).toHaveBeenCalledWith('https://8.8.8.8/hook', expect.objectContaining({ redirect: 'error' }));
   });
 });
