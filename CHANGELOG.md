@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Backup codes are shown.** Settings → Security never showed the backup codes, neither when 2FA was turned on nor after **Regenerate**: it said to save them, and showed the 2FA card instead. They are now shown until **Done**.
 - Settings asked for a new password of 8 characters or more, while the API requires 12: one of 8 to 11 was refused only after it was sent.
 - The development setup in the docs starts PostgreSQL and Redis from `docker-compose.dev.yml`, on the ports that `.env.example` points at, and builds the shared packages before `pnpm dev`. `docker-compose.yml` publishes them on 5433 and 6380, so the database commands could not connect.
+- **A scheduled message goes out once.** The cron read the due messages every 30 seconds and marked each one sent only after sending it. A tick that took longer than 30 seconds, or a second API server, sent the same messages again. A message cancelled while it was being sent showed `cancelled` once it had gone out, and one cancelled after the tick had read it was sent anyway. Each message is now claimed (`sending`) before it is sent, and a cancel only applies to a message still `pending`. A message left `sending` by a server that stopped mid-send becomes `failed` after 10 minutes rather than being sent twice (docs/07).
 
 ### Security
 

@@ -826,15 +826,15 @@ export class MessagesService {
 
   // Cancel scheduled message
   async cancelScheduledMessage(id: string) {
-    const scheduled = await prisma.scheduledMessage.findUnique({ where: { id } });
-    if (!scheduled) throw new NotFoundException('Scheduled message not found');
-    if (scheduled.status !== 'pending') {
-      throw new BadRequestException('Only pending messages can be cancelled');
-    }
-
-    return prisma.scheduledMessage.update({
-      where: { id },
+    // In one statement: the cron may claim the row between a read and a write, and a message it is sending
+    // must not read as cancelled.
+    const { count } = await prisma.scheduledMessage.updateMany({
+      where: { id, status: 'pending' },
       data: { status: 'cancelled' },
     });
+    const scheduled = await prisma.scheduledMessage.findUnique({ where: { id } });
+    if (!scheduled) throw new NotFoundException('Scheduled message not found');
+    if (count === 0) throw new BadRequestException('Only pending messages can be cancelled');
+    return scheduled;
   }
 }
