@@ -138,6 +138,17 @@ jobs:
       - name: Check reverse-proxy config (nginx -t)
         run: sudo nginx -t -c "$PWD/docker/nginx/nginx.conf"
 
+  backup-restore:
+    name: Backup and restore scripts
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # scripts/backup.sh and scripts/restore.sh against a throwaway Compose project (docs/19)
+      - name: Back up, change, restore and check
+        run: bash scripts/backup.test.sh
+
   test:
     name: Tests
     runs-on: ubuntu-latest

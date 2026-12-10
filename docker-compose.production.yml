@@ -125,6 +125,8 @@ services:
       # whatsapp-web.js LocalAuth dataPath). Must match the volume mount below,
       # or logins are lost on every container recreate.
       SESSIONS_DIR: /data/sessions
+      # Uploaded files (STORAGE_TYPE local, the default) go on a volume: in the container they would go with it.
+      STORAGE_PATH: /data/media
       # Webhook retry policy (read by BOTH dispatchers — apps/api and apps/worker).
       # Defaults preserve the historical 5 attempts x 30s exponential backoff.
       WEBHOOK_RETRY_ATTEMPTS: ${WEBHOOK_RETRY_ATTEMPTS:-5}
@@ -151,6 +153,7 @@ services:
       CALL_RECORDINGS_TMP: ${CALL_RECORDINGS_TMP:-/data/call-recordings-tmp}
     volumes:
       - wa_sessions:/data/sessions
+      - media_data:/data/media
       - call_recordings:/data/call-recordings
       - call_recordings_tmp:/data/call-recordings-tmp
     healthcheck:
@@ -262,6 +265,7 @@ volumes:
   redis_data:
   minio_data:
   wa_sessions:
+  media_data:
   call_recordings:
   call_recordings_tmp:
 
