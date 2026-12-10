@@ -13,6 +13,7 @@ import { TenantGuard } from '../../common/tenant/tenant.guard';
 import { RequireTenant } from '../../common/tenant/require-tenant.decorator';
 import { KnowledgeBaseService } from './knowledge-base.service';
 import { ApiAuthErrors, ApiValidationError, ApiNotFound } from '../../common/decorators/api-responses';
+import { IngestKnowledgeTextDto, SearchKnowledgeDto } from './dto';
 
 @ApiTags('AI — Knowledge Base')
 @Controller('ai/knowledge')
@@ -35,7 +36,7 @@ export class KnowledgeBaseController {
   @ApiNotFound('Profile')
   async addTextContent(
     @Param('profileId') profileId: string,
-    @Body() body: { name: string; content: string },
+    @Body() body: IngestKnowledgeTextDto,
   ) {
     return this.kbService.uploadDocument(profileId, body.name, body.content, 'txt');
   }
@@ -81,7 +82,7 @@ export class KnowledgeBaseController {
   @ApiNotFound('Profile')
   async search(
     @Param('profileId') profileId: string,
-    @Body() body: { query: string; maxResults?: number },
+    @Body() body: SearchKnowledgeDto,
   ) {
     return this.kbService.search(profileId, body.query, body.maxResults);
   }

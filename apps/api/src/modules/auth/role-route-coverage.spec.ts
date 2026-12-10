@@ -14,9 +14,9 @@ import { readFileSync, writeFileSync } from 'fs';
 import path from 'path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { RequestMethod } from '@nestjs/common';
-import { GUARDS_METADATA, METHOD_METADATA, MODULE_METADATA, PATH_METADATA } from '@nestjs/common/constants';
+import { GUARDS_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { MetadataScanner } from '@nestjs/core';
-import { AppModule } from '../../app.module';
+import { servedControllers, type Controller } from '../../testing/served-controllers';
 import { ROLES_KEY } from './decorators/roles.decorator';
 import { API_KEY_SCOPE } from './decorators/require-scope.decorator';
 import { SERVER_OWNER_KEY } from './decorators/server-owner.decorator';
@@ -38,26 +38,6 @@ const CLASSES: Array<[string, readonly string[]]> = [
 ];
 const AUTH_GUARDS = [JwtAuthGuard, JwtOrApiKeyGuard];
 
-type Controller = { name: string; prototype: Record<string, object> };
-
-// The controllers of every module AppModule reaches, found as Nest's scanner finds them. An import may be a promise
-// (ConfigModule.forRoot), a forwardRef(() => Module), or a dynamic module ({ module, controllers, imports }), whose
-// own lists add to its class's. Each module is visited once: forwardRef imports go round in circles.
-async function servedControllers(): Promise<Set<Controller>> {
-  const controllers = new Set<Controller>();
-  const seen = new Set<unknown>();
-  const visit = async (entry: any): Promise<void> => {
-    let mod = await entry;
-    if (mod.forwardRef) mod = mod.forwardRef();
-    if (seen.has(mod)) return;
-    seen.add(mod);
-    const listed = (key: string): any[] => [...(Reflect.getMetadata(key, mod.module ?? mod) ?? []), ...(mod[key] ?? [])];
-    for (const controller of listed(MODULE_METADATA.CONTROLLERS)) controllers.add(controller);
-    for (const imported of listed(MODULE_METADATA.IMPORTS)) await visit(imported);
-  };
-  await visit(AppModule);
-  return controllers;
-}
 
 const segment = (p: unknown) => String((Array.isArray(p) ? p[0] : p) ?? '').replace(/^\/+|\/+$/g, '');
 const sameRoles = (a: readonly string[], b: readonly string[]) => [...a].sort().join() === [...b].sort().join();

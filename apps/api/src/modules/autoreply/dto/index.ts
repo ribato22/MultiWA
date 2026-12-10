@@ -2,7 +2,7 @@
 // apps/api/src/modules/autoreply/dto/index.ts
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString } from 'class-validator';
+import { IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsObject, IsOptional, IsString, MaxLength } from 'class-validator';
 
 // Quick Reply (preset response)
 export class QuickReplyDto {
@@ -105,4 +105,18 @@ export class UpdateAutoreplyDto {
   @IsOptional()
   @IsInt()
   cooldownSecs?: number;
+}
+
+/** The profile's webhook-driven reply. The URL is checked against the SSRF guard each time it is called. */
+export class WebhookReplyConfigDto {
+  @ApiProperty() @IsString() @IsNotEmpty() profileId: string;
+  @ApiProperty({ example: 'https://example.com/reply' }) @IsString() @MaxLength(2048) webhookUrl: string;
+  @ApiProperty() @IsBoolean() enabled: boolean;
+}
+
+export class AiHookConfigDto {
+  @ApiProperty() @IsString() @IsNotEmpty() profileId: string;
+  @ApiProperty({ example: 'openai', description: 'openai, dialogflow, langchain or custom' }) @IsString() @MaxLength(50) provider: string;
+  @ApiPropertyOptional({ type: Object, description: "The provider's settings" }) @IsOptional() @IsObject() config?: Record<string, unknown>;
+  @ApiProperty() @IsBoolean() enabled: boolean;
 }

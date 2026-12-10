@@ -544,7 +544,7 @@ Every role lists and reads the rules and the quick replies. Owners and admins cr
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/api-keys` | List API keys |
-| `POST` | `/api-keys` | Create API key (signed in; a request made with an API key gets `403`) |
+| `POST` | `/api-keys` | Create API key (signed in; a request made with an API key gets `403`): `{ "name", "permissions"?, "expiresInDays"? }`, where each permission is one of the scopes above or `*` (`400` otherwise) |
 | `DELETE` | `/api-keys/:id` | Revoke API key |
 
 ### Settings (`/settings`)
@@ -573,7 +573,7 @@ The server's owner only: the integrations configuration comes from the server's 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/integrations/config` | Get integration config |
-| `PUT` | `/integrations/config` | Update integration config |
+| `PUT` | `/integrations/config` | Saves nothing: the integrations read `TYPEBOT_API_URL` and the `CHATWOOT_` variables from the environment |
 | `POST` | `/integrations/test` | Test integration connectivity |
 
 ### Statistics (`/statistics`)
