@@ -9,7 +9,10 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import * as crypto from 'crypto';
 import { AppModule } from './app.module';
 import { configureApp, trustProxySetting } from './app.factory';
-import { installBrowserRejectionGuard } from '@multiwa/engine-runtime';
+import { installBrowserRejectionGuard, logLevel, useAppLogger } from '@multiwa/engine-runtime';
+
+// LOG_LEVEL and LOG_FORMAT, for Nest's loggers and console.* alike (docs/18, "Logging").
+useAppLogger();
 
 // One profile's headless browser going away (e.g. a remote logout navigating the
 // page while its engine is torn down) must not kill every other session with it.
@@ -58,7 +61,7 @@ async function bootstrap() {
     const app = await NestFactory.create<NestFastifyApplication>(
       AppModule,
       // trustProxy: req.ip is the client behind the reverse proxy (TRUST_PROXY).
-      new FastifyAdapter({ logger: true, trustProxy: trustProxySetting() }),
+      new FastifyAdapter({ logger: { level: logLevel() }, trustProxy: trustProxySetting() }),
     );
     console.log('✅ [1/7] NestJS application created');
 

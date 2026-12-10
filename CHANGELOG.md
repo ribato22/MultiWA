@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A request ID on every response.** Each API response carries `X-Request-Id`, which is also the `reqId` of Fastify's log lines for that request, so a caller who quotes it leads to them. A tidy one in the request, such as a reverse proxy's, is kept; otherwise the API makes a UUID.
+- **`LOG_FORMAT=json`** prints each line from the API, the worker and the WhatsApp engines as one JSON object, for a log collector such as Loki or Elasticsearch. The default, `text`, prints readable lines, now with a time on the engines' lines too.
 - **Sentry, optional.** With `SENTRY_DSN` set, the API and the worker send their errors to Sentry: an error behind a `500` that Nest did not expect, a crash of the process, and a queue job's last failed attempt (not each retry). Errors only, no tracing. Nothing personal is sent: phone numbers, chat ids and emails are replaced, a request keeps its method and path, a Prisma error keeps its first line and its reason, and log lines are not sent. `SENTRY_ENVIRONMENT` names the environment (default `NODE_ENV`). The docs listed `SENTRY_DSN` before, but nothing read it.
 
 ### Changed
@@ -18,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`LOG_LEVEL` works.** It was documented, and in `.env.production.example`, but no compose file passed it and neither process read it, so the API printed every level. It now applies to the API and the worker, their request and job logs and what the engines print; the default, `info`, leaves out the debug lines, which name phone numbers and email addresses. A `.env` holding the old example's `LOG_LEVEL=warn` now hides the request log: set `info`.
 - **Backup codes are shown.** Settings → Security never showed the backup codes, neither when 2FA was turned on nor after **Regenerate**: it said to save them, and showed the 2FA card instead. They are now shown until **Done**.
 - Settings asked for a new password of 8 characters or more, while the API requires 12: one of 8 to 11 was refused only after it was sent.
 - The development setup in the docs starts PostgreSQL and Redis from `docker-compose.dev.yml`, on the ports that `.env.example` points at, and builds the shared packages before `pnpm dev`. `docker-compose.yml` publishes them on 5433 and 6380, so the database commands could not connect.

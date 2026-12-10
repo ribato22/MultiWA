@@ -543,15 +543,43 @@ Where a recording is written while its call lasts, whatever `CALL_RECORDINGS_STO
 ### `LOG_LEVEL`
 **Optional** | String | Default: `info`
 
-Logging level: `debug`, `info`, `warn`, `error`.
+The least severe level the API and the worker log: `debug`, `info`, `warn` or `error`. It applies to the app's own
+lines, to what the WhatsApp engines print, to Fastify's request log and to the worker's job log. Any other value stops
+the API and the worker at start, with a message naming the four.
+
+`debug` adds lines that name phone numbers and email addresses (a send's recipient, a notification's address): turn it
+on to diagnose something, then off again. `warn` leaves out the request log and progress lines such as a history sync
+or a reconnect.
 
 ```env
-# Development (verbose)
-LOG_LEVEL=debug
-
-# Production (minimal)
-LOG_LEVEL=warn
+LOG_LEVEL=info
 ```
+
+### `LOG_FORMAT`
+**Optional** | String | Default: `text`
+
+`json` prints each line from the app and from the engines as one JSON object, for a log collector such as Loki or
+Elasticsearch:
+
+```json
+{"level":"log","pid":1,"timestamp":1765340000000,"message":"EngineManagerService initialized","context":"EngineManagerService"}
+```
+
+`text` prints them as readable lines. Fastify's request log is JSON either way, and so is the worker's job log in
+production. A library that writes to stdout itself keeps its own format.
+
+### Request IDs
+
+Every API response carries an `X-Request-Id` header. A tidy one in the request (letters, digits and `_.:-`, at most
+128 characters), such as one from a reverse proxy, is kept; otherwise the API makes a UUID. The same ID is the `reqId`
+of Fastify's two log lines for the request, so a caller who quotes it leads you to the request:
+
+```bash
+docker compose logs api | grep 3f2b9c1d-0e7a-46c5-8b1d-2e3f4a5b6c7d
+```
+
+With nginx in front, `proxy_set_header X-Request-Id $request_id;` gives the API nginx's ID, and nginx's access log
+can carry the same one.
 
 ### `NODE_ENV`
 **Optional** | String | Default: `development`

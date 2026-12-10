@@ -67,6 +67,8 @@ services:
       # Optional: Sentry, errors only (docs/18); unset: off
       SENTRY_DSN: ${SENTRY_DSN:-}
       SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
       API_PORT: 3333
       API_HOST: 0.0.0.0
       JWT_SECRET: dev-jwt-secret-change-in-production
