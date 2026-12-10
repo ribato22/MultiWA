@@ -603,7 +603,7 @@ Owners and admins only.
 | `DELETE` | `/notifications` | Delete all |
 | `GET` | `/notifications/push/vapid-key` | Web Push VAPID public key |
 | `GET` | `/notifications/push/subscriptions` | List push subscriptions |
-| `POST` | `/notifications/push/subscribe` | Register a push subscription |
+| `POST` | `/notifications/push/subscribe` | Register a push subscription; its endpoint must be an `https` URL on a public host (400 otherwise) |
 | `POST` | `/notifications/push/unsubscribe` | Remove a push subscription |
 | `POST` | `/notifications/push/test` | Send a test push notification |
 
