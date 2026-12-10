@@ -83,3 +83,6 @@ docs-site/.docusaurus/
 # Playwright (apps/admin end-to-end tests)
 test-results/
 playwright-report/
+
+# Backup sets from scripts/backup.sh: every message, the WhatsApp sessions and the keys
+backups/
