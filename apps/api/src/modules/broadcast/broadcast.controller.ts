@@ -6,7 +6,6 @@ import { ApiTags, ApiOperation, ApiBearerAuth, ApiSecurity, ApiQuery } from '@ne
 import { ApiAuthErrors, ApiValidationError, ApiRateLimited, ApiNotFound } from '../../common/decorators/api-responses';
 import { BroadcastService } from './broadcast.service';
 import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
-import { ApiKeyScopeGuard } from '../auth/guards/api-key-scope.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RequireScope } from '../auth/decorators/require-scope.decorator';
 import { ADMIN_ROLES } from '../auth/roles';
@@ -17,7 +16,7 @@ import { AuditService, AuditAction } from '../audit/audit.service';
 
 @ApiTags('Broadcast')
 @Controller('broadcast')
-@UseGuards(JwtOrApiKeyGuard, ApiKeyScopeGuard, TenantGuard)
+@UseGuards(JwtOrApiKeyGuard, TenantGuard)
 @ApiBearerAuth()
 @ApiSecurity('api-key')
 @ApiAuthErrors()
@@ -47,6 +46,7 @@ export class BroadcastController {
   }
 
   @Get()
+  @RequireScope('broadcast:write')
   @RequireTenant({ from: 'query', key: 'profileId', resource: 'profile' })
   @ApiOperation({ summary: 'List broadcasts' })
   @ApiQuery({ name: 'profileId', required: true })
@@ -59,6 +59,7 @@ export class BroadcastController {
   }
 
   @Get(':id')
+  @RequireScope('broadcast:write')
   @RequireTenant({ from: 'param', key: 'id', resource: 'broadcast' })
   @ApiOperation({ summary: 'Get broadcast by ID with stats' })
   @ApiNotFound('Broadcast')
@@ -156,6 +157,7 @@ export class BroadcastController {
   }
 
   @Get(':id/stats')
+  @RequireScope('broadcast:write')
   @RequireTenant({ from: 'param', key: 'id', resource: 'broadcast' })
   @ApiOperation({ summary: 'Get detailed broadcast statistics' })
   @ApiNotFound('Broadcast')
@@ -164,6 +166,7 @@ export class BroadcastController {
   }
 
   @Get(':id/recipients')
+  @RequireScope('broadcast:write')
   @RequireTenant({ from: 'param', key: 'id', resource: 'broadcast' })
   @ApiOperation({ summary: 'Get recipient list with status' })
   @ApiNotFound('Broadcast')
