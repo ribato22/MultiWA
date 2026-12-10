@@ -101,13 +101,18 @@ JWT_EXPIRES_IN=24h  # 24 hours
 ```
 
 ### `ENCRYPTION_KEY`
-**Optional** | String (32 characters)
+**Required in production** | 64 hex characters (32 bytes); any other value is hashed into a key
 
-Key for encrypting sensitive data (API keys, credentials).
+The key of the secrets kept in the database: the S3 and SMTP passwords set in Settings, the customer lookup secret, and each user's 2FA secret and backup codes. The Docker image generates one on first start and keeps it in the sessions volume (`/data/sessions/.multiwa-secrets.env`); outside Docker, set your own:
 
 ```bash
-# Generate 32-character key
-openssl rand -hex 16
+openssl rand -hex 32
+```
+
+Keep it for the life of the database, with its backups. Under another key the stored secrets cannot be read, and a user with 2FA on cannot finish signing in. To let such a user in, turn their 2FA off in the database, then have them turn it on again:
+
+```sql
+UPDATE users SET "twoFactorEnabled" = false, "twoFactorSecret" = NULL, "backupCodes" = '{}' WHERE email = 'user@example.com';
 ```
 
 ### `ALLOW_REGISTRATION`
