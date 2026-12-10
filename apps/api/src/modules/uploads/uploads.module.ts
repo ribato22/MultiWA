@@ -14,7 +14,7 @@ import { S3StorageAdapter } from './s3-storage.adapter';
  * Factory provider for storage adapter.
  * Reads STORAGE_TYPE from environment and creates the appropriate adapter.
  * - 'local' → LocalStorageAdapter (saves to STORAGE_PATH directory)
- * - 's3'    → S3StorageAdapter (uploads to S3/MinIO)
+ * - 's3'    → S3StorageAdapter (an S3-compatible store of the operator's own)
  */
 const StorageAdapterProvider = {
   provide: STORAGE_ADAPTER,
@@ -28,12 +28,19 @@ const StorageAdapterProvider = {
     const storageType = config.get('STORAGE_TYPE', 'local') || 'local';
 
     if (storageType === 's3') {
+      // The store is the operator's own (MultiWA bundles none), so there is no default address or key to fall back
+      // on: a missing one stops the start, naming it.
+      const required = (key: string): string => {
+        const value = config.get(key);
+        if (!value) throw new Error(`STORAGE_TYPE=s3 needs ${key}`);
+        return value;
+      };
       return new S3StorageAdapter({
-        endpoint: config.get('S3_ENDPOINT', 'http://localhost:9000'),
-        region: config.get('S3_REGION', 'us-east-1'),
-        accessKeyId: config.get('S3_ACCESS_KEY', 'minio'),
-        secretAccessKey: config.get('S3_SECRET_KEY', 'minio123'),
-        bucket: config.get('S3_BUCKET', 'multiwa-media'),
+        endpoint: required('S3_ENDPOINT'),
+        region: config.get('S3_REGION', 'us-east-1') || 'us-east-1',
+        accessKeyId: required('S3_ACCESS_KEY'),
+        secretAccessKey: required('S3_SECRET_KEY'),
+        bucket: config.get('S3_BUCKET', 'multiwa-media') || 'multiwa-media',
         publicUrl: config.get('S3_PUBLIC_URL'),
       });
     }
