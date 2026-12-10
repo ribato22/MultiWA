@@ -396,15 +396,15 @@ export default function SettingsPage() {
       toast({ title: 'Passwords do not match', variant: 'destructive' });
       return;
     }
-    if (passwordForm.newPass.length < 8) {
-      toast({ title: 'Password must be at least 8 characters', variant: 'destructive' });
+    if (passwordForm.newPass.length < 12) {
+      toast({ title: 'Password must be at least 12 characters', variant: 'destructive' });
       return;
     }
     setChangingPassword(true);
     try {
       const res = await api.changePassword(passwordForm.current, passwordForm.newPass);
       if (res.error) throw new Error(res.error);
-      toast({ title: 'Password changed successfully' });
+      toast({ title: 'Password changed', description: 'Your other sessions are signed out.' });
       setShowPasswordDialog(false);
       setPasswordForm({ current: '', newPass: '', confirm: '' });
     } catch (error: any) {
@@ -1600,7 +1600,7 @@ export default function SettingsPage() {
                 type="password"
                 value={passwordForm.newPass}
                 onChange={e => setPasswordForm(prev => ({ ...prev, newPass: e.target.value }))}
-                placeholder="At least 8 characters"
+                placeholder="At least 12 characters"
               />
             </div>
             <div className="space-y-2">
