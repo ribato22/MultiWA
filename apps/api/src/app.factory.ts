@@ -70,7 +70,10 @@ export async function configureApp(app: NestFastifyApplication): Promise<void> {
 
   // Security headers
   await app.register(helmet, {
-    contentSecurityPolicy: false, // CSP handled by Next.js admin
+    // Helmet's policy (scripts and everything else from this origin only), without upgrade-insecure-requests,
+    // which would break Swagger UI on a plain-HTTP install. The API answers JSON, and HTML only at /api/docs;
+    // through the dashboard's /api proxy both share the dashboard's origin and the tokens it keeps.
+    contentSecurityPolicy: { directives: { upgradeInsecureRequests: null } },
     crossOriginEmbedderPolicy: false, // Allow embedding for chat widget
     hsts: { maxAge: 31536000, includeSubDomains: true },
   });

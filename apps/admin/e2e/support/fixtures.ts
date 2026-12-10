@@ -281,7 +281,13 @@ export const test = base.extend<{ backend: FakeBackend; user: typeof ME }, { fak
       backend.route(get('/auth/me', user));
       current = backend;
       const errors: string[] = [];
-      const watch = (p: Page) => p.on('pageerror', (e) => errors.push(e.message));
+      const watch = (p: Page) =>
+        p
+          .on('pageerror', (e) => errors.push(e.message))
+          // A Content-Security-Policy violation is only a console error: the script, request or image just never happens.
+          .on('console', (m) => {
+            if (m.type() === 'error' && m.text().includes('Content Security Policy')) errors.push(m.text());
+          });
       // A reused context (PW_TEST_REUSE_CONTEXT, the VS Code extension's "Show browser") already has its page, with no
       // `page` event for it.
       context.pages().forEach(watch);
@@ -297,7 +303,7 @@ export const test = base.extend<{ backend: FakeBackend; user: typeof ME }, { fak
       await use(backend);
       backend.dropSockets();
       current = null;
-      expect(errors, 'uncaught errors in the pages').toEqual([]);
+      expect(errors, 'uncaught errors and Content-Security-Policy violations in the pages').toEqual([]);
     },
     { auto: true },
   ],
