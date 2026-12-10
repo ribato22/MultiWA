@@ -6,15 +6,15 @@ import {
 export class MultiWAApi implements ICredentialType {
   name = 'multiWAApi';
   displayName = 'MultiWA API';
-  documentationUrl = 'https://docs.multiwa.io';
+  documentationUrl = 'https://ribato22.github.io/MultiWA/docs/sdks/n8n-integration';
   
   properties: INodeProperties[] = [
     {
       displayName: 'API URL',
       name: 'apiUrl',
       type: 'string',
-      default: 'https://your-instance.com/api',
-      placeholder: 'https://your-multiwa-instance.com/api',
+      default: '',
+      placeholder: 'https://multiwa.example.com/api',
       description: 'The URL of your MultiWA API instance',
       required: true,
     },

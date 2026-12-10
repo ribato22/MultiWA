@@ -108,7 +108,7 @@ services:
       ENCRYPTION_KEY: ${ENCRYPTION_KEY}
       # Sign-up is open only to the first account (the server's owner), unless exactly true.
       ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
-      ADMIN_URL: ${ADMIN_URL:-https://wa.yourdomain.com}
+      ADMIN_URL: ${ADMIN_URL:-https://wa.example.com}
       S3_ENDPOINT: http://minio:9000
       S3_PORT: 9000
       S3_USE_SSL: "false"
@@ -221,7 +221,7 @@ services:
       context: .
       dockerfile: docker/Dockerfile.admin
       args:
-        NEXT_PUBLIC_API_URL: ${API_URL:-https://api.yourdomain.com}
+        NEXT_PUBLIC_API_URL: ${API_URL:-https://api.example.com}
     restart: unless-stopped
     logging: *default-logging
     depends_on:
@@ -229,7 +229,7 @@ services:
         condition: service_started
     environment:
       NODE_ENV: production
-      NEXT_PUBLIC_API_URL: ${API_URL:-https://api.yourdomain.com}
+      NEXT_PUBLIC_API_URL: ${API_URL:-https://api.example.com}
     healthcheck:
       test: ["CMD-SHELL", "node -e \"fetch('http://localhost:3001').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
       interval: 30s

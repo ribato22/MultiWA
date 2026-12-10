@@ -26,6 +26,7 @@ vi.mock('@multiwa/database', () => ({
   },
 }));
 
+import * as webpush from 'web-push';
 import { prisma } from '@multiwa/database';
 import { PushService } from '@multiwa/engine-runtime';
 
@@ -133,6 +134,37 @@ describe('PushService', () => {
     it('should return false when not configured', () => {
       // A freshly created instance should not be configured
       expect(pushService.enabled).toBe(false);
+    });
+  });
+
+  describe('VAPID subject', () => {
+    const REPO = 'https://github.com/ribato22/MultiWA';
+    const configure = async (stored: unknown) => {
+      const settings = { get: vi.fn().mockResolvedValue(stored), set: vi.fn() };
+      (pushService as any).settingsService = settings;
+      await pushService.onModuleInit();
+      return settings;
+    };
+
+    it('names the repository when it generates the keys', async () => {
+      const settings = await configure(null);
+
+      expect(webpush.setVapidDetails).toHaveBeenCalledWith(REPO, 'mock-public-key-base64', 'mock-private-key-base64');
+      expect(settings.set).toHaveBeenCalledWith('vapid', expect.objectContaining({ subject: REPO }));
+    });
+
+    it('replaces the old subject on a domain nobody owns, and saves the change', async () => {
+      const settings = await configure({ publicKey: 'pub', privateKey: 'priv', subject: 'mailto:admin@multiwa.id' });
+
+      expect(webpush.setVapidDetails).toHaveBeenCalledWith(REPO, 'pub', 'priv');
+      expect(settings.set).toHaveBeenCalledWith('vapid', { publicKey: 'pub', privateKey: 'priv', subject: REPO });
+    });
+
+    it('keeps a subject that the operator set', async () => {
+      const settings = await configure({ publicKey: 'pub', privateKey: 'priv', subject: 'mailto:ops@example.com' });
+
+      expect(webpush.setVapidDetails).toHaveBeenCalledWith('mailto:ops@example.com', 'pub', 'priv');
+      expect(settings.set).not.toHaveBeenCalled();
     });
   });
 });

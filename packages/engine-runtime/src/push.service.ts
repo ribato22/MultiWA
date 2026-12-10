@@ -7,6 +7,13 @@ import { Injectable, Logger, OnModuleInit, Inject, Optional } from '@nestjs/comm
 import { prisma } from '@multiwa/database';
 import * as webpush from 'web-push';
 
+// The VAPID subject tells a push service how to reach whoever sends the pushes
+// (RFC 8292). MultiWA owns no domain, so it names its repository. Keys generated
+// before stored `mailto:admin@multiwa.id`, on a domain nobody owns; that subject is
+// replaced like a missing one.
+const VAPID_SUBJECT = 'https://github.com/ribato22/MultiWA';
+const UNOWNED_VAPID_SUBJECT = 'mailto:admin@multiwa.id';
+
 export interface PushSubscriptionPayload {
   endpoint: string;
   keys: {
@@ -45,7 +52,7 @@ export class PushService implements OnModuleInit {
         vapidConfig = {
           publicKey: keys.publicKey,
           privateKey: keys.privateKey,
-          subject: 'mailto:admin@multiwa.id',
+          subject: VAPID_SUBJECT,
         };
 
         // Save to DB
@@ -53,12 +60,15 @@ export class PushService implements OnModuleInit {
           await this.settingsService.set('vapid', vapidConfig);
           this.logger.log('Generated and saved new VAPID keys');
         }
+      } else if (!vapidConfig.subject || vapidConfig.subject === UNOWNED_VAPID_SUBJECT) {
+        vapidConfig = { ...vapidConfig, subject: VAPID_SUBJECT };
+        if (this.settingsService) await this.settingsService.set('vapid', vapidConfig);
       }
 
       this.logger.log(`VAPID publicKey (first 20 chars): ${vapidConfig.publicKey?.substring(0, 20)}...`);
 
       webpush.setVapidDetails(
-        vapidConfig.subject || 'mailto:admin@multiwa.id',
+        vapidConfig.subject,
         vapidConfig.publicKey,
         vapidConfig.privateKey,
       );
