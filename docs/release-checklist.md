@@ -87,9 +87,9 @@ curl -fsSI http://127.0.0.1:3001/
       numbers and QR redacted, no internal hostnames, no real
       credentials. Placeholder or work-in-progress recordings must not
       be committed.
-- [ ] The screenshots referenced by the root README (`logo.png`,
-      `dashboard.png`, `chat.png`, `broadcast.png`, `analytics.png`) all
-      exist on disk and render on github.com.
+- [ ] The screenshots the root README shows exist on disk, render on
+      github.com, and match the current dashboard (retake them with
+      `DOCS_SCREENSHOTS=1` and `e2e/readme-screenshots.spec.ts`).
 - [ ] No broken image references in the root README (each `<img src>`
       target exists in the repo).
 

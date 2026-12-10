@@ -187,8 +187,8 @@ test('hero: the inbox, a customer and a call ringing, in a window frame', async 
   await page.goto(`/dashboard/chat?profile=${PROFILE.id}&conv=c-maya`);
   const lastMessage = page.getByText('I’ll send the tracking link right here.');
   await expect(lastMessage).toBeVisible();
-  await page.getByRole('button', { name: 'Muat pesan lama' }).click();
-  await expect(page.getByRole('button', { name: 'Muat pesan lama' })).toBeHidden();
+  await page.getByRole('button', { name: 'Load older messages' }).click();
+  await expect(page.getByRole('button', { name: 'Load older messages' })).toBeHidden();
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('button', { name: 'Contact Info', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Customer', exact: true })).toContainText('Lifetime value');
@@ -261,23 +261,6 @@ test('automation: the flow builder', async ({ page, context }) => {
   await expect(page.getByText('AI Reply')).toBeVisible();
   await page.waitForTimeout(800); // fitView eases in
   await shoot(page, 'automation');
-});
-
-test('broadcast', async ({ page, backend }) => {
-  const broadcast = (id: string, name: string, status: string, minutes: number, total: number, sent: number, failed = 0) => ({
-    id, profileId: PROFILE.id, name, status, createdAt: ago(minutes), stats: { total, sent, failed },
-  });
-  backend.route(get('/broadcast', [
-    broadcast('b1', 'VIP early access', 'running', 75, 140, 131),
-    broadcast('b2', 'Holiday opening hours', 'scheduled', 140, 120, 0),
-    broadcast('b3', 'Appointment reminders, week 46', 'completed', 8 * DAY, 312, 309, 3),
-    broadcast('b4', 'Order-ready notices', 'completed', 10 * DAY, 254, 252, 2),
-    broadcast('b5', 'Restock alert: linen shirts (opt-in)', 'completed', 12 * DAY, 186, 186),
-    broadcast('b6', 'Feedback survey', 'draft', 9 * DAY, 40, 0),
-  ]));
-  await page.goto('/dashboard/broadcast');
-  await expect(page.getByText('VIP early access')).toBeVisible();
-  await shoot(page, 'broadcast');
 });
 
 test('profiles', async ({ page }) => {

@@ -63,8 +63,8 @@ MultiWA links your WhatsApp numbers as WhatsApp Web devices and puts them behind
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/broadcast.png" alt="Broadcasts page with running, scheduled and completed campaigns and their delivery progress" />
-      <p align="center"><b>Broadcasts</b><br /><sub>Bulk sends with delivery tracking</sub></p>
+      <img src="docs/screenshots/contacts.png" alt="Contacts page with tags, a search box and Sync from WhatsApp" />
+      <p align="center"><b>Contacts</b><br /><sub>Tags, search and sync from WhatsApp</sub></p>
     </td>
     <td width="50%" valign="top">
       <img src="docs/screenshots/settings.png" alt="Team settings with members and their roles" />
@@ -82,7 +82,7 @@ MultiWA links your WhatsApp numbers as WhatsApp Web devices and puts them behind
 - Webhooks signed with HMAC-SHA256 and retried from a durable queue
 - Realtime events over Socket.IO
 - JWT sign-in for people, scoped API keys for your services
-- SDKs for TypeScript, Python and PHP, an n8n node, and Chatwoot and Typebot integrations
+- SDKs for TypeScript, Python and PHP, and an n8n node
 
 ### Team inbox
 
@@ -97,7 +97,7 @@ MultiWA links your WhatsApp numbers as WhatsApp Web devices and puts them behind
 
 - A visual flow builder with triggers, conditions, webhooks, replies and tags
 - AI replies from your knowledge base, through any OpenAI-compatible API
-- Broadcasts with templates and delivery tracking
+- Broadcasts to a list of numbers, paced between messages
 - Auto-replies and message templates
 
 ### Operations and security
@@ -256,7 +256,7 @@ flowchart LR
     server <-->|WhatsApp Web| wa
 ```
 
-The worker delivers webhooks and runs queued and scheduled jobs. The WhatsApp engine runs inside the API by default, and `ENGINE_HOST=worker` moves it to the worker. See [System architecture](docs/04-system-architecture.md).
+The worker delivers webhooks, signed and retried until they land. The WhatsApp engine runs inside the API by default; `ENGINE_HOST=worker` moves it to the worker, together with a durable queue for outgoing messages. See [System architecture](docs/04-system-architecture.md).
 
 | Layer | Built with |
 | --- | --- |
