@@ -144,6 +144,7 @@ export default function SettingsPage() {
   const [showBackupCodes, setShowBackupCodes] = useState(false);
   const [backupCodesRemaining, setBackupCodesRemaining] = useState(0);
   const [regeneratingCodes, setRegeneratingCodes] = useState(false);
+  const [twoFactorPassword, setTwoFactorPassword] = useState('');
 
   // Sessions state
   const [sessions, setSessions] = useState<Array<{
@@ -269,8 +270,9 @@ export default function SettingsPage() {
   const handleRegenerateBackupCodes = async () => {
     setRegeneratingCodes(true);
     try {
-      const res = await api.regenerateBackupCodes();
+      const res = await api.regenerateBackupCodes(twoFactorPassword);
       if (res.data?.backupCodes) {
+        setTwoFactorPassword('');
         setBackupCodes(res.data.backupCodes);
         setBackupCodesRemaining(res.data.backupCodes.length);
         setShowBackupCodes(true);
@@ -1063,6 +1065,18 @@ export default function SettingsPage() {
                         <span className="text-sm text-muted-foreground">2FA is active on your account</span>
                       </div>
 
+                      <div className="space-y-2">
+                        <Label htmlFor="two-factor-password">Your password, to regenerate backup codes or disable 2FA</Label>
+                        <Input
+                          id="two-factor-password"
+                          type="password"
+                          autoComplete="current-password"
+                          value={twoFactorPassword}
+                          onChange={e => setTwoFactorPassword(e.target.value)}
+                          placeholder="Your password"
+                        />
+                      </div>
+
                       {/* Backup codes info */}
                       <div className="p-3 bg-secondary/40 border border-border/60 rounded-lg">
                         <div className="flex items-center justify-between">
@@ -1075,7 +1089,7 @@ export default function SettingsPage() {
                           <Button
                             variant="outline"
                             size="sm"
-                            disabled={regeneratingCodes}
+                            disabled={regeneratingCodes || !twoFactorPassword}
                             onClick={handleRegenerateBackupCodes}
                             className="gap-1.5 cursor-pointer"
                           >
@@ -1109,12 +1123,13 @@ export default function SettingsPage() {
                       <Button
                         variant="destructive"
                         size="sm"
-                        disabled={setting2FA}
+                        disabled={setting2FA || !twoFactorPassword}
                         onClick={async () => {
                           setSetting2FA(true);
                           try {
-                            const res = await api.disable2FA();
+                            const res = await api.disable2FA(twoFactorPassword);
                             if (res.data?.success) {
+                              setTwoFactorPassword('');
                               setTwoFactorEnabled(false);
                               setTwoFactorSetup(null);
                               setBackupCodes([]);

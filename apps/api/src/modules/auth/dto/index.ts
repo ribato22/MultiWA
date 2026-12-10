@@ -2,7 +2,7 @@
 // apps/api/src/modules/auth/dto/index.ts
 
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsString, MinLength } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator';
 
 export class LoginDto {
   @ApiProperty({ example: 'user@example.com' })
@@ -53,4 +53,34 @@ export class TokenResponseDto {
     organizationId: string;
     isServerOwner?: boolean;
   };
+}
+
+/** The second step of a sign-in with 2FA: the token the password step gave, and a code. */
+export class Verify2FADto {
+  @ApiProperty({ description: 'The twoFactorToken that POST /auth/login answered with. It lasts 5 minutes.' })
+  @IsString()
+  @IsNotEmpty()
+  twoFactorToken: string;
+
+  @ApiProperty({ example: '123456', description: 'A code from the authenticator app, or a backup code' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(32)
+  token: string;
+}
+
+export class TwoFactorCodeDto {
+  @ApiProperty({ example: '123456', description: 'A code from the authenticator app' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(32)
+  token: string;
+}
+
+/** The account's password, asked again before a step that weakens the sign-in (turning 2FA off, new backup codes). */
+export class PasswordConfirmDto {
+  @ApiProperty({ description: "The signed-in user's current password" })
+  @IsString()
+  @IsNotEmpty()
+  password: string;
 }
