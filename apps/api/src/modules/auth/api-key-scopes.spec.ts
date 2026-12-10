@@ -15,6 +15,7 @@ import { AccountsController } from '../accounts/accounts.controller';
 import { BroadcastController } from '../broadcast/broadcast.controller';
 import { BulkController } from '../bulk/bulk.controller';
 import { ContactsController } from '../contacts/contacts.controller';
+import { GroupsController } from '../groups/groups.controller';
 import { CustomersController } from '../customers/customers.controller';
 import { ConversationsController } from '../conversations/conversations.controller';
 import { ProfilesController } from '../profiles/profiles.controller';
@@ -29,6 +30,14 @@ const EXPECTED: Array<[any, Record<string, string[] | undefined>]> = [
     findAll: ['contacts:read'], findOne: ['contacts:read'], exportCsv: ['contacts:read'], validatePhone: ['contacts:read'], validateBulk: ['contacts:read'],
     create: ['contacts:write'], update: ['contacts:write'], delete: ['contacts:write'], import: ['contacts:write'], importCsv: ['contacts:write'],
     addTags: ['contacts:write'], removeTags: ['contacts:write'], syncFromWhatsApp: ['contacts:write'], saveToWhatsApp: ['contacts:write'], deleteFromWhatsApp: ['contacts:write'],
+  }],
+  // A profile's groups are among its contacts: reading them asks contacts:read, and changing one, its members or its
+  // invite link asks contacts:write (the invite link lets anyone join).
+  [GroupsController, {
+    getAll: ['contacts:read'], getById: ['contacts:read'],
+    create: ['contacts:write'], update: ['contacts:write'], addParticipants: ['contacts:write'], removeParticipants: ['contacts:write'],
+    promoteParticipants: ['contacts:write'], demoteParticipants: ['contacts:write'], leave: ['contacts:write'],
+    getInviteLink: ['contacts:write'], revokeInviteLink: ['contacts:write'],
   }],
   [WebhooksController, {
     findAll: ['webhooks:read'], findOne: ['webhooks:read'],
