@@ -94,7 +94,8 @@ bump: `git tag sdk-php-v<version> && git push origin sdk-php-v<version>`
 
 ## Docker images (GHCR primary, Docker Hub optional)
 
-`docker-publish.yml` now builds **api, admin, and worker**, and for every image
+`docker-publish.yml` now builds **api, admin, and worker** for `linux/amd64` and
+`linux/arm64` (Apple Silicon, a Raspberry Pi 4 or 5 on a 64-bit OS, ARM servers), and for every image
 emits an **SBOM**, a **max-mode SLSA provenance** attestation, a **keyless cosign
 signature**, and a **GitHub build-provenance** attestation — all via OIDC, no
 stored key.
@@ -135,8 +136,3 @@ secrets and a `10up/action-wordpress-plugin-deploy` workflow. Blockers to clear
 first: add a compliant `readme.txt` (Stable tag, Tested up to, Requires at least,
 License URI) and complete the `multiwa.php` header. Slug must not imply
 "whatsapp" (a Meta trademark) — request `multiwa`.
-
-### arm64 multi-arch images
-Deferred pending validation that the Chromium/Puppeteer install in the
-Dockerfiles builds cleanly under `linux/arm64` (QEMU). Once verified, add
-`docker/setup-qemu-action` + `platforms: linux/amd64,linux/arm64`.

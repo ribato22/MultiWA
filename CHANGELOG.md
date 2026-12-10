@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Images for arm64.** The next release publishes the api, worker and admin images for `linux/arm64` as well as `linux/amd64`, so they run natively on Apple Silicon, a Raspberry Pi 4 or 5 on a 64-bit OS, and ARM servers. CI builds the three images on an arm64 runner for every pull request.
 - **A request ID on every response.** Each API response carries `X-Request-Id`, which is also the `reqId` of Fastify's log lines for that request, so a caller who quotes it leads to them. A tidy one in the request, such as a reverse proxy's, is kept; otherwise the API makes a UUID.
 - **`LOG_FORMAT=json`** prints each line from the API, the worker and the WhatsApp engines as one JSON object, for a log collector such as Loki or Elasticsearch. The default, `text`, prints readable lines, now with a time on the engines' lines too.
 - **Sentry, optional.** With `SENTRY_DSN` set, the API and the worker send their errors to Sentry: an error behind a `500` that Nest did not expect, a crash of the process, and a queue job's last failed attempt (not each retry). Errors only, no tracing. Nothing personal is sent: phone numbers, chat ids and emails are replaced, a request keeps its method and path, a Prisma error keeps its first line and its reason, and log lines are not sent. `SENTRY_ENVIRONMENT` names the environment (default `NODE_ENV`). The docs listed `SENTRY_DSN` before, but nothing read it.
