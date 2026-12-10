@@ -1,5 +1,6 @@
 // What an API key with a scope list may reach, by the scopes the dashboard issues. A route lists the scopes that let a
-// key through (any of them); the controller's ApiKeyScopeGuard checks them.
+// key through (any of them); JwtOrApiKeyGuard checks them, and refuses such a key a route that lists none (undefined).
+// Every route's is in scripts/api-key-scopes.snapshot.json (role-route-coverage.spec.ts).
 import 'reflect-metadata';
 import { describe, it, expect, vi } from 'vitest';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
@@ -8,7 +9,6 @@ vi.mock('@multiwa/database', () => ({ prisma: {} }));
 vi.mock('../profiles/engine-manager.service', () => ({ EngineManagerService: class {} }));
 
 import { API_KEY_SCOPE } from './decorators/require-scope.decorator';
-import { ApiKeyScopeGuard } from './guards/api-key-scope.guard';
 import { JwtOrApiKeyGuard } from './guards/jwt-auth.guard';
 import { TenantGuard } from '../../common/tenant/tenant.guard';
 import { AccountsController } from '../accounts/accounts.controller';
@@ -21,8 +21,8 @@ import { ProfilesController } from '../profiles/profiles.controller';
 import { WebhooksController } from '../webhooks/webhooks.controller';
 
 const scopeOf = (Ctrl: any, name: string) => Reflect.getMetadata(API_KEY_SCOPE, Ctrl.prototype[name]) ?? Reflect.getMetadata(API_KEY_SCOPE, Ctrl);
-// The scope guard reads req.user, so it runs after the auth guard: before it, it would let every request through.
-const GUARDS = [JwtOrApiKeyGuard, ApiKeyScopeGuard, TenantGuard];
+// The auth guard checks the scopes after sign-in, before the tenant check.
+const GUARDS = [JwtOrApiKeyGuard, TenantGuard];
 
 const EXPECTED: Array<[any, Record<string, string[] | undefined>]> = [
   [ContactsController, {
@@ -35,11 +35,11 @@ const EXPECTED: Array<[any, Record<string, string[] | undefined>]> = [
     create: ['webhooks:write'], update: ['webhooks:write'], delete: ['webhooks:write'], test: ['webhooks:write'],
   }],
   [BroadcastController, {
-    findAll: undefined, findOne: undefined, getStats: undefined, getRecipients: undefined,
+    findAll: ['broadcast:write'], findOne: ['broadcast:write'], getStats: ['broadcast:write'], getRecipients: ['broadcast:write'],
     create: ['broadcast:write'], update: ['broadcast:write'], delete: ['broadcast:write'], schedule: ['broadcast:write'],
     start: ['broadcast:write'], pause: ['broadcast:write'], resume: ['broadcast:write'], cancel: ['broadcast:write'],
   }],
-  [BulkController, { listBatches: undefined, getBatchStatus: undefined, sendBulk: ['broadcast:write'], cancelBatch: ['broadcast:write'] }],
+  [BulkController, { listBatches: ['broadcast:write'], getBatchStatus: ['broadcast:write'], sendBulk: ['broadcast:write'], cancelBatch: ['broadcast:write'] }],
   [ProfilesController, {
     findAll: ['profiles:read'], findOne: ['profiles:read'], status: ['profiles:read'],
     create: ['profiles:write'], update: ['profiles:write'], delete: ['profiles:write'], connect: ['profiles:write'], disconnect: ['profiles:write'],
@@ -58,7 +58,7 @@ const EXPECTED: Array<[any, Record<string, string[] | undefined>]> = [
 ];
 
 describe.each(EXPECTED)('%o', (Ctrl, routes) => {
-  it('checks API-key scopes for the whole controller, after sign-in and before the tenant check', () => {
+  it('signs in (checking API-key scopes) before the tenant check', () => {
     expect(Reflect.getMetadata(GUARDS_METADATA, Ctrl)).toEqual(GUARDS);
   });
 
@@ -78,8 +78,8 @@ describe('CustomersController', () => {
     addNote: WRITE, editNote: WRITE, deleteNote: WRITE,
   };
 
-  it('checks API-key scopes for the whole controller, after sign-in', () => {
-    expect(Reflect.getMetadata(GUARDS_METADATA, CustomersController)).toEqual([JwtOrApiKeyGuard, ApiKeyScopeGuard]);
+  it('signs in, checking API-key scopes', () => {
+    expect(Reflect.getMetadata(GUARDS_METADATA, CustomersController)).toEqual([JwtOrApiKeyGuard]);
   });
 
   it('asks the reads for customers:read and every other route for customers:write', () => {

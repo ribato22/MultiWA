@@ -7,6 +7,7 @@ import { FastifyRequest } from 'fastify';
 import { UploadsService } from './uploads.service';
 import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { RequireScope } from '../auth/decorators/require-scope.decorator';
 import { AGENT_ROLES } from '../auth/roles';
 import { ApiAuthErrors, ApiValidationError } from '../../common/decorators/api-responses';
 
@@ -45,6 +46,7 @@ export class UploadsController {
 
   @Post('media')
   @Roles(...AGENT_ROLES)
+  @RequireScope('messages:write') // media to send
   @ApiOperation({
     summary: 'Upload media file to S3/MinIO',
     description:

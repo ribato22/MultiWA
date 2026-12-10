@@ -1,9 +1,9 @@
-// Unit tests for ApiKeyScopeGuard — proves the backward-compat decision matrix
-// without HTTP (Reflector-stubbed).
+// The API-key scope check (assertApiKeyScope, run by JwtOrApiKeyGuard): deny by default for a key with a scope list,
+// full access for an unscoped or wildcard key, nothing for a login. Without HTTP (Reflector-stubbed).
 
 import { describe, it, expect, vi } from 'vitest';
 import { ForbiddenException } from '@nestjs/common';
-import { ApiKeyScopeGuard, apiKeyLacksScope } from './api-key-scope.guard';
+import { apiKeyLacksScope, assertApiKeyScope } from './api-key-scope.guard';
 
 function ctx(user: any) {
   return {
@@ -13,15 +13,22 @@ function ctx(user: any) {
   } as any;
 }
 
+/** The check on a route that names `required` (undefined: names none); true when it lets `user` through. */
 function guardWith(required: string[] | undefined) {
   const reflector = { getAllAndOverride: vi.fn().mockReturnValue(required) } as any;
-  return new ApiKeyScopeGuard(reflector);
+  return { canActivate: (context: any) => (assertApiKeyScope(reflector, context), true) };
 }
 
-describe('ApiKeyScopeGuard', () => {
-  it('passes when the route declares no scope', () => {
-    expect(guardWith(undefined).canActivate(ctx({ apiKeyScopes: ['message:read'] }))).toBe(true);
-    expect(guardWith([]).canActivate(ctx({ apiKeyScopes: ['message:read'] }))).toBe(true);
+describe('assertApiKeyScope', () => {
+  it('refuses a key with a scope list a route that names no scope: deny by default', () => {
+    expect(() => guardWith(undefined).canActivate(ctx({ apiKeyScopes: ['message:read'] }))).toThrow(ForbiddenException);
+    expect(() => guardWith([]).canActivate(ctx({ apiKeyScopes: ['message:read'] }))).toThrow(ForbiddenException);
+  });
+
+  it('lets a login, an unscoped key and a wildcard key through a route that names no scope', () => {
+    for (const user of [{ role: 'owner' }, { apiKeyScopes: [] }, { apiKeyScopes: ['*'] }]) {
+      expect(guardWith(undefined).canActivate(ctx(user))).toBe(true);
+    }
   });
 
   it('legacy unscoped key ([]) stays full-access', () => {
@@ -46,7 +53,7 @@ describe('ApiKeyScopeGuard', () => {
     ).toThrow(ForbiddenException);
   });
 
-  it('JWT principal (no apiKeyScopes) is never blocked by the scope guard', () => {
+  it('JWT principal (no apiKeyScopes) is never blocked by the scope check', () => {
     expect(guardWith(['message:send']).canActivate(ctx({ role: 'owner' }))).toBe(true);
   });
 });

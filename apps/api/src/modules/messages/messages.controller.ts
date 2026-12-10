@@ -6,7 +6,6 @@ import { ApiTags, ApiOperation, ApiBearerAuth, ApiSecurity, ApiQuery, ApiCreated
 import { ApiAuthErrors, ApiValidationError, ApiRateLimited, ApiNotFound } from '../../common/decorators/api-responses';
 import { MessagesService } from './messages.service';
 import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
-import { ApiKeyScopeGuard } from '../auth/guards/api-key-scope.guard';
 import { RequireScope } from '../auth/decorators/require-scope.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { ADMIN_ROLES, AGENT_ROLES } from '../auth/roles';
@@ -45,14 +44,14 @@ const ApiSend = (summary: string, description?: string) =>
 
 @ApiTags('Messages')
 @Controller('messages')
-// ApiKeyScopeGuard runs between auth and tenant: a cheap in-memory capability
-// check before the per-resource tenant DB lookup. Class default requires the
+// JwtOrApiKeyGuard checks the API-key scope after sign-in, before TenantGuard's
+// per-resource DB lookup. Class default requires the
 // `messages:write` scope; the read (GET) routes below override it to `messages:read`.
 // These strings MUST match the values the admin UI stores (api-keys page:
 // `messages:write` = "Send Messages", `messages:read` = "Read Messages") — a
 // mismatch (e.g. `message:send`) makes every UI-issued key fail send with 403.
 // No-op for JWT logins and for API keys with no scopes / a `*` wildcard.
-@UseGuards(JwtOrApiKeyGuard, ApiKeyScopeGuard, TenantGuard)
+@UseGuards(JwtOrApiKeyGuard, TenantGuard)
 @RequireScope('messages:write')
 @ApiBearerAuth()
 @ApiSecurity('api-key')
