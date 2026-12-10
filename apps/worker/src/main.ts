@@ -7,7 +7,7 @@ import http from 'node:http';
 import { collectDefaultMetrics, Gauge, Registry } from 'prom-client';
 import pino from 'pino';
 import { createPrismaClient } from '@multiwa/database';
-import { installBrowserRejectionGuard } from '@multiwa/engine-runtime';
+import { installBrowserRejectionGuard, logAsJson, logLevel, useAppLogger } from '@multiwa/engine-runtime';
 import { NestFactory } from '@nestjs/core';
 import type { INestApplicationContext } from '@nestjs/common';
 import { WorkerEngineModule } from './engine/worker-engine.module';
@@ -24,10 +24,14 @@ let nestApp: INestApplicationContext | undefined;
 let engineCommandWorker: Worker | undefined;
 let outboundSendWorker: Worker | undefined;
 
+// LOG_LEVEL and LOG_FORMAT, for Nest's loggers and console.* alike (docs/18, "Logging").
+useAppLogger();
+
 const logger = pino(
-  process.env.NODE_ENV === 'production'
-    ? { level: 'info' }
+  process.env.NODE_ENV === 'production' || logAsJson()
+    ? { level: logLevel() }
     : {
+        level: logLevel(),
         transport: {
           target: 'pino-pretty',
           options: { colorize: true },
@@ -256,9 +260,7 @@ const start = async () => {
   // provides the engine runtime (RealtimeEmitter, send gate, and — as they
   // relocate — EngineManager/RuleEngine/Messages/etc.). Inert when ENGINE_HOST=api.
   if (process.env.ENGINE_HOST === 'worker') {
-    nestApp = await NestFactory.createApplicationContext(WorkerEngineModule, {
-      logger: ['warn', 'error', 'log'],
-    });
+    nestApp = await NestFactory.createApplicationContext(WorkerEngineModule);
     await nestApp.init();
     logger.info('🧩 Worker engine Nest context initialized (ENGINE_HOST=worker)');
 

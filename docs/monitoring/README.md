@@ -115,8 +115,16 @@ latency — p95 < 500 ms; WhatsApp — at least one profile connected and outbou
 non-zero during business hours. The alert thresholds above are set to page on a burn,
 not at the SLO boundary itself.
 
+## Logs
+
+The API and the worker log to stdout. `LOG_LEVEL`, and `LOG_FORMAT=json` for one
+JSON object per line (Loki, Elasticsearch), are in
+[docs/18](../18-configuration-reference.md#logging). Every API response carries an
+`X-Request-Id`, which is also the `reqId` of Fastify's log lines for that request.
+With `SENTRY_DSN` set, errors also go to Sentry.
+
 ## Roadmap
 
 Remaining observability follow-ups: send-gate 429 by lane and webhook
 delivery/failure counters (these live in the engine-runtime / worker, a
-different process registry), plus OpenTelemetry tracing and an error sink.
+different process registry), plus OpenTelemetry tracing.

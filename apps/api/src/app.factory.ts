@@ -6,6 +6,7 @@
 // exercise the SAME ValidationPipe (whitelist), global prefix, helmet, and multipart as
 // production — the whole point of an integration test.
 
+import { randomUUID } from 'crypto';
 import { BlockList, isIP } from 'net';
 import { RequestMethod, ValidationPipe } from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -43,7 +44,25 @@ export function trustProxySetting(raw = process.env.TRUST_PROXY): false | ((addr
   };
 }
 
+const TIDY_REQUEST_ID = /^[\w.:-]{1,128}$/;
+
+/**
+ * A request's id: the X-Request-Id that a proxy or the caller sent, when it is tidy (letters, digits
+ * and `_.:-`, at most 128 characters), otherwise a new UUID.
+ */
+export function requestIdOf(header: string | string[] | undefined): string {
+  return typeof header === 'string' && TIDY_REQUEST_ID.test(header) ? header : randomUUID();
+}
+
 export async function configureApp(app: NestFastifyApplication): Promise<void> {
+  // Every response names its request in X-Request-Id, which is also the reqId of Fastify's
+  // log lines for it, so a caller's report of a failed call leads to those lines.
+  const fastify = app.getHttpAdapter().getInstance();
+  fastify.setGenReqId((req) => requestIdOf(req.headers['x-request-id']));
+  fastify.addHook('onRequest', async (req, reply) => {
+    reply.header('x-request-id', req.id);
+  });
+
   // File uploads
   await app.register(multipart, {
     limits: { fileSize: 20 * 1024 * 1024 }, // 20MB max

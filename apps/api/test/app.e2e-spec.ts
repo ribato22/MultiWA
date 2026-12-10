@@ -13,6 +13,7 @@ import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { Test } from '@nestjs/testing';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { prisma } from '@multiwa/database';
+import { generateSync } from 'otplib';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.factory';
 import { EngineManagerService } from '../src/modules/profiles/engine-manager.service';
@@ -69,6 +70,19 @@ describe('API (e2e)', () => {
   it('boots and answers the root route', async () => {
     const res = await app.inject({ method: 'GET', url: '/' });
     expect(res.statusCode).toBeLessThan(500);
+  });
+
+  // X-Request-Id is the reqId of Fastify's log lines for the request: a failed call's id finds them.
+  it('answers every request with an X-Request-Id, and keeps a tidy one it was sent', async () => {
+    const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+    const idOf = async (url: string, headers: Record<string, string> = {}) =>
+      (await app.inject({ method: 'GET', url, headers })).headers['x-request-id'];
+
+    expect(await idOf('/api/v1/health')).toMatch(UUID);
+    expect(await idOf('/api/v1/auth/me')).toMatch(UUID); // 401
+    expect(await idOf('/api/v1/no-such-route')).toMatch(UUID); // 404
+    expect(await idOf('/api/v1/health', { 'x-request-id': 'edge-7f3a.42' })).toBe('edge-7f3a.42');
+    expect(await idOf('/api/v1/health', { 'x-request-id': 'a b<c>' })).toMatch(UUID);
   });
 
   // Through the dashboard's /api proxy the API shares the dashboard's origin: it runs no script but its own.
@@ -330,8 +344,48 @@ describe('API (e2e)', () => {
     });
   });
 
-  // Session revocation: logout must invalidate the access token server-side (a stolen
-  // or logged-out JWT can't keep working until it expires).
+  // 2FA end to end: a backup code signs in once, and the row holds the secret sealed and the codes as HMACs.
+  describe('two-factor sign-in', () => {
+    it('signs in with a backup code once, and stores neither the secret nor the codes as shown', async () => {
+      const email = `twofa_${Date.now()}@test.local`;
+      const auth = { authorization: `Bearer ${await register(app, email)}` };
+      let ip = 0;
+      const from = () => `10.7.0.${++ip}`; // the sign-in routes allow 5 calls a minute per address
+
+      const setup = await app.inject({ method: 'POST', url: '/api/v1/auth/2fa/setup', headers: auth, remoteAddress: from() });
+      const { secret } = setup.json();
+      const enable = await app.inject({
+        method: 'POST', url: '/api/v1/auth/2fa/enable', headers: auth, remoteAddress: from(),
+        payload: { token: generateSync({ secret }) },
+      });
+      expect([200, 201]).toContain(enable.statusCode);
+      const { backupCodes } = enable.json();
+
+      const row = await prisma.user.findUniqueOrThrow({ where: { email }, select: { twoFactorSecret: true, backupCodes: true } });
+      expect(row.twoFactorSecret).not.toContain(secret);
+      expect(row.backupCodes).toHaveLength(8);
+      expect(row.backupCodes.join(' ')).not.toContain(backupCodes[0]);
+
+      const signIn = async (code: string) => {
+        const login = await app.inject({
+          method: 'POST', url: '/api/v1/auth/login', remoteAddress: from(),
+          payload: { email, password: 'password1234!' },
+        });
+        expect(login.json()).toMatchObject({ requires2FA: true });
+        return app.inject({
+          method: 'POST', url: '/api/v1/auth/2fa/verify', remoteAddress: from(),
+          payload: { twoFactorToken: login.json().twoFactorToken, token: code },
+        });
+      };
+      const first = await signIn(backupCodes[0]);
+      expect([200, 201], first.body).toContain(first.statusCode);
+      expect(first.json().accessToken).toEqual(expect.any(String));
+      expect((await signIn(backupCodes[0])).statusCode).toBe(401); // used
+      expect((await prisma.user.findUniqueOrThrow({ where: { email } })).backupCodes).toHaveLength(7);
+      expect([200, 201]).toContain((await signIn(generateSync({ secret }))).statusCode);
+    });
+  });
+
   // A body of the wrong shape is the caller's mistake: 400 from the ValidationPipe, before any service runs.
   describe('request bodies', () => {
     it('answers a malformed body with 400, and a well-formed one as before', async () => {
@@ -348,6 +402,8 @@ describe('API (e2e)', () => {
     });
   });
 
+  // Session revocation: logout must invalidate the access token server-side (a stolen
+  // or logged-out JWT can't keep working until it expires).
   describe('session revocation', () => {
     it('logout invalidates the access token', async () => {
       const token = await register(app, `logout_${Date.now()}@test.local`);
