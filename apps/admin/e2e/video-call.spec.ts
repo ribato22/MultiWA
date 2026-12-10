@@ -74,7 +74,8 @@ test('the camera: on produces it once, then tells the server; off tells the serv
   await expect(cameraButton(page)).toHaveAttribute('aria-pressed', 'false');
   await expect(tile(page).getByLabel('Your camera')).toHaveCount(0);
   expect(backend.commands('call:camera')).toEqual([{ callId: 'call-1', on: true }, { callId: 'call-1', on: false }]);
-  expect(await cameraStates(page)).toEqual(['ended']); // the camera's light is off
+  // The camera's light is off. The bar shows off while the camera still switches (the track stops right after), so wait.
+  await expect.poll(() => cameraStates(page)).toEqual(['ended']);
   await cameraButton(page).click();
   await expect(cameraButton(page)).toHaveAttribute('aria-pressed', 'true');
   expect(produced(backend, 'video')).toBe(1); // one camera producer per join: the new track replaces the old
