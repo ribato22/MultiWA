@@ -41,7 +41,7 @@ everything that needs human attention.
 - [ ] `packages/sdk-python/pyproject.toml` `version = "..."` matches.
 - [ ] `packages/sdk-php/composer.json` has no stale `version` field, or
       matches the tag if present.
-- [ ] README version badge matches.
+- [ ] The GitHub release is published (the README release badge shows the latest one).
 - [ ] `CHANGELOG.md` has a section for the new version with a date and
       itemized changes.
 
