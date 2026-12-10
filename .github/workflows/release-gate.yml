@@ -55,7 +55,7 @@ jobs:
       - name: Every action is pinned to a commit
         # A tag can be moved to other code; a commit cannot. Dependabot updates the pins and their version comments.
         run: |
-          unpinned=$(git grep -nE 'uses:[[:space:]]*[^.[:space:]][^@[:space:]]*@' -- .github | grep -vE '@[0-9a-f]{40}([[:space:]]|$)' || true)
+          unpinned=$(git grep -nE '^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]*[^.[:space:]][^@[:space:]]*@' -- .github | grep -vE '@[0-9a-f]{40}([[:space:]]|$)' || true)
           if [ -n "$unpinned" ]; then
             echo "::error::Pin these actions to a full commit SHA, with the version as a comment (# v1.2.3)."
             echo "$unpinned"
