@@ -40,12 +40,12 @@ ENV PUPPETEER_SKIP_DOWNLOAD=true
 # (run bare it exits 41: "you don't seem to be my real father", i.e. it loaded). The ARG must not be called
 # MEDIASOUP_VERSION: an ARG is in the environment of every RUN, and the worker reads that variable to tell that
 # mediasoup spawned it, so the bare run would abort on its missing channel instead of exiting 41.
-ARG MEDIASOUP_WORKER_VERSION=3.32.1
+ARG MEDIASOUP_WORKER_VERSION=3.33.0
 ARG TARGETARCH
 RUN set -eu; \
     case "${TARGETARCH:-amd64}" in \
-      amd64) arch=x64; sum=cc3a538be65b7a5e8bc22726d7e60d1098c652240cfcf9427a1711db0f15039b ;; \
-      arm64) arch=arm64; sum=b5d33fc027d3b7afbd49cc78adf029e326a25c7ad862a01173c0eba0ac3d008a ;; \
+      amd64) arch=x64; sum=ad0a503a5b617ad9994ec471aa6697fd4e57a441b4e919963be1e72eb37c7c0c ;; \
+      arm64) arch=arm64; sum=07182aa43bb57988373605cdb29252622a07e90b4c2b7e1a4b0bd240254de629 ;; \
       *) echo "unsupported architecture: ${TARGETARCH}" >&2; exit 1 ;; \
     esac; \
     url="https://github.com/versatica/mediasoup/releases/download/${MEDIASOUP_WORKER_VERSION}/mediasoup-worker-${MEDIASOUP_WORKER_VERSION}-linux-${arch}-kernel6.tgz"; \

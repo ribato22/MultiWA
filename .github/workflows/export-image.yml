@@ -44,7 +44,9 @@ jobs:
             fi
             ARGS="--build-arg NEXT_PUBLIC_API_URL=$ADMIN_PUBLIC_API_URL"
           fi
-          docker build -f "docker/Dockerfile.$SERVICE" $ARGS -t "multiwa-$SERVICE:$TAG" .
+          # The commit goes on the image, so a server can tell what it runs: docker image inspect
+          # -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' multiwa-<service>:<tag>
+          docker build -f "docker/Dockerfile.$SERVICE" $ARGS --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "multiwa-$SERVICE:$TAG" .
 
       - name: Save + gzip
         env:

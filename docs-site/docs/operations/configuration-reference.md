@@ -500,7 +500,7 @@ Where recordings go. Media can stay local while recordings go to a bucket, or th
 A directory of their own, on a persistent volume.
 
 - It must not be inside or around `STORAGE_PATH` (served without a login) or `SESSIONS_DIR` (its backups would carry every recording), nor around the API's working directory (the nightly sweep would walk the whole application).
-- It must belong to the API's user alone. It is made 0700; one of another user, a shared (sticky) directory such as `/tmp`, or a symlink is refused. The API image runs as root, so a named Docker volume is made 0700; a bind mount must belong to the container's user.
+- It must belong to the API's user alone. It is made 0700; one of another user, a shared (sticky) directory such as `/tmp`, or a symlink is refused. The API runs as the `node` user (uid 1000), and its image gives it this directory at each start, so a named Docker volume works as it is, and a bind mount's files end up belonging to uid 1000 on the host.
 - Unset or refused, recording cannot be turned on. `GET /calls/media/status` says why, in `server.recordings.problem`.
 
 ### `CALL_RECORDINGS_BUCKET`
@@ -538,7 +538,7 @@ Where a recording is written while its call lasts, whatever `CALL_RECORDINGS_STO
 
 - On a persistent volume, a recording cut short by a restart is stored at the next start (`partial`). Elsewhere, it is lost with the container.
 - The same rules as `CALL_RECORDINGS_PATH` apply: not inside or around `STORAGE_PATH`, `SESSIONS_DIR` or `CALL_RECORDINGS_PATH`, nor around the API's working directory.
-- It must belong to the API's user alone. It is made 0700; one of another user, a shared (sticky) directory such as `/tmp`, or a symlink is refused. The API image runs as root, so a named Docker volume is made 0700; a bind mount must belong to the container's user.
+- It must belong to the API's user alone. It is made 0700; one of another user, a shared (sticky) directory such as `/tmp`, or a symlink is refused. The API runs as the `node` user (uid 1000), and its image gives it this directory at each start, so a named Docker volume works as it is, and a bind mount's files end up belonging to uid 1000 on the host.
 - Unset or refused, recording cannot be turned on, and `GET /calls/media/status` says why, in `server.recordings.problem`. Recordings already stored stay playable, deletable and under retention.
 - One per API process: two processes sharing one would take each other's recordings in progress for leftovers. (The engines run in one API process; that is the supported setup.)
 

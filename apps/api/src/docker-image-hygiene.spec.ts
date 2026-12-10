@@ -115,9 +115,12 @@ describe('Images run their process as the node user', () => {
     expect(lastStage('docker/Dockerfile.admin')).toMatch(/^USER node$/m);
   });
 
-  it('drop-root.sh hands over the volumes, then runs the command as node', () => {
+  it('drop-root.sh hands node what it does not own yet, then runs the command as node', () => {
     const script = readFileSync(path.join(REPO_ROOT, 'docker/drop-root.sh'), 'utf8');
-    expect(script).toContain('chown -R node:node "$dir"');
+    // On every start, not only the first: an older image started after a rollback writes files as root. `-h` changes
+    // a symlink itself, never what it points to. docker/drop-root.test.sh runs the script in the image.
+    expect(script).toContain('find "$dir" \\( ! -user node -o ! -group node \\) -exec chown -h node:node {} +');
+    expect(script).not.toMatch(/chown -R/);
     expect(script).toMatch(/exec setpriv --reuid=node --regid=node --init-groups -- "\$@"/);
   });
 });
