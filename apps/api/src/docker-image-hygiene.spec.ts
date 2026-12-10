@@ -97,6 +97,31 @@ describe('Images build from docker/ and stop at a failed step', () => {
   );
 });
 
+// 4. Root. The images ran their processes as root, so a hole in the app or in Chromium was a hole as root in the
+//    container, with write access to every file in it. The api and the worker start as root only to give `node` their
+//    volumes (docker/drop-root.sh); the admin writes nothing outside .next/cache and runs as `node` from the start.
+describe('Images run their process as the node user', () => {
+  const lastStage = (name: string) => {
+    const lines = dockerfiles().find((f) => f.name === name)!.lines.map(({ line }) => line);
+    return lines.slice(lines.map((l) => /^\s*FROM\s/i.test(l)).lastIndexOf(true)).join('\n');
+  };
+
+  it.each(['docker/Dockerfile.api', 'docker/Dockerfile.worker'])('%s drops root in its entrypoint', (name) => {
+    expect(lastStage(name)).toMatch(/^ENTRYPOINT \["\/usr\/local\/bin\/drop-root\.sh"\]$/m);
+    expect(lastStage(name)).not.toMatch(/^USER /m);
+  });
+
+  it('docker/Dockerfile.admin runs as node', () => {
+    expect(lastStage('docker/Dockerfile.admin')).toMatch(/^USER node$/m);
+  });
+
+  it('drop-root.sh hands over the volumes, then runs the command as node', () => {
+    const script = readFileSync(path.join(REPO_ROOT, 'docker/drop-root.sh'), 'utf8');
+    expect(script).toContain('chown -R node:node "$dir"');
+    expect(script).toMatch(/exec setpriv --reuid=node --regid=node --init-groups -- "\$@"/);
+  });
+});
+
 describe('.dockerignore keeps env files out of images', () => {
   // Docker: the last matching line wins, so order matters.
   const rules = readFileSync(path.join(REPO_ROOT, '.dockerignore'), 'utf8')
