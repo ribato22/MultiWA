@@ -228,31 +228,33 @@ The repository also has a [Chatwoot bridge](packages/chatwoot-bridge) and a [Wor
 ## Architecture
 
 ```mermaid
-flowchart LR
-    apps["Your apps<br/>REST, SDKs, n8n"]
-    team["Your team<br/>in the browser"]
-    wa(("WhatsApp"))
+flowchart TB
+    subgraph you["Your side"]
+        direction LR
+        apps["Your apps<br/>REST · SDKs · n8n"]
+        team["Your team<br/>in the browser"]
+    end
 
-    subgraph server["Your server"]
+    subgraph server["MultiWA on your server"]
+        direction TB
         admin["Dashboard<br/>Next.js"]
-        api["API and WhatsApp engine<br/>NestJS, Fastify"]
+        api["API + WhatsApp engine<br/>NestJS · Fastify"]
         worker["Worker<br/>BullMQ"]
         db[("PostgreSQL")]
         redis[("Redis")]
+        api --> db
+        api --> redis
+        worker --> db
+        worker --> redis
     end
 
-    apps -->|"REST, Socket.IO"| api
-    team -->|pages| admin
-    team -->|"REST, Socket.IO, call audio"| api
-    api ---|WhatsApp Web| wa
-    api --> db
-    api --> redis
-    worker --> db
-    worker --> redis
-    worker -->|signed webhooks| apps
+    wa(("WhatsApp"))
+
+    you <-->|"REST · Socket.IO · webhooks · call audio"| server
+    server <-->|WhatsApp Web| wa
 ```
 
-The WhatsApp engine runs inside the API by default. `ENGINE_HOST=worker` moves it to the worker. See [System architecture](docs/04-system-architecture.md).
+The worker delivers webhooks and runs queued and scheduled jobs. The WhatsApp engine runs inside the API by default, and `ENGINE_HOST=worker` moves it to the worker. See [System architecture](docs/04-system-architecture.md).
 
 | Layer | Built with |
 | --- | --- |
