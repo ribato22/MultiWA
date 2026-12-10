@@ -9,7 +9,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { ADMIN_ROLES } from '../auth/roles';
 import { TenantGuard } from '../../common/tenant/tenant.guard';
 import { RequireTenant } from '../../common/tenant/require-tenant.decorator';
-import { CreateAutoreplyDto, UpdateAutoreplyDto, QuickReplyDto } from './dto';
+import { CreateAutoreplyDto, UpdateAutoreplyDto, QuickReplyDto, WebhookReplyConfigDto, AiHookConfigDto } from './dto';
 import { ApiAuthErrors, ApiValidationError, ApiNotFound } from '../../common/decorators/api-responses';
 
 // Quick replies and keyword autoreplies are both persisted as Automation rows,
@@ -110,7 +110,7 @@ export class AutoreplyController {
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiOperation({ summary: 'Configure webhook for dynamic replies' })
   @ApiValidationError()
-  async configureWebhookReply(@Body() body: { profileId: string; webhookUrl: string; enabled: boolean }) {
+  async configureWebhookReply(@Body() body: WebhookReplyConfigDto) {
     return this.service.configureWebhookReply(body.profileId, body.webhookUrl, body.enabled);
   }
 
@@ -129,12 +129,7 @@ export class AutoreplyController {
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiOperation({ summary: 'Configure AI bot hook (Dialogflow, GPT, etc)' })
   @ApiValidationError()
-  async configureAiHook(@Body() body: {
-    profileId: string;
-    provider: string;
-    config: any;
-    enabled: boolean;
-  }) {
+  async configureAiHook(@Body() body: AiHookConfigDto) {
     return this.service.configureAiHook(body.profileId, body.provider, body.config, body.enabled);
   }
 

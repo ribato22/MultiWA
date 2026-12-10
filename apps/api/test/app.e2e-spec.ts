@@ -308,6 +308,22 @@ describe('API (e2e)', () => {
 
   // Session revocation: logout must invalidate the access token server-side (a stolen
   // or logged-out JWT can't keep working until it expires).
+  // A body of the wrong shape is the caller's mistake: 400 from the ValidationPipe, before any service runs.
+  describe('request bodies', () => {
+    it('answers a malformed body with 400, and a well-formed one as before', async () => {
+      const auth = { authorization: `Bearer ${await register(app, `bodies_${Date.now()}@test.local`)}` };
+      const post = (url: string, payload: object) => app.inject({ method: 'POST', url, headers: auth, payload });
+
+      expect((await post('/api/v1/api-keys', { name: 'k', permissions: 'messages:read' })).statusCode).toBe(400);
+      expect((await post('/api/v1/api-keys', { name: 'k', permissions: ['messages:raed'] })).statusCode).toBe(400);
+      expect((await post('/api/v1/auth/change-password', { currentPassword: 'password1234!' })).statusCode).toBe(400);
+
+      const created = await post('/api/v1/api-keys', { name: 'k', permissions: ['messages:read'], expiresInDays: 30 });
+      expect(created.statusCode).toBe(201);
+      expect(created.json()).toMatchObject({ permissions: ['messages:read'], expiresAt: expect.any(String) });
+    });
+  });
+
   describe('session revocation', () => {
     it('logout invalidates the access token', async () => {
       const token = await register(app, `logout_${Date.now()}@test.local`);

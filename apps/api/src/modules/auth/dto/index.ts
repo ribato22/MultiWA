@@ -1,8 +1,8 @@
 // MultiWA Gateway API - Auth DTOs
 // apps/api/src/modules/auth/dto/index.ts
 
-import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsBoolean, IsEmail, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 
 export class LoginDto {
   @ApiProperty({ example: 'user@example.com' })
@@ -75,6 +75,34 @@ export class TwoFactorCodeDto {
   @IsNotEmpty()
   @MaxLength(32)
   token: string;
+}
+
+export class RefreshTokenDto {
+  @ApiProperty({ description: 'The refresh token the last sign-in or refresh answered with' })
+  @IsString()
+  @IsNotEmpty()
+  refreshToken: string;
+}
+
+export class ChangePasswordDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  currentPassword: string;
+
+  @ApiProperty({ example: 'ChangeMe1234!', minLength: 12 })
+  @IsString()
+  @MinLength(12, { message: 'New password must be at least 12 characters' })
+  newPassword: string;
+}
+
+/** The notifications a user gets. Each is on unless set to false; a save replaces them all. */
+export class UpdatePreferencesDto {
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() notifyOnMessage?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() notifyOnConnect?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() notifyOnDisconnect?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() emailNotifications?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() pushNotifications?: boolean;
 }
 
 /** The account's password, asked again before a step that weakens the sign-in (turning 2FA off, new backup codes). */
