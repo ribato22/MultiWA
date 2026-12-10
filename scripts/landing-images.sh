@@ -10,24 +10,28 @@ out=landing/assets
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-# The hero: the app window cut out of its backdrop, with transparent rounded corners.
-magick "$src/hero.png" -crop 2142x1416+129+113 +repage \
+# The hero: the inbox window (inbox.png, the README's hero before the call rings) cut out of its backdrop, with
+# transparent rounded corners.
+magick "$src/inbox.png" -crop 2142x1416+129+113 +repage \
   \( +clone -alpha extract -fill black -colorize 100 -fill white -draw 'roundrectangle 0,0 2141,1415 27,27' \) \
   -alpha off -compose CopyOpacity -composite "$tmp/hero.png"
-
-# The feature rows show the part of the page they are about, so the dashboard text stays readable.
-magick "$src/calls.png" -crop 2336x806+528+168 +repage "$tmp/calls.png"             # the first three calls and the incoming call
-magick "$src/calls.png" -crop 704x372+2128+178 +repage "$tmp/calls-card.png"         # the incoming-call card to its border, for narrow screens
-magick "$src/automation.png" -crop 1690x1352+1160+380 +repage "$tmp/automation.png" # the flow canvas
-magick "$src/profiles.png" -crop 1572x1003+524+470 +repage "$tmp/profiles.png"      # four numbers and their status
-
+cwebp -quiet -q 82 -alpha_q 90 "$tmp/hero.png" -o "$out/hero-2142.webp"
 for w in 1600 800; do
   cwebp -quiet -q 82 -alpha_q 90 -resize "$w" 0 "$tmp/hero.png" -o "$out/hero-$w.webp"
-  for n in automation profiles; do
-    cwebp -quiet -q 82 -resize "$w" 0 "$tmp/$n.png" -o "$out/$n-$w.webp"
-  done
 done
-# The calls list spans the page width, so it keeps the crop's full resolution.
-cwebp -quiet -q 82 "$tmp/calls.png" -o "$out/calls-2336.webp"
-cwebp -quiet -q 82 -resize 1168 0 "$tmp/calls.png" -o "$out/calls-1168.webp"
-cwebp -quiet -q 82 "$tmp/calls-card.png" -o "$out/calls-card.webp"
+# Phones get the conversation alone: the chat pane from its header to the reply, at a size that stays readable.
+magick "$src/inbox.png" -crop 640x537+1118+343 +repage "$tmp/hero-chat.png"
+cwebp -quiet -q 82 "$tmp/hero-chat.png" -o "$out/hero-chat-640.webp"
+
+# The four feature cards show 1052x680 of the page they are about (526x340 on screen), each at about 0.7 of the
+# screenshot, so their text reads the same size. The page fades out at the bottom of each card.
+magick "$src/calls.png" -crop 1440x931+560+462 +repage -resize '1052x680!' "$tmp/calls.png"      # four calls and their state
+magick "$src/settings.png" \( -clone 0 -crop 1144x970+556+488 +repage \) \( -clone 0 -crop 356x970+2476+488 +repage \) \
+  -delete 0 +append -resize '1052x680!' "$tmp/team.png"                                          # names and roles, without the empty middle
+magick "$src/profiles.png" -crop 1500x970+560+510 +repage -resize '1052x680!' "$tmp/numbers.png" # four numbers and their status
+magick "$src/automation.png" -crop 1550x1002+1270+380 +repage -resize '1052x680!' "$tmp/automation.png" # the flow canvas
+
+for n in calls team numbers automation; do
+  cwebp -quiet -q 82 "$tmp/$n.png" -o "$out/$n-1052.webp"
+  cwebp -quiet -q 82 -resize 526 0 "$tmp/$n.png" -o "$out/$n-526.webp"
+done

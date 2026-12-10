@@ -1,13 +1,13 @@
 // The README's pictures of the dashboard, taken from the fake backend's made-up data: hero.png (the inbox in a window
-// frame) and the gallery in docs/screenshots/. The landing page (index.html) shows four of them. Not a test: CI skips
-// it. After a change to these screens, run it again and look at each picture:
+// frame, a call ringing) and the gallery in docs/screenshots/. The website (landing/) shows inbox.png, the same inbox
+// before the call rings, and four of the gallery. Not a test: CI skips it. After a change to these screens, run it again and look at each picture:
 //   DOCS_SCREENSHOTS=1 pnpm --filter admin test:e2e e2e/readme-screenshots.spec.ts
 // Made-up data only: the repo is public. The phone numbers come from ranges kept for fiction (+1 202-555-01xx and
 // +44 7700 900xxx), the addresses from example.com. The admin shows times in WIB with Indonesian words for "minutes
 // ago" and "yesterday" (lib/datetime.ts), so the data's times are earlier today or over a week ago: those read as
 // "15.06" and "12 Nov".
 import path from 'node:path';
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 import { test, expect, get, on, ringing, PROFILE, type FakeBackend } from './support/fixtures';
 
 test.skip(process.env.DOCS_SCREENSHOTS !== '1', 'writes the README screenshots: set DOCS_SCREENSHOTS=1');
@@ -183,23 +183,11 @@ async function shoot(page: Page, name: string) {
   await page.screenshot({ path: path.join(OUT, `${name}.png`), animations: 'disabled', caret: 'hide' });
 }
 
-test('hero: the inbox, a customer and a call ringing, in a window frame', async ({ page, context, backend }) => {
-  await page.goto(`/dashboard/chat?profile=${PROFILE.id}&conv=c-maya`);
-  const lastMessage = page.getByText('I’ll send the tracking link right here.');
-  await expect(lastMessage).toBeVisible();
-  await page.getByRole('button', { name: 'Load older messages' }).click();
-  await expect(page.getByRole('button', { name: 'Load older messages' })).toBeHidden();
-  await page.getByRole('button', { name: 'More options' }).click();
-  await page.getByRole('button', { name: 'Contact Info', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Customer', exact: true })).toContainText('Lifetime value');
-  backend.emit('call:ringing', SOFIA_RINGS);
-  await expect(page.getByRole('region', { name: 'Incoming calls' }).getByRole('button', { name: 'Answer' })).toBeEnabled();
-  // The panel narrowed the thread after it scrolled down: show its last message again.
-  await lastMessage.scrollIntoViewIfNeeded();
+/** The page as a browser window on a dark backdrop, written to `${name}.png`. */
+async function framed(page: Page, context: BrowserContext, name: string) {
   await page.waitForTimeout(500);
   await page.evaluate(() => document.fonts.ready);
   const shot = (await page.screenshot({ animations: 'disabled', caret: 'hide' })).toString('base64');
-
   const frame = await context.newPage();
   await frame.setViewportSize({ width: 1200, height: 800 });
   await frame.setContent(`<!doctype html><html><body style="margin:0;background:#0b1120">
@@ -214,7 +202,26 @@ test('hero: the inbox, a customer and a call ringing, in a window frame', async 
         <img src="data:image/png;base64,${shot}" style="display:block;width:100%">
       </div>
     </div></body></html>`);
-  await frame.locator('#frame').screenshot({ path: path.join(OUT, 'hero.png') });
+  await frame.locator('#frame').screenshot({ path: path.join(OUT, `${name}.png`) });
+  await frame.close();
+}
+
+test('hero: the inbox, a customer and a call ringing, in a window frame', async ({ page, context, backend }) => {
+  await page.goto(`/dashboard/chat?profile=${PROFILE.id}&conv=c-maya`);
+  const lastMessage = page.getByText('I’ll send the tracking link right here.');
+  await expect(lastMessage).toBeVisible();
+  await page.getByRole('button', { name: 'Load older messages' }).click();
+  await expect(page.getByRole('button', { name: 'Load older messages' })).toBeHidden();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Contact Info', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Customer', exact: true })).toContainText('Lifetime value');
+  // The panel narrowed the thread after it scrolled down: show its last message again.
+  await lastMessage.scrollIntoViewIfNeeded();
+  await framed(page, context, 'inbox');
+  backend.emit('call:ringing', SOFIA_RINGS);
+  await expect(page.getByRole('region', { name: 'Incoming calls' }).getByRole('button', { name: 'Answer' })).toBeEnabled();
+  await lastMessage.scrollIntoViewIfNeeded();
+  await framed(page, context, 'hero');
 });
 
 test('overview', async ({ page, backend }) => {
