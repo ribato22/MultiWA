@@ -19,6 +19,10 @@ export const metadata: Metadata = {
   },
 };
 
+// Every page is rendered per request, so its scripts carry that response's nonce (src/middleware.ts). A page
+// prerendered at build time would have none, and its scripts would be blocked.
+export const dynamic = 'force-dynamic';
+
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
