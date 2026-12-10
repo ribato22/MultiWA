@@ -68,6 +68,19 @@ describe('API (e2e)', () => {
     expect(res.statusCode).toBeLessThan(500);
   });
 
+  // X-Request-Id is the reqId of Fastify's log lines for the request: a failed call's id finds them.
+  it('answers every request with an X-Request-Id, and keeps a tidy one it was sent', async () => {
+    const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+    const idOf = async (url: string, headers: Record<string, string> = {}) =>
+      (await app.inject({ method: 'GET', url, headers })).headers['x-request-id'];
+
+    expect(await idOf('/api/v1/health')).toMatch(UUID);
+    expect(await idOf('/api/v1/auth/me')).toMatch(UUID); // 401
+    expect(await idOf('/api/v1/no-such-route')).toMatch(UUID); // 404
+    expect(await idOf('/api/v1/health', { 'x-request-id': 'edge-7f3a.42' })).toBe('edge-7f3a.42');
+    expect(await idOf('/api/v1/health', { 'x-request-id': 'a b<c>' })).toMatch(UUID);
+  });
+
   it('registers a user then logs in (HTTP -> pipe -> bcrypt -> Postgres)', async () => {
     const email = `e2e_${Date.now()}@test.local`;
 
