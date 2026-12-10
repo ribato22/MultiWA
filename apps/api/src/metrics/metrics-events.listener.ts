@@ -5,10 +5,11 @@
 // the send hot path (event handlers) and every handler is guarded, so a metrics
 // error can never affect message delivery or connection handling.
 
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { prisma } from '@multiwa/database';
 import { AppEvents } from '@multiwa/core';
+import { sendGateRejections } from '@multiwa/engine-runtime';
 import { MetricsService } from './metrics.service';
 import {
   InternalEvents,
@@ -21,7 +22,7 @@ import {
 } from './internal-events';
 
 @Injectable()
-export class MetricsEventsListener implements OnModuleInit {
+export class MetricsEventsListener implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(MetricsEventsListener.name);
 
   // Profiles counted as connected. A set, not a counter: a profile that comes back after a
@@ -31,9 +32,19 @@ export class MetricsEventsListener implements OnModuleInit {
 
   constructor(private readonly metrics: MetricsService) {}
 
+  // The send gate reports on a plain emitter of its own, so it needs nothing injected in the API or in the worker.
+  private readonly onSendGateRejected = (reason: string): void => {
+    try {
+      this.metrics.sendGateRejectionsTotal.inc({ reason });
+    } catch (err) {
+      this.logger.debug(`sendGateRejections metric failed: ${(err as Error).message}`);
+    }
+  };
+
   // Resync the connected-profiles gauge from the source of truth at startup so a
   // process restart doesn't leave it stuck at 0 until profiles reconnect.
   async onModuleInit(): Promise<void> {
+    sendGateRejections.on('rejected', this.onSendGateRejected);
     try {
       const rows = await prisma.profile.findMany({ where: { status: 'connected' }, select: { id: true } });
       for (const row of rows) this.connected.add(row.id);
@@ -41,6 +52,10 @@ export class MetricsEventsListener implements OnModuleInit {
     } catch (err) {
       this.logger.debug(`connected-profiles resync failed: ${(err as Error).message}`);
     }
+  }
+
+  onModuleDestroy(): void {
+    sendGateRejections.off('rejected', this.onSendGateRejected);
   }
 
   @OnEvent(AppEvents.MESSAGE.SENT)

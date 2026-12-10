@@ -35,7 +35,7 @@ vi.mock('@multiwa/engine-runtime', () => ({
 
 import { createPrismaClient } from '@multiwa/database';
 import { assertWebhookUrlSafe } from '@multiwa/engine-runtime';
-import { WebhookProcessor } from './webhook.processor';
+import { WebhookProcessor, webhookDeliveriesTotal } from './webhook.processor';
 
 const mockPrisma = createPrismaClient() as unknown as {
   webhook: { findUnique: ReturnType<typeof vi.fn> };
@@ -190,7 +190,8 @@ describe('WebhookProcessor', () => {
 
     await expect(new WebhookProcessor().process(makeJob())).rejects.toThrow('Webhook returned 500');
 
-    // First row is the delivery row carrying the real status code.
+    // One row, carrying the real status code.
+    expect(mockPrisma.webhookLog.create).toHaveBeenCalledTimes(1);
     const first = mockPrisma.webhookLog.create.mock.calls[0][0].data;
     expect(first.statusCode).toBe(500);
     expect(first.success).toBe(false);
@@ -231,5 +232,28 @@ describe('WebhookProcessor', () => {
     expect(result).toEqual({ skipped: true, reason: 'Event not subscribed' });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(mockPrisma.webhookLog.create).not.toHaveBeenCalled();
+  });
+
+  it('counts each attempt by outcome, for /metrics', async () => {
+    const counts = async () =>
+      Object.fromEntries((await webhookDeliveriesTotal.get()).values.map((v) => [v.labels.outcome, v.value]));
+    const before = await counts();
+    mockPrisma.webhook.findUnique.mockResolvedValue(makeWebhook());
+    fetchMock
+      .mockResolvedValueOnce(makeResponse())
+      .mockResolvedValueOnce(makeResponse({ ok: false, status: 500 }))
+      .mockRejectedValueOnce(new Error('ECONNREFUSED'));
+
+    await new WebhookProcessor().process(makeJob());
+    await expect(new WebhookProcessor().process(makeJob())).rejects.toThrow();
+    await expect(new WebhookProcessor().process(makeJob())).rejects.toThrow();
+    await new WebhookProcessor().process(makeJob({ event: 'message.sent' }));
+
+    const after = await counts();
+    expect({
+      delivered: after.delivered - before.delivered,
+      failed: after.failed - before.failed,
+      skipped: after.skipped - before.skipped,
+    }).toEqual({ delivered: 1, failed: 2, skipped: 1 });
   });
 });
