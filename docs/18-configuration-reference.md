@@ -502,7 +502,7 @@ A directory of their own, on a persistent volume.
 
 - S3 recordings need `S3_ENDPOINT`, `S3_ACCESS_KEY` and `S3_SECRET_KEY`, and use `S3_REGION` (default `us-east-1`).
 - A private bucket of their own is strongly advised. Objects are written without an ACL, so they are as private as the bucket.
-- The check fetches a probe without credentials at `S3_ENDPOINT`, and at `S3_PUBLIC_URL` when it is set (a loopback `S3_PUBLIC_URL`, such as the dev compose's `http://localhost:9000`, is the same server and is not fetched twice). A refusal (`400`, `401`, `403` or `404`) or a page that is not the probe (a login page) passes, the probe's own bytes are `storage_not_private`, and any other answer, or none within 5 seconds, is `storage_check_failed`.
+- The check fetches a probe without credentials at `S3_ENDPOINT`, and at `S3_PUBLIC_URL` when it is set (a loopback `S3_PUBLIC_URL`, such as `http://localhost:9000`, is the same server and is not fetched twice). A refusal (`400`, `401`, `403` or `404`) or a page that is not the probe (a login page) passes, the probe's own bytes are `storage_not_private`, and any other answer, or none within 5 seconds, is `storage_check_failed`.
 - The check sees only those addresses. Turn off every other public way to the recordings bucket: a public bucket URL (Cloudflare R2's `r2.dev`, a custom domain) or a CDN that reads the bucket on its own credentials.
 - Keep versioning off on the recordings bucket, or expire noncurrent versions with a lifecycle rule: with versioning on, a deleted recording stays as a noncurrent version.
 - Compatible stores: AWS S3, MinIO, Wasabi, Backblaze B2, Cloudflare R2, DigitalOcean Spaces, and Google Cloud Storage (XML API).
@@ -604,16 +604,21 @@ a request keeps its method and path (no query string, headers, cookies or body),
 ids and emails are replaced in every message, a Prisma error keeps its first line and its reason (not the query
 between them), and log lines are not sent as breadcrumbs. Both containers must reach the DSN's host over HTTPS.
 
-### MinIO (S3-compatible Storage)
+### Media storage
 
-```env
-MINIO_ENDPOINT=localhost
-MINIO_PORT=9000
-MINIO_ACCESS_KEY=minioadmin
-MINIO_SECRET_KEY=minioadmin
-MINIO_BUCKET=multiwa-media
-MINIO_USE_SSL=false
-```
+Uploaded media goes to `STORAGE_PATH` (`STORAGE_TYPE=local`, the default; `/data/media`, a volume, in the compose files), or to an S3-compatible bucket of your own with `STORAGE_TYPE=s3`: AWS S3, Cloudflare R2, Backblaze B2, a MinIO you run. MultiWA bundles no object store.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `STORAGE_TYPE` | `local` | `local` or `s3` |
+| `STORAGE_PATH` | `./media` | Where `local` keeps the files |
+| `S3_ENDPOINT` | none | Required with `s3`, e.g. `https://s3.amazonaws.com` |
+| `S3_ACCESS_KEY`, `S3_SECRET_KEY` | none | Required with `s3` |
+| `S3_BUCKET` | `multiwa-media` | |
+| `S3_REGION` | `us-east-1` | |
+| `S3_PUBLIC_URL` | `S3_ENDPOINT` | The address in media links, when browsers reach the bucket elsewhere |
+
+With `STORAGE_TYPE=s3` and the endpoint or a key missing, the API stops at start and names the setting.
 
 ---
 
