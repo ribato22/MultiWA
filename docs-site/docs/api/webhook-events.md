@@ -30,7 +30,7 @@ curl -X POST http://localhost:3333/api/v1/webhooks \
   }'
 ```
 
-`events` lists event names; there is no wildcard. Subscribe to each event you need (see [Event Types](#event-types)).
+`events` lists event names; there is no wildcard. Subscribe to each event you need (see [Event Types](#event-types)). A name that is not on that list is refused with `400 Bad Request`.
 
 MultiWA generates the signing secret itself; a `secret` field in the request is ignored. The response is the created webhook, and its `secret` field is the key for [HMAC Verification](#hmac-verification). `GET /api/v1/webhooks/:id` returns it again.
 
