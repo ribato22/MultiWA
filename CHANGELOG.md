@@ -13,7 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A new README, contributing guide, security policy and Code of Conduct.** The README opens with what MultiWA is for, a quick start that ends in a first message, and new screenshots of the dark dashboard. `apps/admin/e2e/readme-screenshots.spec.ts` takes them again from made-up data. The security policy covers scope, safe harbor, disclosure and a hardening checklist, and vulnerabilities are reported through GitHub's private vulnerability reporting. The Code of Conduct follows Contributor Covenant 3.0.
 - **Dates in the dashboard follow the browser.** They are written in the browser's language and shown in its time zone, on a 24-hour clock: an Indonesian browser in Jakarta still reads "Kemarin 17.31", and an English one reads "Yesterday 17:31". Before, every browser got Indonesian dates on Jakarta time, while the rest of the dashboard is in English. The chat's **Load older messages** button is in English too.
+
+### Fixed
+
+- The development setup in the docs starts PostgreSQL and Redis from `docker-compose.dev.yml`, on the ports that `.env.example` points at, and builds the shared packages before `pnpm dev`. `docker-compose.yml` publishes them on 5433 and 6380, so the database commands could not connect.
 
 ### Security
 

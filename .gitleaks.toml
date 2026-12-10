@@ -4,7 +4,8 @@
 # that are not secrets. Real secrets anywhere else are still detected.
 # - The `curl-auth-header` rule is customized: documentation curl examples use
 #   placeholder tokens (e.g. `YOUR_TOKEN`), which the stock rule flags. Its
-#   allowlist is scoped by path to the two documentation trees.
+#   allowlist covers the two documentation trees, and anywhere else only
+#   placeholder values such as `YOUR_API_KEY` (the README's quick start).
 # - The global allowlist below covers the admin e2e's fake backend.
 
 [extend]
@@ -33,3 +34,4 @@ keywords = ["curl"]
 [rules.allowlist]
 description = "Documentation curl examples with placeholder tokens"
 paths = ["^docs/.*\\.(md|markdown|mdx|rst|txt)$", "^docs-site/.*\\.(md|markdown|mdx|rst|txt)$"]
+regexes = ['''^YOUR_[A-Z_]+$''']

@@ -15,12 +15,15 @@ cp .env.example .env
 # The database commands run in packages/database and read DATABASE_URL from the .env there
 cp .env packages/database/.env
 
-# Start PostgreSQL and Redis
-docker compose up -d postgres redis
+# Start PostgreSQL and Redis on the ports .env.example points at (5432 and 6379)
+docker compose -f docker-compose.dev.yml up -d postgres redis
 
 # Generate the Prisma client, then sync the database schema (no migrations dir → db push)
 pnpm --filter database db:generate
 pnpm --filter database db:push
+
+# Build the shared packages that the API and the worker import
+pnpm --filter "@multiwa/api^..." --filter "@multiwa/worker^..." build
 
 # Start development servers
 pnpm dev
@@ -140,6 +143,7 @@ pnpm --filter admin exec playwright test e2e/unit                               
 - The fake API listens on `E2E_API_PORT`: 3900 by default on your machine, 3000 in CI, where the admin is built for `http://localhost:3000`. A port already in use fails the tests at once, naming the port: pick another, e.g. `E2E_API_PORT=3910 pnpm --filter admin test:e2e`.
 - Pure modules (most of them in `apps/admin/src/lib/`) are tested in `apps/admin/e2e/unit/`, by the same runner, without a browser.
 - `DOCS_SCREENSHOTS=1 pnpm --filter admin test:e2e e2e/docs-screenshots.spec.ts` takes the pictures of the [calls guide](./23-calls.md) again, into `docs/screenshots/calls/`. Look at each one, then run `pnpm sync:docsite`.
+- `DOCS_SCREENSHOTS=1 pnpm --filter admin test:e2e e2e/readme-screenshots.spec.ts` takes the README pictures again, into `docs/screenshots/`, from made-up data. Look at each one before you commit it.
 
 ---
 
