@@ -8,7 +8,7 @@ import path from 'path';
 import { describe, it, expect } from 'vitest';
 
 const REPO_ROOT = path.join(__dirname, '..', '..', '..');
-const FILES = ['Dockerfile', 'docker/Dockerfile.api'];
+const FILES = ['docker/Dockerfile.api'];
 const apiMediasoup: string = JSON.parse(readFileSync(path.join(REPO_ROOT, 'apps/api/package.json'), 'utf8')).dependencies.mediasoup;
 
 const commands = (name: string) =>

@@ -61,13 +61,13 @@ RUN f="$(find /app/node_modules/.pnpm -path '*bullmq*/dist/cjs/classes/redis-que
     || (echo "::error::bullmq patch NOT applied (patches/bullmq@6.1.1.patch)" && exit 1)
 
 # Generate Prisma client FIRST (before worker build)
-RUN cd packages/database && npx prisma generate
+RUN cd packages/database && pnpm exec prisma generate
 
-# Build packages in order
-RUN pnpm --filter @multiwa/database build || true
-RUN pnpm --filter @multiwa/core build || true
-RUN pnpm --filter @multiwa/engines build || true
-RUN pnpm --filter @multiwa/engine-runtime build || true
+# Build packages in order. No `|| true`: a failed build fails the image.
+RUN pnpm --filter @multiwa/database build
+RUN pnpm --filter @multiwa/core build
+RUN pnpm --filter @multiwa/engines build
+RUN pnpm --filter @multiwa/engine-runtime build
 
 # Build Worker. tsc runs with noEmitOnError:false (it still emits JS on type
 # errors), but the build MUST FAIL if no dist/main.js is produced — otherwise a
