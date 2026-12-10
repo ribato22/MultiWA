@@ -212,6 +212,8 @@ Owners, admins and members send; deleting a stored message (`DELETE /messages/:i
 
 Message lists answer at most 500 rows per request (`limit`).
 
+A scheduled message is `pending` until it is due, `sending` while it goes out, then `sent` or `failed`, and `cancelled` once cancelled. Only a `pending` one can be cancelled: `DELETE /messages/schedule/:id` answers `400` once it is `sending`. It is sent once even when two API servers run. A message still `sending` after 10 minutes (or twice `SEND_TIMEOUT_MS`, if that is longer) was left by a server that stopped in the middle of the send. It becomes `failed`, and it is not sent again, because it may already have gone out.
+
 > **Disconnected profile.** The endpoints that deliver a message (`text`, `image`, `video`, `audio`, `document`, `location`, `contact`, `reaction`, `reply`, `poll`) answer **`409 Conflict`** when the profile has no live WhatsApp connection, instead of reporting success:
 >
 > ```json
