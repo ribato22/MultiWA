@@ -46,7 +46,7 @@ jobs:
       # Full history: subtree split rebuilds the mirror's commits from it.
       # persist-credentials false: the checkout's GITHUB_TOKEN header would
       # otherwise be sent to github.com instead of SPLIT_REPO_TOKEN.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
