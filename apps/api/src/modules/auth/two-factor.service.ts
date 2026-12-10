@@ -1,14 +1,71 @@
 // MultiWA Gateway - Two-Factor Authentication Service
 // apps/api/src/modules/auth/two-factor.service.ts
 
-import { Injectable, Logger, BadRequestException, UnauthorizedException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  BadRequestException,
+  InternalServerErrorException,
+  OnModuleInit,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { prisma } from '@multiwa/database';
 import { generateSecret, generateURI, verifySync } from 'otplib';
 import * as crypto from 'crypto';
+import { decrypt, encrypt, getEncryptionKey } from '../../common/crypto/secret-box';
+
+// 2FA material at rest is under ENCRYPTION_KEY, like the other secrets: the TOTP secret sealed (it must read back), each
+// backup code as an HMAC under a key derived from it (it only has to match). Rows from before hold both as written: a
+// base32 secret has no ':', a plaintext code no HASHED prefix, and onModuleInit converts them.
+const HASHED = 'h1:';
+const isSealed = (secret: string) => secret.includes(':');
+const normalizeCode = (code: string) => code.replace(/[\s-]/g, '').toUpperCase();
+const hashBackupCode = (code: string) => {
+  const key = Buffer.from(crypto.hkdfSync('sha256', getEncryptionKey(), Buffer.alloc(0), 'multiwa 2fa backup codes', 32));
+  return HASHED + crypto.createHmac('sha256', key).update(normalizeCode(code)).digest('hex');
+};
 
 @Injectable()
-export class TwoFactorService {
+export class TwoFactorService implements OnModuleInit {
   private readonly logger = new Logger(TwoFactorService.name);
+
+  /** Seals the secrets and hashes the backup codes that rows from before hold as written. A second start finds none. */
+  async onModuleInit(): Promise<void> {
+    const rows = await prisma.user.findMany({
+      where: { OR: [{ twoFactorSecret: { not: null } }, { backupCodes: { isEmpty: false } }] },
+      select: { id: true, twoFactorSecret: true, backupCodes: true },
+    });
+    let converted = 0;
+    for (const row of rows) {
+      const secret = row.twoFactorSecret && !isSealed(row.twoFactorSecret) ? encrypt(row.twoFactorSecret) : row.twoFactorSecret;
+      const codes = row.backupCodes.map((c) => (c.startsWith(HASHED) ? c : hashBackupCode(c)));
+      if (secret === row.twoFactorSecret && codes.every((c, i) => c === row.backupCodes[i])) continue;
+      // Only if the row is still as read: a sign-in or a settings change in between wins, and the next start converts it.
+      const { count } = await prisma.user.updateMany({
+        where: { id: row.id, twoFactorSecret: row.twoFactorSecret, backupCodes: { equals: row.backupCodes } },
+        data: { twoFactorSecret: secret, backupCodes: codes },
+      });
+      converted += count;
+    }
+    if (converted > 0) this.logger.log(`2FA secrets and backup codes of ${converted} user(s) are now stored under ENCRYPTION_KEY`);
+  }
+
+  /** The TOTP secret of a row, sealed or from before. One sealed under another ENCRYPTION_KEY stops the check. */
+  private openSecret(user: { id: string; twoFactorSecret: string }): string {
+    if (!isSealed(user.twoFactorSecret)) return user.twoFactorSecret;
+    const secret = decrypt(user.twoFactorSecret);
+    if (secret) return secret;
+    this.logger.error(`The 2FA secret of user ${user.id} cannot be read: ENCRYPTION_KEY is not the one it was sealed under`);
+    throw new InternalServerErrorException('Two-factor authentication cannot be checked on this server. Ask its administrator.');
+  }
+
+  /** Whether `token` is the current code of the secret. Anything but six digits is not (otplib throws on it). */
+  private totpMatches(user: { id: string; twoFactorSecret: string }, token: string): boolean {
+    const code = token.replace(/\s/g, '');
+    if (!/^\d{6}$/.test(code)) return false;
+    const result = verifySync({ token: code, secret: this.openSecret(user) });
+    return typeof result === 'object' ? result.valid : Boolean(result);
+  }
 
   /**
    * Generate a TOTP secret and return setup data including QR code.
@@ -33,10 +90,10 @@ export class TwoFactorService {
     // Generate QR code as Data URL
     const qrCodeDataUrl = await QRCode.toDataURL(otpauthUrl);
 
-    // Store secret temporarily (not yet enabled)
+    // Store secret temporarily (not yet enabled), sealed
     await prisma.user.update({
       where: { id: userId },
-      data: { twoFactorSecret: secret },
+      data: { twoFactorSecret: encrypt(secret) },
     });
 
     this.logger.log(`2FA setup initiated for user: ${user.email}`);
@@ -60,22 +117,18 @@ export class TwoFactorService {
       throw new BadRequestException('Two-factor authentication is already enabled');
     }
 
-    // Verify the token
-    const result = verifySync({ token, secret: user.twoFactorSecret });
-    const isValid = typeof result === 'object' ? result.valid : result;
-
-    if (!isValid) {
+    if (!this.totpMatches({ id: user.id, twoFactorSecret: user.twoFactorSecret }, token)) {
       throw new BadRequestException('Invalid verification code. Please try again.');
     }
 
-    // Generate backup codes
+    // Shown once; stored as HMACs
     const backupCodes = this.generateBackupCodes(8);
 
     await prisma.user.update({
       where: { id: userId },
       data: {
         twoFactorEnabled: true,
-        backupCodes,
+        backupCodes: backupCodes.map(hashBackupCode),
       },
     });
 
@@ -93,26 +146,22 @@ export class TwoFactorService {
       throw new BadRequestException('Two-factor authentication is not enabled');
     }
 
-    // Try TOTP first
-    const totpResult = verifySync({ token, secret: user.twoFactorSecret });
-    const isValidTotp = typeof totpResult === 'object' ? totpResult.valid : totpResult;
-    if (isValidTotp) return true;
+    if (this.totpMatches({ id: user.id, twoFactorSecret: user.twoFactorSecret }, token)) return true;
 
-    // Try backup code
-    const backupIdx = user.backupCodes.indexOf(token.toUpperCase());
-    if (backupIdx !== -1) {
-      // Remove used backup code
-      const updatedCodes = [...user.backupCodes];
-      updatedCodes.splice(backupIdx, 1);
-      await prisma.user.update({
-        where: { id: userId },
-        data: { backupCodes: updatedCodes },
-      });
-      this.logger.log(`Backup code used for user: ${user.email} (${updatedCodes.length} remaining)`);
-      return true;
-    }
-
-    return false;
+    // A backup code, matched by its HMAC (or as written, on a row not converted yet), works once: it is removed only if
+    // the list is still the one read, so of two sign-ins racing with the same code one fails.
+    const code = normalizeCode(token);
+    const hashed = hashBackupCode(code);
+    const backupIdx = user.backupCodes.findIndex((c) => c === hashed || (!c.startsWith(HASHED) && c === code));
+    if (backupIdx === -1) return false;
+    const remaining = user.backupCodes.filter((_, i) => i !== backupIdx);
+    const { count } = await prisma.user.updateMany({
+      where: { id: userId, backupCodes: { equals: user.backupCodes } },
+      data: { backupCodes: remaining },
+    });
+    if (count === 0) return false;
+    this.logger.log(`Backup code used for user: ${user.email} (${remaining.length} remaining)`);
+    return true;
   }
 
   /**
@@ -163,7 +212,7 @@ export class TwoFactorService {
 
     await prisma.user.update({
       where: { id: userId },
-      data: { backupCodes },
+      data: { backupCodes: backupCodes.map(hashBackupCode) },
     });
 
     this.logger.log(`Backup codes regenerated for user: ${user.email}`);
