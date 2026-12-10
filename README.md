@@ -228,7 +228,7 @@ The repository also has a [Chatwoot bridge](packages/chatwoot-bridge) and a [Wor
 ## Architecture
 
 ```mermaid
-flowchart TB
+flowchart LR
     subgraph you["Your side"]
         direction LR
         apps["Your apps<br/>REST · SDKs · n8n"]
@@ -240,17 +240,19 @@ flowchart TB
         admin["Dashboard<br/>Next.js"]
         api["API + WhatsApp engine<br/>NestJS · Fastify"]
         worker["Worker<br/>BullMQ"]
-        db[("PostgreSQL")]
-        redis[("Redis")]
-        api --> db
-        api --> redis
-        worker --> db
-        worker --> redis
+        subgraph data["Data"]
+            direction TB
+            db[("PostgreSQL")]
+            redis[("Redis")]
+        end
+        api --> data
+        worker --> data
+        admin ~~~ data
     end
 
     wa(("WhatsApp"))
 
-    you <-->|"REST · Socket.IO · webhooks · call audio"| server
+    you <-->|"REST · Socket.IO<br/>webhooks · calls"| server
     server <-->|WhatsApp Web| wa
 ```
 
