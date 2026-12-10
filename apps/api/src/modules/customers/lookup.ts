@@ -7,7 +7,7 @@
 
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { assertWebhookUrlSafe } from '@multiwa/engine-runtime';
+import { assertWebhookUrlSafe, readCapped } from '@multiwa/engine-runtime';
 import type { LookupData, LookupField, LookupSection } from './customers.types';
 
 /** The most bytes of an answer that are read. */
@@ -78,24 +78,6 @@ function apiVersion(): string {
 }
 const USER_AGENT = `MultiWA/${apiVersion()}`;
 
-/** The body as text, read up to `max` bytes; null past them, the read stopped. */
-async function readCapped(res: Response, max: number): Promise<string | null> {
-  if (!res.body) return '';
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return Buffer.concat(chunks).toString('utf8');
-    size += value.byteLength;
-    if (size > max) {
-      await reader.cancel().catch(() => undefined);
-      return null;
-    }
-    chunks.push(value);
-  }
-}
-
 /**
  * GET <url>?id=<externalId>, the id appended to the URL's own query. The URL passes the webhooks' SSRF rule first
  * (WEBHOOK_ALLOW_PRIVATE_TARGETS included), a redirect is not followed, and the answer is read up to MAX_LOOKUP_BYTES
@@ -128,7 +110,7 @@ export async function fetchLookup(target: LookupTarget, externalId: string): Pro
       await res.body?.cancel().catch(() => undefined);
       return res.status === 404 ? outcome('not_found', 404) : outcome('unavailable', res.status, null, 'status');
     }
-    const text = await readCapped(res, MAX_LOOKUP_BYTES);
+    const text = (await readCapped(res, MAX_LOOKUP_BYTES))?.toString('utf8') ?? null;
     if (text === null) return outcome('unavailable', 200, null, 'too_large');
     let json: unknown;
     try {

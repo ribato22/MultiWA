@@ -456,6 +456,11 @@ export class BaileysAdapter implements IWhatsAppEngine {
       const jid = this.normalizeToJid(to);
       let messageContent: any = {};
 
+      // Baileys reads a url that is not http(s) as a path on this server's disk. MultiWA hands
+      // the engines bytes (engine-runtime outbound-media.ts); refuse anything else anyway.
+      if (media.url && !/^https?:\/\//i.test(media.url)) {
+        return { success: false, error: 'Media URL must be http or https' };
+      }
       const mediaBuffer = media.url
         ? { url: media.url }
         : Buffer.from(media.base64 || '', 'base64');

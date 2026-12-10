@@ -9,7 +9,7 @@
 import { Injectable, Logger, HttpException, HttpStatus, Inject, forwardRef } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { prisma } from '@multiwa/database';
-import { SendGateService, classifyColdSend, repeatDedupeText } from '@multiwa/engine-runtime';
+import { SendGateService, classifyColdSend, repeatDedupeText, resolveOutboundMedia } from '@multiwa/engine-runtime';
 import { AppEvents, isWhatsAppRecipient } from '@multiwa/core';
 import { EngineManagerService } from './engine-manager.service';
 
@@ -176,6 +176,11 @@ export class WorkerMessagesService {
         await this.markFailed(messageDbId, profileId, to, type, 'DAILY_LIMIT_REACHED');
         return;
       }
+      // A media URL MultiWA refuses (400) is refused again on a retry: fail it now. Same rule as the api copy.
+      if (error instanceof HttpException && error.getStatus?.() === HttpStatus.BAD_REQUEST) {
+        await this.markFailed(messageDbId, profileId, to, type, error.message);
+        return;
+      }
       // A timed-out send may still be delivered by the engine, so a retry could send it
       // twice: fail it without retry (at most once). Same rule as the api copy.
       if (error instanceof HttpException && error.getStatus?.() === HttpStatus.GATEWAY_TIMEOUT) {
@@ -196,10 +201,8 @@ export class WorkerMessagesService {
   }
 
   private async dispatchToEngine(engine: any, type: string, jid: string, content: any, quotedMessageId?: string): Promise<any> {
-    const engineContent = { ...content };
-    if (engineContent.url && typeof engineContent.url === 'string') {
-      engineContent.url = engineContent.url.replace('://localhost:9000', '://minio:9000').replace('://127.0.0.1:9000', '://minio:9000');
-    }
+    // A media URL is downloaded here first, so the engine never fetches a URL itself (outbound-media.ts).
+    const engineContent = ['image', 'video', 'audio', 'document'].includes(type) ? await resolveOutboundMedia(content) : content;
     switch (type) {
       case 'text': return engine.sendText(jid, engineContent.text, { quotedMessageId });
       case 'image': return engine.sendImage(jid, engineContent);

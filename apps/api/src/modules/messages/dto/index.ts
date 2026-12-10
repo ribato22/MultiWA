@@ -2,9 +2,14 @@
 // apps/api/src/modules/messages/dto/index.ts
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsNotEmpty, IsOptional, IsNumber, IsBoolean, ValidateNested, IsArray, Allow } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsNumber, IsBoolean, ValidateNested, IsArray, Allow, IsUrl } from 'class-validator';
 import { Type } from 'class-transformer';
 import { IsWhatsAppRecipient } from '../../../common/validators/is-whatsapp-recipient.validator';
+
+// A media URL must be http(s); MultiWA downloads it itself (engine-runtime outbound-media.ts). Hosts without a dot
+// (minio, localhost) are this server's own uploads; long signed URLs are fine.
+const MEDIA_URL = { protocols: ['http', 'https'], require_protocol: true, require_tld: false, allow_underscores: true, validate_length: false };
+const MEDIA_URL_DOC = 'An http(s) URL. MultiWA downloads it, up to 64 MB. A private address needs WEBHOOK_ALLOW_PRIVATE_TARGETS=true, except this server\'s own uploads.';
 
 // Base DTO
 class BaseMessageDto {
@@ -97,8 +102,8 @@ export class SendTextDto extends BaseMessageDto {
 
 // Image message
 export class SendImageDto extends BaseMessageDto {
-  @ApiPropertyOptional({ example: 'https://example.com/image.jpg' })
-  @IsString()
+  @ApiPropertyOptional({ example: 'https://example.com/image.jpg', description: MEDIA_URL_DOC })
+  @IsUrl(MEDIA_URL, { message: 'url must be an http or https URL' })
   @IsOptional()
   url?: string;
 
@@ -120,8 +125,8 @@ export class SendImageDto extends BaseMessageDto {
 
 // Video message
 export class SendVideoDto extends BaseMessageDto {
-  @ApiPropertyOptional({ example: 'https://example.com/video.mp4' })
-  @IsString()
+  @ApiPropertyOptional({ example: 'https://example.com/video.mp4', description: MEDIA_URL_DOC })
+  @IsUrl(MEDIA_URL, { message: 'url must be an http or https URL' })
   @IsOptional()
   url?: string;
 
@@ -143,8 +148,8 @@ export class SendVideoDto extends BaseMessageDto {
 
 // Audio message
 export class SendAudioDto extends BaseMessageDto {
-  @ApiPropertyOptional({ example: 'https://example.com/audio.mp3' })
-  @IsString()
+  @ApiPropertyOptional({ example: 'https://example.com/audio.mp3', description: MEDIA_URL_DOC })
+  @IsUrl(MEDIA_URL, { message: 'url must be an http or https URL' })
   @IsOptional()
   url?: string;
 
@@ -166,8 +171,8 @@ export class SendAudioDto extends BaseMessageDto {
 
 // Document message
 export class SendDocumentDto extends BaseMessageDto {
-  @ApiPropertyOptional({ example: 'https://example.com/doc.pdf' })
-  @IsString()
+  @ApiPropertyOptional({ example: 'https://example.com/doc.pdf', description: MEDIA_URL_DOC })
+  @IsUrl(MEDIA_URL, { message: 'url must be an http or https URL' })
   @IsOptional()
   url?: string;
 

@@ -26,6 +26,7 @@ import {
   COLD_CIRCUIT_COOLDOWN_MS,
   isSystemMessageType,
   repeatDedupeText,
+  resolveOutboundMedia,
 } from '@multiwa/engine-runtime';
 import { AppEvents, isWhatsAppRecipient } from '@multiwa/core';
 import {
@@ -427,9 +428,8 @@ export class MessagesService {
     };
   }
 
-  // Dispatch the actual engine call by message type. Rewrites media URLs so the
-  // engine reaches MinIO over the Docker network (S3_PUBLIC_URL uses localhost
-  // for browser access).
+  // Dispatch the actual engine call by message type. A media URL is downloaded here
+  // first, so the engine gets the bytes and never fetches a URL itself (outbound-media.ts).
   private async dispatchToEngine(
     engine: any,
     type: string,
@@ -437,12 +437,7 @@ export class MessagesService {
     content: any,
     quotedMessageId?: string,
   ): Promise<any> {
-    const engineContent = { ...content };
-    if (engineContent.url && typeof engineContent.url === 'string') {
-      engineContent.url = engineContent.url
-        .replace('://localhost:9000', '://minio:9000')
-        .replace('://127.0.0.1:9000', '://minio:9000');
-    }
+    const engineContent = ['image', 'video', 'audio', 'document'].includes(type) ? await resolveOutboundMedia(content) : content;
     switch (type) {
       case 'text':
         return engine.sendText(jid, engineContent.text, { quotedMessageId });
@@ -520,6 +515,11 @@ export class MessagesService {
       // Daily-limit rejection is permanent for today — fail without retry.
       if (error instanceof HttpException && error.getStatus?.() === HttpStatus.TOO_MANY_REQUESTS) {
         await this.markQueuedFailed(messageDbId, profileId, to, type, 'DAILY_LIMIT_REACHED');
+        return;
+      }
+      // A media URL MultiWA refuses (400) is refused again on a retry: fail it now.
+      if (error instanceof HttpException && error.getStatus?.() === HttpStatus.BAD_REQUEST) {
+        await this.markQueuedFailed(messageDbId, profileId, to, type, error.message);
         return;
       }
       // A timed-out send may still be delivered by the engine, so a retry could send it
