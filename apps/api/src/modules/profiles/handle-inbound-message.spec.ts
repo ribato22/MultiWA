@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('@multiwa/database', () => ({
   prisma: {
-    conversation: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+    conversation: { findFirst: vi.fn(), findFirstOrThrow: vi.fn(), create: vi.fn(), update: vi.fn() },
     message: { create: vi.fn() },
     contact: { findFirst: vi.fn(), create: vi.fn() },
     profile: { findUnique: vi.fn() },
@@ -200,5 +200,51 @@ describe('EngineManagerService.handleInboundMessage (characterization)', () => {
     const { service } = makeService();
     (prisma.message.create as any).mockRejectedValue(new Error('db down'));
     await expect(call(service, dm())).resolves.toBeUndefined();
+  });
+
+  // A lost incoming message is lost for good: WhatsApp does not deliver it again.
+  describe('an incoming message is not lost to', () => {
+    const received = (emitEvent: any) => emitEvent.mock.calls.filter(([name]: any) => name === 'message.received');
+
+    it('a new chat whose first two messages arrive together', async () => {
+      const { service, emitEvent } = makeService();
+      // Both find no conversation; the database lets one create it and refuses the other on (profileId, jid).
+      (prisma.conversation.create as any)
+        .mockImplementationOnce(async ({ data }: any) => ({ id: 'conv-1', ...data }))
+        .mockRejectedValueOnce(Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }));
+      (prisma.conversation.findFirstOrThrow as any).mockResolvedValue({ id: 'conv-1', jid: '628123456789@s.whatsapp.net' });
+      await Promise.all([call(service, dm({ body: 'Halo' })), call(service, dm({ body: 'Saya mau tanya' }))]);
+      expect((prisma.message.create as any).mock.calls.map(([q]: any) => [q.data.content.text, q.data.conversationId])).toEqual([
+        ['Halo', 'conv-1'],
+        ['Saya mau tanya', 'conv-1'],
+      ]);
+      expect(received(emitEvent)).toHaveLength(2);
+    });
+
+    it('a deadlock while it is saved', async () => {
+      const { service, emitEvent } = makeService();
+      (prisma.message.create as any).mockRejectedValueOnce(Object.assign(new Error('deadlock detected'), { code: 'P2034' }));
+      await call(service, dm());
+      expect(prisma.message.create).toHaveBeenCalledTimes(2);
+      expect(received(emitEvent)).toHaveLength(1);
+    });
+
+    it('a conversation that cannot be updated: the webhook, the dashboard and automation still get it', async () => {
+      const { service, realtime, emitEvent, ruleEngine } = makeService();
+      (prisma.conversation.update as any).mockRejectedValue(new Error('Connection terminated'));
+      await call(service, dm());
+      expect(realtime.emitMessage).toHaveBeenCalledOnce();
+      expect(received(emitEvent)).toHaveLength(1);
+      expect(ruleEngine.processMessage).toHaveBeenCalledOnce();
+    });
+
+    it("a group subject that cannot be saved", async () => {
+      const { service, emitEvent } = makeService();
+      (prisma.conversation.findFirst as any).mockResolvedValue({ id: 'conv-9', name: 'Old pushName', jid: '120363@g.us' });
+      (prisma.conversation.update as any).mockRejectedValue(new Error('Connection terminated'));
+      await call(service, dm({ from: '120363@g.us', author: '628123456789@c.us' }));
+      expect(created(prisma.message.create)).toMatchObject({ conversationId: 'conv-9' });
+      expect(received(emitEvent)).toHaveLength(1);
+    });
   });
 });

@@ -5,6 +5,13 @@ import { SetMetadata } from '@nestjs/common';
 
 export const API_KEY_SCOPE = 'multiwa_api_key_scope';
 
+/** Every scope an API key may carry, besides `*`: the ones the dashboard offers and the controllers name. */
+export const API_KEY_SCOPES = [
+  'messages:read', 'messages:write', 'contacts:read', 'contacts:write', 'profiles:read', 'profiles:write',
+  'webhooks:read', 'webhooks:write', 'broadcast:write', 'recordings:read', 'recordings:delete',
+  'customers:read', 'customers:write',
+] as const;
+
 /**
  * Declare the API-key scope(s) a route requires. Enforced by JwtOrApiKeyGuard (assertApiKeyScope),
  * which reads `req.user.apiKeyScopes` (present only for API-key auth). A route with none is refused

@@ -8,31 +8,7 @@ import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { AGENT_ROLES } from '../auth/roles';
 import { ApiAuthErrors, ApiValidationError } from '../../common/decorators/api-responses';
-
-class CompleteDto {
-  prompt: string;
-  model?: string;
-  maxTokens?: number;
-  temperature?: number;
-  systemPrompt?: string;
-}
-
-class AutoReplyDto {
-  message: string;
-  customerName?: string;
-  businessName?: string;
-  previousMessages?: string[];
-  customPrompt?: string;
-}
-
-class TranslateDto {
-  message: string;
-  targetLanguage?: string;
-}
-
-class SentimentDto {
-  message: string;
-}
+import { AutoReplyDto, CompleteDto, SentimentDto, TranslateDto } from './dto';
 
 @ApiTags('AI')
 @Controller('ai')

@@ -12,6 +12,7 @@ import {
   ValidateNested,
   ArrayNotEmpty,
   ArrayMaxSize,
+  MaxLength,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -145,4 +146,13 @@ export class ValidateBulkDto {
   @ArrayMaxSize(1000) // each number is a database lookup
   @IsString({ each: true })
   phones: string[];
+}
+
+export class ContactTagsDto {
+  @ApiProperty({ example: ['customer', 'vip'] })
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @MaxLength(100, { each: true })
+  tags: string[];
 }
