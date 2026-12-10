@@ -3,9 +3,10 @@
 // Shared by apps/api (notifications) and apps/worker (engine). SettingsService is
 // injected optionally via the 'SETTINGS_SERVICE' token where a module provides it.
 
-import { Injectable, Logger, OnModuleInit, Inject, Optional } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, OnModuleInit, Inject, Optional } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
 import * as webpush from 'web-push';
+import { assertWebhookUrlSafe, WebhookUrlError } from './webhook-safety';
 
 // The VAPID subject tells a push service how to reach whoever sends the pushes
 // (RFC 8292). MultiWA owns no domain, so it names its repository. Keys generated
@@ -13,6 +14,15 @@ import * as webpush from 'web-push';
 // replaced like a missing one.
 const VAPID_SUBJECT = 'https://github.com/ribato22/MultiWA';
 const UNOWNED_VAPID_SUBJECT = 'mailto:admin@multiwa.id';
+
+/**
+ * A browser's push service is a public https host. Any other endpoint is refused, whatever
+ * WEBHOOK_ALLOW_PRIVATE_TARGETS says: the server would otherwise post to an address of the caller's choosing.
+ */
+export async function assertPushEndpointSafe(endpoint: string): Promise<void> {
+  const url = await assertWebhookUrlSafe(endpoint, { allowPrivate: false });
+  if (!url.startsWith('https:')) throw new WebhookUrlError('Push endpoint must use https');
+}
 
 export interface PushSubscriptionPayload {
   endpoint: string;
@@ -94,6 +104,12 @@ export class PushService implements OnModuleInit {
    * Save a push subscription for a user
    */
   async subscribe(userId: string, subscription: PushSubscriptionPayload, userAgent?: string): Promise<void> {
+    try {
+      await assertPushEndpointSafe(subscription?.endpoint);
+    } catch (err) {
+      if (err instanceof WebhookUrlError) throw new BadRequestException('Push endpoint must be an https URL on a public host');
+      throw err;
+    }
     await prisma.pushSubscription.upsert({
       where: { endpoint: subscription.endpoint },
       update: {
@@ -173,6 +189,7 @@ export class PushService implements OnModuleInit {
     let sent = 0;
     for (const sub of subscriptions) {
       try {
+        await assertPushEndpointSafe(sub.endpoint); // kept when refused: a DNS failure is no reason to delete it
         const result = await webpush.sendNotification(
           {
             endpoint: sub.endpoint,
@@ -252,6 +269,7 @@ export class PushService implements OnModuleInit {
       };
 
       try {
+        await assertPushEndpointSafe(sub.endpoint);
         const result = await webpush.sendNotification(
           {
             endpoint: sub.endpoint,
@@ -259,9 +277,8 @@ export class PushService implements OnModuleInit {
           },
           payload,
         );
+        // The status only: the answer's headers and body are the push service's, not the caller's to read.
         subDiag.status = result.statusCode;
-        subDiag.headers = result.headers;
-        subDiag.body = result.body;
         subDiag.success = true;
         sent++;
 
@@ -270,8 +287,6 @@ export class PushService implements OnModuleInit {
         subDiag.success = false;
         subDiag.error = err.message;
         subDiag.statusCode = err.statusCode;
-        subDiag.body = err.body;
-        subDiag.headers = err.headers;
 
         this.logger.error(`Push diagnostic error: ${err.statusCode || 'unknown'} — ${err.message}`);
 

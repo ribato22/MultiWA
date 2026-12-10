@@ -2,7 +2,7 @@
 
 Production deployment with Docker and Docker Compose.
 
-The repository ships with a working `docker-compose.yml` at the project root that defines five services — `postgres`, `redis`, `api`, `admin`, and an optional `minio` plus `nginx` for the full stack. Use that file as the source of truth for ports, environment variables, and healthchecks; the snippets in this guide are illustrations only.
+The repository ships with a working `docker-compose.yml` at the project root that defines the services `postgres`, `redis`, `api`, `worker` and `admin`, plus `nginx` for the full stack (`--profile full`). Use that file as the source of truth for ports, environment variables, and healthchecks; the snippets in this guide are illustrations only.
 
 > **Host with no registry access?** This guide assumes the host can pull images.
 > If yours cannot and you carry image tarballs across instead, see
@@ -117,12 +117,13 @@ services:
 | `CORS_ORIGINS` | Comma-separated allowed origins | Include the admin origin (e.g., `https://admin.example.com`) |
 | `DEFAULT_ENGINE` | `whatsapp-web-js` or `baileys` | Defaults to `whatsapp-web-js` |
 
-Optional S3-compatible media storage (MinIO or external):
+Uploaded media stays on the `media_data` volume unless you set `STORAGE_TYPE=s3` and point MultiWA at an S3-compatible store of your own (AWS S3, Cloudflare R2, Backblaze B2, a MinIO you run). The compose files bundle no object store.
 
 | Variable | Description |
 |----------|-------------|
-| `S3_ENDPOINT` | e.g., `http://minio:9000` or `https://s3.amazonaws.com` |
-| `S3_ACCESS_KEY` / `S3_SECRET_KEY` | Storage credentials |
+| `STORAGE_TYPE` | `local` (default) or `s3` |
+| `S3_ENDPOINT` | Required with `s3`, e.g. `https://s3.amazonaws.com` |
+| `S3_ACCESS_KEY` / `S3_SECRET_KEY` | Required with `s3` |
 | `S3_BUCKET` | Defaults to `multiwa-media` |
 
 The full reference is in [18-configuration-reference.md](./18-configuration-reference.md).
@@ -200,7 +201,7 @@ Agents can answer WhatsApp calls in the dashboard through a media server in the 
 
    ```bash
    docker compose -f docker-compose.yml -f docker-compose.calls-media.yml up -d
-   # the full stack (MinIO and Nginx too)
+   # with Nginx too
    docker compose --profile full -f docker-compose.yml -f docker-compose.calls-media.yml up -d
    ```
 
