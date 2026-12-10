@@ -13,8 +13,34 @@ import {
   HttpException,
   HttpStatus,
 } from '@nestjs/common';
+import { EventEmitter } from 'events';
 import { prisma } from '@multiwa/database';
 import { withTimeout } from './with-timeout';
+
+/** The `error` codes of the sends the gate stops: a 429, or a 504 for SEND_TIMEOUT. */
+export const SEND_GATE_REJECTIONS = [
+  'DAILY_LIMIT_REACHED',
+  'COLD_DAILY_LIMIT_REACHED',
+  'COLD_CIRCUIT_OPEN',
+  'REPEAT_SUPPRESSED',
+  'SEND_TIMEOUT',
+] as const;
+
+/** Emits `rejected` with the code of each send the gate stops, for the process hosting it to count (Prometheus). */
+export const sendGateRejections = new EventEmitter();
+
+/** Reports a 429 or 504 the gate (or a check that mirrors it) stops a send with, and returns it to be thrown. */
+export function reportSendGateRejection<E>(err: E): E {
+  if (err instanceof HttpException && (err.getStatus() === 429 || err.getStatus() === 504)) {
+    const code = (err.getResponse() as { error?: unknown })?.error;
+    try {
+      sendGateRejections.emit('rejected', typeof code === 'string' ? code : `HTTP_${err.getStatus()}`);
+    } catch {
+      // A failing listener must never touch a send.
+    }
+  }
+  return err;
+}
 
 /** WIB (Asia/Jakarta) is a fixed UTC+7 offset with no DST. */
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -360,6 +386,7 @@ export class SendGateService {
       () => this.gatedRun(profileId, sendFn, recipient, isCold, dedupeText),
       () => this.gatedRun(profileId, sendFn, recipient, isCold, dedupeText),
     );
+    runResult.catch(reportSendGateRejection);
     // The stored tail must never reject (or it poisons the chain).
     this.profileChains.set(
       profileId,

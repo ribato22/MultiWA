@@ -37,7 +37,7 @@ The Swagger UI registers the API key under the `api-key` security scheme; the he
 
 ### API-key scopes
 
-A key can carry a list of scopes. A route that asks for a scope answers `403` to a key whose list lacks it. A key with no scope list, or with `*`, keeps full access. A scope only narrows a key: it still acts with its user's role (see Roles below), so `messages:write` on a viewer's key sends nothing.
+A key can carry a list of scopes. It then reaches only the routes that ask for one of them: a route that asks for a scope answers `403` to a key whose list lacks it, and a route that asks for none answers `403` to every key with a scope list. A key with no scope list, or with `*`, keeps full access. A scope only narrows a key: it still acts with its user's role (see Roles below), so `messages:write` on a viewer's key sends nothing.
 
 | Scope (its name in the dashboard) | Routes it guards |
 |---|---|
@@ -51,11 +51,13 @@ A key can carry a list of scopes. A route that asks for a scope answers `403` to
 | `profiles:write` (Manage Profiles) | `POST /profiles`, `PUT` and `DELETE /profiles/:id`, `POST /profiles/:id/connect` and `/disconnect`, `PUT /profiles/:id/calls-settings`, `POST`, `GET` and `DELETE /profiles/:id/calls-announcement`; under `/accounts/:accountId/profiles`: the create, the delete, `connect`, `disconnect` and `GET .../:profileId/qr`; and the pairing QR on the socket |
 | `webhooks:read` (Read Webhooks) | `GET /webhooks`, `GET /webhooks/:id` (they show each webhook's signing secret and custom headers) |
 | `webhooks:write` (Manage Webhooks) | `POST /webhooks`, `PUT` and `DELETE /webhooks/:id`, `POST /webhooks/:id/test` |
-| `broadcast:write` (Send Broadcasts) | `POST /broadcast`, `PUT` and `DELETE /broadcast/:id`, `POST /broadcast/:id/schedule`, `/start`, `/pause`, `/resume` and `/cancel`; `POST /bulk/send` and `POST /bulk/batch/:batchId/cancel`. Their reads ask for no scope |
+| `broadcast:write` (Send Broadcasts) | `POST /broadcast`, `PUT` and `DELETE /broadcast/:id`, `POST /broadcast/:id/schedule`, `/start`, `/pause`, `/resume` and `/cancel`; `POST /bulk/send` and `POST /bulk/batch/:batchId/cancel`; and their reads: `GET /broadcast`, `GET /broadcast/:id` and its `/stats` and `/recipients`, `GET /bulk/batches`, `GET /bulk/batch/:batchId` |
 | `recordings:read` (Read Recordings) | `GET /calls/:id/recording` |
 | `recordings:delete` (Delete Recordings) | `DELETE /calls/:id/recording`, and, together with `profiles:write`, a `PUT /profiles/:id/calls-settings` that carries `retentionDays` |
 
-Every other route asks for no scope. On the socket, the pairing QR (`qr:update`) needs `profiles:write` too; the rest of the events need none ([WebSocket API](./08-websocket-api.md)).
+`messages:write` also guards `POST /uploads/media`, the media to send.
+
+Every other route asks for no scope, so a key with a scope list gets `403` on it: accounts (`/accounts` itself), API keys, AI, audit, automation, auto-replies and quick replies, the calls list, a call, the open count, the follow-up, Reject and the media status, groups, statistics and templates. Use a key with no scope list for those. `scripts/api-key-scopes.snapshot.json` lists every route a key can call with what it asks for. On the socket, the pairing QR (`qr:update`) needs `profiles:write` too; the rest of the events need none ([WebSocket API](./08-websocket-api.md)).
 
 ### Roles
 
@@ -70,7 +72,7 @@ Each organization member has one role. An API key acts with its user's role, at 
 
 A viewer's reads include the lookups that are `POST`s: a template preview, an automation test, a number check and a knowledge-base search. A few reads are for owners and admins only (webhooks, audit logs, the exports, a group's invite link, the auto-reply hooks' settings, call recordings, the calls media status, a profile's call announcement and the QR route): the notes under each section below say which.
 
-The server-wide settings (`/settings/*`) and the integrations (`/integrations/*`) are for the server's owner: the owner of the oldest organization. A role that may not call a route gets `403`. `scripts/api-roles.snapshot.json` lists each route's class; the CI checks it against the code.
+The server-wide settings (`/settings/*`) are for the server's owner: the owner of the oldest organization. A role that may not call a route gets `403`. `scripts/api-roles.snapshot.json` lists each route's class; the CI checks it against the code.
 
 ---
 
@@ -205,6 +207,8 @@ Owners, admins and members send; deleting a stored message (`DELETE /messages/:i
 
 Message lists answer at most 500 rows per request (`limit`).
 
+A scheduled message is `pending` until it is due, `sending` while it goes out, then `sent` or `failed`, and `cancelled` once cancelled. Only a `pending` one can be cancelled: `DELETE /messages/schedule/:id` answers `400` once it is `sending`. It is sent once even when two API servers run. A message still `sending` after 10 minutes (or twice `SEND_TIMEOUT_MS`, if that is longer) was left by a server that stopped in the middle of the send. It becomes `failed`, and it is not sent again, because it may already have gone out.
+
 > **Disconnected profile.** The endpoints that deliver a message (`text`, `image`, `video`, `audio`, `document`, `location`, `contact`, `reaction`, `reply`, `poll`) answer **`409 Conflict`** when the profile has no live WhatsApp connection, instead of reporting success:
 >
 > ```json
@@ -217,7 +221,7 @@ Message lists answer at most 500 rows per request (`limit`).
 
 ### Bulk Messaging (`/bulk`)
 
-Every role reads batches. Sending a batch and cancelling one are for owners and admins, and an API key with a scope list needs `broadcast:write` for both. A member sends one message at a time ([Messages](#messages-messages)).
+Every role reads batches. Sending a batch and cancelling one are for owners and admins. An API key with a scope list needs `broadcast:write` for every bulk route, the reads included. A member sends one message at a time ([Messages](#messages-messages)).
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
@@ -298,7 +302,7 @@ Incoming WhatsApp calls, stored per profile and published as the `call.received`
 
 `reply` and `call-link` send a WhatsApp message to the caller, so they behave like a send from `/messages`:
 
-- **API-key scope.** An API key with an explicit scope list needs `messages:write` (*Send Messages*) for them, and gets `403` without it. Keys with no scopes or with `*`, and JWT logins, skip this check. The reads, `PATCH` and `reject` ask for no scope.
+- **API-key scope.** An API key with an explicit scope list needs `messages:write` (*Send Messages*) for them, and gets `403` without it. Keys with no scopes or with `*`, and JWT logins, skip this check. The reads, `PATCH` and `reject` ask for no scope, so a key with a scope list gets `403` on them.
 - **Send gate.** The text goes through the profile's send gate (see [Messaging](./10-messaging.md)): it waits out the pacing delay and can be refused with `429` and a code in the body. `DAILY_LIMIT_REACHED` and `REPEAT_SUPPRESSED` (the same text to the same caller within a minute, by default) can happen at any time; `COLD_DAILY_LIMIT_REACHED` and `COLD_CIRCUIT_OPEN` only once the service window has closed. An incoming call opens the service window (`serviceWindowHours`, 24 hours by default) the way an incoming message does, so answering a recent call is a reply, not cold outreach. With `DURABLE_SEND=true` or `ENGINE_HOST=worker` the text is queued instead (the `message` in the response has `status: "queued"`), and a delivery failure arrives as a `message.failed` webhook.
 
 Other errors of the call actions:
@@ -537,7 +541,7 @@ Every role lists and reads the rules and the quick replies. Owners and admins cr
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/api-keys` | List API keys |
-| `POST` | `/api-keys` | Create API key (signed in; a request made with an API key gets `403`) |
+| `POST` | `/api-keys` | Create API key (signed in; a request made with an API key gets `403`): `{ "name", "permissions"?, "expiresInDays"? }`, where each permission is one of the scopes above or `*` (`400` otherwise) |
 | `DELETE` | `/api-keys/:id` | Revoke API key |
 
 ### Settings (`/settings`)
@@ -558,16 +562,6 @@ The server's owner only (the owner of the oldest organization).
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `POST` | `/uploads/media` | Upload media for use in messages |
-
-### Integrations (`/integrations`)
-
-The server's owner only: the integrations configuration comes from the server's environment.
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `GET` | `/integrations/config` | Get integration config |
-| `PUT` | `/integrations/config` | Update integration config |
-| `POST` | `/integrations/test` | Test integration connectivity |
 
 ### Statistics (`/statistics`)
 
@@ -603,7 +597,7 @@ Owners and admins only.
 | `DELETE` | `/notifications` | Delete all |
 | `GET` | `/notifications/push/vapid-key` | Web Push VAPID public key |
 | `GET` | `/notifications/push/subscriptions` | List push subscriptions |
-| `POST` | `/notifications/push/subscribe` | Register a push subscription |
+| `POST` | `/notifications/push/subscribe` | Register a push subscription; its endpoint must be an `https` URL on a public host (400 otherwise) |
 | `POST` | `/notifications/push/unsubscribe` | Remove a push subscription |
 | `POST` | `/notifications/push/test` | Send a test push notification |
 

@@ -61,13 +61,13 @@ RUN f="$(find /app/node_modules/.pnpm -path '*bullmq*/dist/cjs/classes/redis-que
     || (echo "::error::bullmq patch NOT applied (patches/bullmq@6.1.1.patch)" && exit 1)
 
 # Generate Prisma client FIRST (before worker build)
-RUN cd packages/database && npx prisma generate
+RUN cd packages/database && pnpm exec prisma generate
 
-# Build packages in order
-RUN pnpm --filter @multiwa/database build || true
-RUN pnpm --filter @multiwa/core build || true
-RUN pnpm --filter @multiwa/engines build || true
-RUN pnpm --filter @multiwa/engine-runtime build || true
+# Build packages in order. No `|| true`: a failed build fails the image.
+RUN pnpm --filter @multiwa/database build
+RUN pnpm --filter @multiwa/core build
+RUN pnpm --filter @multiwa/engines build
+RUN pnpm --filter @multiwa/engine-runtime build
 
 # Build Worker. tsc runs with noEmitOnError:false (it still emits JS on type
 # errors), but the build MUST FAIL if no dist/main.js is produced — otherwise a
@@ -120,8 +120,9 @@ COPY --from=builder /app/packages/engine-runtime ./packages/engine-runtime
 # of @multiwa/database) via pnpm exec — a global install can't satisfy that import.
 RUN cd packages/database && pnpm exec prisma generate
 
-# Create sessions directory
-RUN mkdir -p /data/sessions
+# The worker runs as `node` (docker/drop-root.sh). A new volume takes the owner of its mount point here, and the
+# working directory is node's for what is written there by default (wweb.js's .wwebjs_cache, ./sessions).
+RUN mkdir -p /data/sessions && chown node:node /data/sessions /app/apps/worker
 
 ENV NODE_ENV=production
 ENV SESSIONS_PATH=/data/sessions
@@ -137,5 +138,8 @@ EXPOSE 3002
 HEALTHCHECK --interval=30s --timeout=10s --retries=3 --start-period=40s \
   CMD node -e "require('http').get('http://127.0.0.1:'+(process.env.WORKER_HEALTH_PORT||3002), r => process.exit(r.statusCode < 500 ? 0 : 1)).on('error', () => process.exit(1))"
 
+COPY docker/drop-root.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/drop-root.sh
+ENTRYPOINT ["/usr/local/bin/drop-root.sh"]
 CMD ["node", "dist/main.js"]
 

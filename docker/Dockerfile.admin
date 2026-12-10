@@ -47,8 +47,8 @@ ARG INTERNAL_API_URL=http://api:3333
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 ENV INTERNAL_API_URL=$INTERNAL_API_URL
 
-RUN pnpm --filter @multiwa/admin build || true
-RUN test -d apps/admin/.next/standalone && echo "Admin build verified" || (echo "FATAL: Admin standalone build missing" && exit 1)
+RUN pnpm --filter @multiwa/admin build
+RUN test -d apps/admin/.next/standalone || (echo "::error::Admin build produced no .next/standalone" && exit 1)
 
 # Production stage
 FROM node:24-alpine AS runner
@@ -68,5 +68,9 @@ COPY --from=builder /app/apps/admin/public ./apps/admin/public
 EXPOSE 3001
 
 WORKDIR /app/apps/admin
+
+# Run as `node`, not root. next/image keeps its optimized images in .next/cache, the one place the server writes.
+RUN mkdir -p .next/cache && chown node:node .next/cache
+USER node
 
 CMD ["node", "server.js"]

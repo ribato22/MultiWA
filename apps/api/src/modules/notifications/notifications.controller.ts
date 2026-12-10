@@ -8,7 +8,8 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { ANY_ROLES } from '../auth/roles';
 import { ApiAuthErrors, ApiValidationError, ApiNotFound } from '../../common/decorators/api-responses';
 import { NotificationsService } from './notifications.service';
-import { PushService, PushSubscriptionPayload } from '@multiwa/engine-runtime';
+import { PushService } from '@multiwa/engine-runtime';
+import { PushEndpointDto, PushSubscriptionDto } from './dto';
 
 @ApiTags('Notifications')
 @Controller('notifications')
@@ -76,7 +77,7 @@ export class NotificationsController {
   @ApiValidationError()
   async subscribePush(
     @Request() req: any,
-    @Body() body: PushSubscriptionPayload,
+    @Body() body: PushSubscriptionDto,
     @Headers('user-agent') userAgent?: string,
   ) {
     await this.pushService.subscribe(req.user.id, body, userAgent);
@@ -90,7 +91,7 @@ export class NotificationsController {
   @ApiValidationError()
   async unsubscribePush(
     @Request() req: any,
-    @Body() body: { endpoint: string },
+    @Body() body: PushEndpointDto,
   ) {
     await this.pushService.unsubscribe(req.user.id, body.endpoint);
     return { success: true, message: 'Push subscription removed' };

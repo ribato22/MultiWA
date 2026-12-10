@@ -244,7 +244,7 @@ $calls->updateSettings($profileId, recording: false);
 $calls->deleteAnnouncement($profileId);                   // refused with 409 while recording is on
 ```
 
-Everything above `// Owners and admins` is for owners, admins and members (a viewer's key gets 403), except `list()`, `openCount()` and `get()`, which a viewer's key may call too; the rest is for owners and admins. An API key acts with its user's role, and a key with a scope list also needs `messages:write` for `reply()` and `sendCallLink()`, `recordings:read` to fetch a recording, `recordings:delete` to delete one, and `profiles:write` for the settings and the announcement, with `recordings:delete` too for `retentionDays` ([API keys](<../features/calls.md#api-keys>)). With Guzzle's cURL handler, the default, the client's `timeout` covers a whole download: a long recording may need a larger one.
+Everything above `// Owners and admins` is for owners, admins and members (a viewer's key gets 403), except `list()`, `openCount()` and `get()`, which a viewer's key may call too; the rest is for owners and admins. An API key acts with its user's role, and a key with a scope list also needs `messages:write` for `reply()` and `sendCallLink()`, `recordings:read` to fetch a recording, `recordings:delete` to delete one, and `profiles:write` for the settings and the announcement, with `recordings:delete` too for `retentionDays`; it gets `403` on the other calls methods, which ask for no scope ([API keys](<../features/calls.md#api-keys>)). With Guzzle's cURL handler, the default, the client's `timeout` covers a whole download: a long recording may need a larger one.
 
 A setting that cannot be turned on throws an `ApiException` with status 409, whose body says why:
 

@@ -2,9 +2,20 @@
 import { Job } from 'bullmq';
 import { createPrismaClient } from '@multiwa/database';
 import * as crypto from 'crypto';
+import { Counter } from 'prom-client';
 import { assertWebhookUrlSafe } from '@multiwa/engine-runtime';
 
 const prisma = createPrismaClient();
+
+/** Delivery attempts, for the worker's /metrics (main.ts registers it). */
+export const webhookDeliveriesTotal = new Counter({
+  name: 'multiwa_webhook_deliveries_total',
+  help: 'Webhook delivery attempts: delivered (a 2xx), failed (no answer, or not a 2xx: retried), skipped (event not subscribed)',
+  labelNames: ['outcome'] as const,
+  registers: [],
+});
+// From 0: an increase(...) alert never fires on a series' first count.
+for (const outcome of ['delivered', 'failed', 'skipped'] as const) webhookDeliveriesTotal.inc({ outcome }, 0);
 
 export interface WebhookJob {
   webhookId: string;
@@ -62,11 +73,16 @@ export class WebhookProcessor {
 
     // Check if event is subscribed
     if (!webhook.events.includes(event) && !webhook.events.includes('*')) {
+      webhookDeliveriesTotal.inc({ outcome: 'skipped' });
       return { skipped: true, reason: 'Event not subscribed' };
     }
 
     const logPayload = policedLogPayload(payload);
+    // One WebhookLog row per attempt.
+    const log = (statusCode: number | null, success: boolean, response: string | null) =>
+      prisma.webhookLog.create({ data: { webhookId, event, payload: logPayload as any, statusCode, success, response } });
 
+    let response: Response;
     try {
       // Canonical signed body — MUST match webhooks.service.ts so the SDK
       // verifiers (X-MultiWA-Signature) keep working.
@@ -84,7 +100,7 @@ export class WebhookProcessor {
       // from bouncing the request to an internal host.
       const safeUrl = await assertWebhookUrlSafe(webhook.url);
 
-      const response = await fetch(safeUrl, {
+      response = await fetch(safeUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -96,40 +112,19 @@ export class WebhookProcessor {
         redirect: 'error',
         signal: AbortSignal.timeout(webhookTimeoutMs()),
       });
-
-      const responseText = await response.text().catch((): null => null);
-
-      // Log delivery (schema model: WebhookLog)
-      await prisma.webhookLog.create({
-        data: {
-          webhookId,
-          event,
-          payload: logPayload as any,
-          statusCode: response.status,
-          success: response.ok,
-          response: responseText,
-        },
-      });
-
-      if (!response.ok) {
-        throw new Error(`Webhook returned ${response.status}`);
-      }
-
-      return { success: true, status: response.status };
     } catch (error) {
-      // Log failed delivery (BullMQ retries the job; each attempt logs a row).
-      await prisma.webhookLog.create({
-        data: {
-          webhookId,
-          event,
-          payload: logPayload as any,
-          statusCode: null,
-          success: false,
-          response: error instanceof Error ? error.message : 'Unknown error',
-        },
-      });
-
+      // No answer: the URL was refused, the connection failed, or the attempt timed out. BullMQ retries the job.
+      webhookDeliveriesTotal.inc({ outcome: 'failed' });
+      await log(null, false, error instanceof Error ? error.message : 'Unknown error');
       throw error;
     }
+
+    const responseText = await response.text().catch((): null => null);
+    webhookDeliveriesTotal.inc({ outcome: response.ok ? 'delivered' : 'failed' });
+    await log(response.status, response.ok, responseText);
+    if (!response.ok) {
+      throw new Error(`Webhook returned ${response.status}`);
+    }
+    return { success: true, status: response.status };
   }
 }

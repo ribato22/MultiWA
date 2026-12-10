@@ -41,8 +41,6 @@ import { SettingsModule } from './modules/settings/settings.module';
 import { CacheModule } from './modules/cache/cache.module';
 import { PluginsModule } from './modules/plugins/plugins.module';
 
-// Third-party integrations
-import { IntegrationsModule } from './modules/integrations/integrations.module';
 
 // Competitive parity modules
 import { GroupsModule } from './modules/groups/groups.module';
@@ -89,8 +87,6 @@ import { MetricsModule } from './metrics/metrics.module';
     CacheModule,       // Config-driven cache (Redis/Memory)
     PluginsModule,     // Plugin loader (scans plugins/ directory)
     
-    // Third-party integrations
-    IntegrationsModule, // TypeBot + Chatwoot connectors
     
     // Feature modules
     AuthModule,

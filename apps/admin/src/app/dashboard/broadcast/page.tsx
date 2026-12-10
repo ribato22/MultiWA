@@ -14,6 +14,9 @@ import {
   Pencil,
   FileText,
   RotateCw,
+  Pause,
+  Play,
+  Ban,
   Trash2,
   Lightbulb,
   AlertTriangle,
@@ -70,6 +73,7 @@ interface Broadcast {
   startedAt?: string;
   completedAt?: string;
   scheduledAt?: string;
+  settings?: any;
 }
 
 interface GroupItem {
@@ -142,9 +146,57 @@ export default function BroadcastPage() {
     toast({ title: `Template "${template.name}" applied` });
   };
 
+  // A request to the API as the signed-in user. A POST without a body sends no Content-Type: the API refuses an empty
+  // JSON body.
+  const apiFetch = (path: string, init: RequestInit = {}) =>
+    fetch(`/api/v1${path}`, {
+      ...init,
+      headers: {
+        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+        Authorization: `Bearer ${localStorage.getItem('accessToken')}`,
+      },
+    });
+
+  // The server sends a broadcast, a few seconds between messages, and goes on after this page is closed; pause,
+  // resume and cancel are its too. The answer is the server's, or null once a failure has been shown.
+  const onServer = async (id: string, action: 'start' | 'pause' | 'resume' | 'cancel') => {
+    const res = await apiFetch(`/broadcast/${id}/${action}`, { method: 'POST' });
+    const body = await res.json().catch(() => ({}));
+    if (res.ok) return body as { recipientCount?: number };
+    toast({ title: `Could not ${action} the broadcast`, description: body.message, variant: 'destructive' });
+    return null;
+  };
+
+  const startedToast = (count: number) =>
+    toast({
+      title: `Sending to ${count} recipient${count === 1 ? '' : 's'}`,
+      description: 'The server sends them a few seconds apart, and goes on if you close this page.',
+    });
+
+  const fetchBroadcasts = async (profileId = profiles[0]?.id) => {
+    if (!profileId) return;
+    try {
+      const res = await apiFetch(`/broadcast?profileId=${profileId}`);
+      if (res.ok) {
+        const data = await res.json();
+        setBroadcasts(Array.isArray(data) ? data : (data.data || []));
+      }
+    } catch {
+      // Keep the list as it is
+    }
+  };
+
   useEffect(() => {
     fetchData();
   }, []);
+
+  // While one is sending, its counts move on the server: the list is read again every 5 seconds.
+  const sendingNow = broadcasts.some((b) => b.status === 'running');
+  useEffect(() => {
+    if (!sendingNow) return;
+    const timer = setInterval(() => fetchBroadcasts(), 5000);
+    return () => clearInterval(timer);
+  }, [sendingNow]);
 
   // Fetch contacts/groups when profile changes
   useEffect(() => {
@@ -161,20 +213,8 @@ export default function BroadcastPage() {
         setProfiles(allProfiles);
         if (allProfiles.length > 0) {
           setNewBroadcast(prev => ({ ...prev, profileId: allProfiles[0].id }));
-          // Fetch broadcasts for the first connected profile
-          try {
-            const token = localStorage.getItem('accessToken');
-            const broadcastRes = await fetch(`/api/v1/broadcast?profileId=${allProfiles[0].id}`, {
-              headers: { Authorization: `Bearer ${token}` },
-            });
-            if (broadcastRes.ok) {
-              const broadcastData = await broadcastRes.json();
-              const bList = Array.isArray(broadcastData) ? broadcastData : (broadcastData.data || []);
-              setBroadcasts(bList);
-            }
-          } catch {
-            // Broadcasts loading failed, keep empty
-          }
+          // The first profile's broadcasts
+          await fetchBroadcasts(allProfiles[0].id);
         }
       }
     } catch (error) {
@@ -388,157 +428,36 @@ export default function BroadcastPage() {
         messageData.filename = filename;
       }
 
-      // Create broadcast record in DB with complete message data
-      let broadcastId: string | null = null;
-      try {
-        const createRes = await fetch('/api/v1/broadcast', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            profileId: newBroadcast.profileId,
-            name: newBroadcast.name,
-            message: messageData,
-            recipients: {
-              type: 'contacts',
-              value: recipients,
-            },
-          }),
-        });
-        if (createRes.ok) {
-          const created = await createRes.json();
-          broadcastId = created.id;
-        }
-      } catch {
-        // Broadcast record creation failed, continue sending anyway
+      // The broadcast, then the server sends it
+      const createRes = await apiFetch('/broadcast', {
+        method: 'POST',
+        body: JSON.stringify({
+          profileId: newBroadcast.profileId,
+          name: newBroadcast.name,
+          message: messageData,
+          recipients: { type: 'contacts', value: recipients },
+        }),
+      });
+      if (!createRes.ok) {
+        const body = await createRes.json().catch(() => ({}));
+        toast({ title: 'Broadcast not created', description: body.message, variant: 'destructive' });
+        return;
       }
-
-      // Set broadcast to 'running' status before sending loop
-      if (broadcastId) {
-        try {
-          await fetch(`/api/v1/broadcast/${broadcastId}`, {
-            method: 'PUT',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              status: 'running',
-              stats: {
-                total: recipients.length,
-                pending: recipients.length,
-                sent: 0, delivered: 0, read: 0, failed: 0,
-              },
-            }),
-          });
-        } catch { /* ignore */ }
+      const created = await createRes.json();
+      const started = await onServer(created.id, 'start');
+      if (!started) {
+        // Kept as a draft, with its Send button
+        fetchBroadcasts();
+        return;
       }
-
-      let successCount = 0;
-      let failCount = 0;
-
-      for (let i = 0; i < recipients.length; i++) {
-        const recipient = recipients[i];
-        setUploadProgress(`Sending ${i + 1}/${recipients.length}...`);
-        try {
-          let endpoint = '/api/v1/messages/text';
-          let payload: any = {
-            profileId: newBroadcast.profileId,
-            to: recipient,
-          };
-
-          switch (messageType) {
-            case 'text':
-              payload.text = newBroadcast.message;
-              break;
-            case 'image':
-              endpoint = '/api/v1/messages/image';
-              payload.url = mediaUrl;
-              payload.caption = newBroadcast.message || undefined;
-              payload.mimetype = mimeType;
-              break;
-            case 'video':
-              endpoint = '/api/v1/messages/video';
-              payload.url = mediaUrl;
-              payload.caption = newBroadcast.message || undefined;
-              payload.mimetype = mimeType;
-              break;
-            case 'audio':
-              endpoint = '/api/v1/messages/audio';
-              payload.url = mediaUrl;
-              payload.mimetype = mimeType;
-              break;
-            case 'document':
-              endpoint = '/api/v1/messages/document';
-              payload.url = mediaUrl;
-              payload.filename = filename;
-              payload.caption = newBroadcast.message || undefined;
-              payload.mimetype = mimeType;
-              break;
-          }
-
-          const res = await fetch(endpoint, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify(payload),
-          });
-          if (res.ok) {
-            const resData = await res.json();
-            if (resData.success === false || resData.status === 'failed' || resData.status === 'pending') {
-              failCount++;
-              console.warn(`Broadcast send failed for ${recipient}:`, resData.error || resData.warning || resData.status);
-            } else {
-              successCount++;
-            }
-          } else {
-            failCount++;
-          }
-        } catch {
-          failCount++;
-        }
-        // Small delay between messages to avoid rate limiting
-        await new Promise(resolve => setTimeout(resolve, 1500));
-      }
-
-      // Update broadcast record with final stats in DB
-      if (broadcastId) {
-        try {
-          await fetch(`/api/v1/broadcast/${broadcastId}`, {
-            method: 'PUT',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              status: failCount === recipients.length ? 'failed' : 'completed',
-              stats: {
-                total: recipients.length,
-                pending: 0,
-                sent: successCount,
-                delivered: successCount,
-                read: 0,
-                failed: failCount,
-              },
-            }),
-          });
-        } catch { /* ignore */ }
-      }
-
-      setUploadProgress(null);
-      toast({ title: `Broadcast sent: ${successCount} succeeded, ${failCount} failed` });
+      startedToast(started.recipientCount ?? recipients.length);
       setNewBroadcast({ name: '', profileId: profiles[0]?.id || '', message: '', recipients: '' });
       setSelectedContacts(new Set());
       setSelectedGroups(new Set());
       setMessageType('text');
       clearMedia();
       setIsDialogOpen(false);
-      // Refresh broadcast list
-      fetchData();
+      fetchBroadcasts();
     } catch (error) {
       toast({ title: 'Failed to send broadcast', variant: 'destructive' });
     } finally {
@@ -787,6 +706,7 @@ export default function BroadcastPage() {
                   <div className="space-y-2">
                     <Textarea
                       id="recipients"
+                      aria-label="Phone numbers, one per line"
                       value={newBroadcast.recipients}
                       onChange={e => setNewBroadcast(prev => ({ ...prev, recipients: e.target.value }))}
                       placeholder={"628123456789\n628987654321\n..."}
@@ -1035,7 +955,6 @@ export default function BroadcastPage() {
               const failedCount = broadcast.failedCount || stats.failed || 0;
 
               const handleSendExisting = async () => {
-                const token = localStorage.getItem('accessToken');
                 const broadcastRecipients = (broadcast.recipients as any)?.value || [];
                 const broadcastMessage = (broadcast.message as any);
                 
@@ -1062,9 +981,7 @@ export default function BroadcastPage() {
                 setSending(true);
                 try {
                   // First check if profile is connected
-                  const profileRes = await fetch(`/api/v1/profiles/${broadcast.profileId}`, {
-                    headers: { Authorization: `Bearer ${token}` },
-                  });
+                  const profileRes = await apiFetch(`/profiles/${broadcast.profileId}`);
                   if (profileRes.ok) {
                     const profileData = await profileRes.json();
                     if (profileData.status !== 'connected') {
@@ -1078,80 +995,29 @@ export default function BroadcastPage() {
                     }
                   }
 
-                  // Set status to running
-                  await fetch(`/api/v1/broadcast/${broadcast.id}`, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                    body: JSON.stringify({
-                      status: 'running',
-                      stats: { total: broadcastRecipients.length, pending: broadcastRecipients.length, sent: 0, delivered: 0, read: 0, failed: 0 },
-                    }),
-                  });
-                  fetchData();
-
-                  let successCount = 0;
-                  let failCount = 0;
-
-                  for (let i = 0; i < broadcastRecipients.length; i++) {
-                    const recipient = broadcastRecipients[i];
-                    try {
-                      let endpoint = '/api/v1/messages/text';
-                      let payload: any = { profileId: broadcast.profileId, to: recipient };
-
-                      if (msgType === 'text') {
-                        payload.text = broadcastMessage?.text || '';
-                      } else if (msgType === 'image') {
-                        endpoint = '/api/v1/messages/image';
-                        payload.url = broadcastMessage?.url;
-                        payload.caption = broadcastMessage?.text || undefined;
-                        payload.mimetype = broadcastMessage?.mimetype || 'image/jpeg';
-                      } else if (msgType === 'document') {
-                        endpoint = '/api/v1/messages/document';
-                        payload.url = broadcastMessage?.url;
-                        payload.filename = broadcastMessage?.filename || 'file';
-                        payload.caption = broadcastMessage?.text || undefined;
-                        payload.mimetype = broadcastMessage?.mimetype || 'application/octet-stream';
-                      } else {
-                        endpoint = `/api/v1/messages/${msgType}`;
-                        payload.url = broadcastMessage?.url;
-                        payload.caption = broadcastMessage?.text || undefined;
-                        payload.mimetype = broadcastMessage?.mimetype;
-                      }
-
-                      const res = await fetch(endpoint, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                        body: JSON.stringify(payload),
-                      });
-                      
-                      if (res.ok) {
-                        const resData = await res.json();
-                        // Check actual delivery status: 'pending' = not connected, 'failed' = error
-                        if (resData.success === false || resData.status === 'failed' || resData.status === 'pending') {
-                          failCount++;
-                          console.warn(`Broadcast message failed for ${recipient}:`, resData.error || resData.warning || `status: ${resData.status}`);
-                        } else {
-                          successCount++;
-                        }
-                      } else {
-                        failCount++;
-                      }
-                    } catch { failCount++; }
-                    await new Promise(r => setTimeout(r, 1500));
+                  // A finished broadcast is not sent again: a copy of it is, as a new broadcast.
+                  let id = broadcast.id;
+                  if (broadcast.status !== 'draft') {
+                    const copyRes = await apiFetch('/broadcast', {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        profileId: broadcast.profileId,
+                        name: broadcast.name,
+                        message: broadcast.message,
+                        recipients: broadcast.recipients,
+                        ...(broadcast.settings ? { settings: broadcast.settings } : {}),
+                      }),
+                    });
+                    if (!copyRes.ok) {
+                      const body = await copyRes.json().catch(() => ({}));
+                      toast({ title: 'Broadcast not copied', description: body.message, variant: 'destructive' });
+                      return;
+                    }
+                    id = (await copyRes.json()).id;
                   }
-
-                  // Update final stats
-                  await fetch(`/api/v1/broadcast/${broadcast.id}`, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                    body: JSON.stringify({
-                      status: failCount === broadcastRecipients.length ? 'failed' : 'completed',
-                      stats: { total: broadcastRecipients.length, pending: 0, sent: successCount, delivered: successCount, read: 0, failed: failCount },
-                    }),
-                  });
-
-                  toast({ title: `Broadcast sent: ${successCount} success, ${failCount} failed` });
-                  fetchData();
+                  const started = await onServer(id, 'start');
+                  if (started) startedToast(started.recipientCount ?? broadcastRecipients.length);
+                  fetchBroadcasts();
                 } catch (err) {
                   toast({ title: 'Broadcast sending failed', variant: 'destructive' });
                 } finally {
@@ -1215,6 +1081,42 @@ export default function BroadcastPage() {
                       Resend
                     </Button>
                   )}
+                  {admin && broadcast.status === 'running' && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={async () => { if (await onServer(broadcast.id, 'pause')) fetchBroadcasts(); }}
+                      className="gap-1.5 cursor-pointer"
+                      aria-label={`Pause broadcast ${broadcast.name}`}
+                    >
+                      <Pause className="w-3.5 h-3.5" aria-hidden="true" />
+                      Pause
+                    </Button>
+                  )}
+                  {admin && broadcast.status === 'paused' && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={async () => { if (await onServer(broadcast.id, 'resume')) fetchBroadcasts(); }}
+                      className="gap-1.5 cursor-pointer"
+                      aria-label={`Resume broadcast ${broadcast.name}`}
+                    >
+                      <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                      Resume
+                    </Button>
+                  )}
+                  {admin && ['running', 'paused'].includes(broadcast.status) && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={async () => { if (await onServer(broadcast.id, 'cancel')) fetchBroadcasts(); }}
+                      className="gap-1.5 text-destructive hover:text-destructive hover:bg-destructive/10 cursor-pointer"
+                      aria-label={`Cancel broadcast ${broadcast.name}`}
+                    >
+                      <Ban className="w-3.5 h-3.5" aria-hidden="true" />
+                      Cancel
+                    </Button>
+                  )}
                   {admin && (
                     <Button
                       variant="ghost"
@@ -1251,7 +1153,7 @@ export default function BroadcastPage() {
           </li>
           <li className="flex items-start gap-2">
             <span className="text-primary mt-0.5" aria-hidden="true">•</span>
-            Messages are sent with a 1.5s delay between each to avoid rate limiting
+            The server sends a broadcast 3 to 10 seconds between messages, with a 30-second pause after every 50, and goes on if you close this page
           </li>
           <li className="flex items-start gap-2">
             <span className="text-primary mt-0.5" aria-hidden="true">•</span>

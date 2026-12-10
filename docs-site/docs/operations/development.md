@@ -38,25 +38,28 @@ pnpm dev
 
 ## Project Structure
 
-```
-multiwa/
+```text
+MultiWA/
 ├── apps/
-│   ├── api/                # NestJS Backend
-│   │   ├── src/
-│   │   │   ├── modules/    # Feature modules
-│   │   │   ├── common/     # Shared utilities
-│   │   │   └── main.ts
-│   │   └── Dockerfile
-│   └── admin/              # Next.js Dashboard
-│       ├── app/
-│       ├── components/
-│       └── Dockerfile
+│   ├── api/               # NestJS + Fastify REST API, Socket.IO, WhatsApp engine host
+│   ├── admin/             # Next.js dashboard
+│   └── worker/            # BullMQ worker: webhooks, queued sends, scheduled jobs
 ├── packages/
-│   ├── prisma/             # Database schema
-│   ├── sdk-python/         # Python SDK
-│   └── sdk-php/            # PHP SDK
-├── docs/                   # Documentation
-└── docker-compose.yml
+│   ├── core/              # Shared types and utilities
+│   ├── database/          # Prisma schema and client
+│   ├── engines/           # WhatsApp engine adapters (whatsapp-web.js, Baileys, mock)
+│   ├── engine-runtime/    # Shared engine helpers (ack status, media, send gate)
+│   ├── sdk/               # TypeScript SDK (@multiwa/sdk)
+│   ├── sdk-python/        # Python SDK (multiwa)
+│   ├── sdk-php/           # PHP SDK (multiwa/multiwa-php)
+│   ├── n8n-nodes-multiwa/ # n8n community node
+│   ├── chatwoot-bridge/   # Chatwoot integration
+│   └── wordpress-plugin/  # WordPress contact-form plugin
+├── plugins/               # Plugins loaded at runtime
+├── docker/                # Dockerfiles and the Nginx reverse-proxy config
+├── docs/                  # Documentation, mirrored into docs-site/
+├── docs-site/             # Docusaurus documentation site
+└── scripts/               # Release Gate scripts and other tools
 ```
 
 ---

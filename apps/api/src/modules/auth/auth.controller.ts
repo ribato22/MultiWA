@@ -8,7 +8,17 @@ import { ApiAuthErrors, ApiValidationError, ApiNotFound } from '../../common/dec
 import { AuthService } from './auth.service';
 import { TwoFactorService } from './two-factor.service';
 import { SessionsService } from './sessions.service';
-import { LoginDto, PasswordConfirmDto, RegisterDto, TokenResponseDto, TwoFactorCodeDto, Verify2FADto } from './dto';
+import {
+  ChangePasswordDto,
+  LoginDto,
+  PasswordConfirmDto,
+  RefreshTokenDto,
+  RegisterDto,
+  TokenResponseDto,
+  TwoFactorCodeDto,
+  UpdatePreferencesDto,
+  Verify2FADto,
+} from './dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { Roles } from './decorators/roles.decorator';
 import { ANY_ROLES } from './roles';
@@ -78,7 +88,7 @@ export class AuthController {
   @ApiOperation({ summary: 'Refresh access token', description: 'Exchanges a valid refresh token for a new access/refresh token pair.' })
   @ApiResponse({ status: 200, description: 'Token refreshed', type: TokenResponseDto })
   @ApiValidationError()
-  async refresh(@Body('refreshToken') refreshToken: string): Promise<TokenResponseDto> {
+  async refresh(@Body() { refreshToken }: RefreshTokenDto): Promise<TokenResponseDto> {
     return this.authService.refreshToken(refreshToken);
   }
 
@@ -125,7 +135,7 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Preferences updated' })
   @ApiValidationError()
   @ApiAuthErrors()
-  async updatePreferences(@Request() req: any, @Body() body: Record<string, any>) {
+  async updatePreferences(@Request() req: any, @Body() body: UpdatePreferencesDto) {
     return this.authService.updatePreferences(req.user.id, body);
   }
 
@@ -140,7 +150,7 @@ export class AuthController {
   @ApiAuthErrors()
   async changePassword(
     @Request() req: any,
-    @Body() body: { currentPassword: string; newPassword: string },
+    @Body() body: ChangePasswordDto,
     @Headers('authorization') auth: string,
   ) {
     return this.authService.changePassword(req.user.id, body.currentPassword, body.newPassword, auth?.replace('Bearer ', ''));
@@ -158,7 +168,7 @@ export class AuthController {
   @ApiAuthErrors()
   async deleteAccount(
     @Request() req: any,
-    @Body() body: { password: string },
+    @Body() body: PasswordConfirmDto,
   ) {
     return this.authService.deleteAccount(req.user.id, body.password);
   }

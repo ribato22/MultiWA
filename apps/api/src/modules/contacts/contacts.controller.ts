@@ -7,17 +7,16 @@ import { ApiTags, ApiOperation, ApiBearerAuth, ApiSecurity, ApiQuery } from '@ne
 import { ApiAuthErrors, ApiValidationError, ApiNotFound } from '../../common/decorators/api-responses';
 import { ContactsService } from './contacts.service';
 import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
-import { ApiKeyScopeGuard } from '../auth/guards/api-key-scope.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RequireScope } from '../auth/decorators/require-scope.decorator';
 import { ADMIN_ROLES, AGENT_ROLES, ANY_ROLES } from '../auth/roles';
 import { TenantGuard } from '../../common/tenant/tenant.guard';
 import { RequireTenant } from '../../common/tenant/require-tenant.decorator';
-import { CreateContactDto, UpdateContactDto, ImportContactsDto, ImportCsvDto, ValidateBulkDto, SaveWhatsAppContactDto } from './dto';
+import { CreateContactDto, UpdateContactDto, ImportContactsDto, ImportCsvDto, ValidateBulkDto, SaveWhatsAppContactDto, ContactTagsDto } from './dto';
 
 @ApiTags('Contacts')
 @Controller('contacts')
-@UseGuards(JwtOrApiKeyGuard, ApiKeyScopeGuard, TenantGuard)
+@UseGuards(JwtOrApiKeyGuard, TenantGuard)
 @RequireScope('contacts:write')
 @ApiBearerAuth()
 @ApiSecurity('api-key')
@@ -135,7 +134,7 @@ export class ContactsController {
   @ApiOperation({ summary: 'Add tags to contact' })
   @ApiValidationError()
   @ApiNotFound('Contact')
-  async addTags(@Param('id') id: string, @Body('tags') tags: string[]) {
+  async addTags(@Param('id') id: string, @Body() { tags }: ContactTagsDto) {
     return this.service.addTags(id, tags);
   }
 
@@ -145,7 +144,7 @@ export class ContactsController {
   @ApiOperation({ summary: 'Remove tags from contact' })
   @ApiValidationError()
   @ApiNotFound('Contact')
-  async removeTags(@Param('id') id: string, @Body('tags') tags: string[]) {
+  async removeTags(@Param('id') id: string, @Body() { tags }: ContactTagsDto) {
     return this.service.removeTags(id, tags);
   }
 

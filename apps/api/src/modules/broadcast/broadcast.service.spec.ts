@@ -116,6 +116,30 @@ describe('BroadcastService (durable execution)', () => {
       expect(res.recipientCount).toBe(2);
     });
 
+    it('resolves a mix of contact ids and numbers each on its own: an id stands for its contact phone', async () => {
+      // The dashboard sends a picked contact by number, or by id when it has none on file, next to typed numbers.
+      vi.mocked(prisma.broadcast.findUnique).mockResolvedValueOnce({
+        id: 'b1',
+        profileId: 'p1',
+        status: 'draft',
+        recipients: { type: 'contacts', value: ['ct-1', '628222@s.whatsapp.net', 'ct-2', '120363000@g.us'] },
+        message: { type: 'text', text: 'hi' },
+        settings: {},
+        stats: {},
+        startedAt: null,
+      } as any);
+      vi.mocked(prisma.contact.findMany).mockResolvedValueOnce([
+        { id: 'ct-1', phone: '628111' },
+        { id: 'ct-2', phone: null },
+      ] as any);
+      vi.spyOn(service as any, 'launchExecution').mockImplementation(() => {});
+
+      const res = await service.start('b1');
+
+      expect(updateData()[0].resolvedRecipients).toEqual(['628111', '628222@s.whatsapp.net', '120363000@g.us']);
+      expect(res.recipientCount).toBe(3);
+    });
+
     it('rejects and does not launch when the claim is lost to a concurrent starter', async () => {
       vi.mocked(prisma.broadcast.findUnique).mockResolvedValueOnce({
         id: 'b1',

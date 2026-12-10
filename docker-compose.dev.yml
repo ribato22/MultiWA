@@ -14,7 +14,7 @@ services:
       POSTGRES_PASSWORD: multiwa123
       POSTGRES_DB: multiwa_gateway
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
@@ -33,7 +33,7 @@ services:
     container_name: multiwa-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     networks:
@@ -44,30 +44,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-
-  # ==============================================
-  # MinIO (S3-compatible storage for media)
-  # ==============================================
-  minio:
-    image: minio/minio:latest
-    container_name: multiwa-minio
-    restart: unless-stopped
-    environment:
-      MINIO_ROOT_USER: minio
-      MINIO_ROOT_PASSWORD: minio123
-    ports:
-      - "9000:9000"
-      - "9001:9001"
-    volumes:
-      - minio_data:/data
-    networks:
-      - multiwa-network
-    command: server /data --console-address ":9001"
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
-      interval: 30s
-      timeout: 20s
-      retries: 3
 
   # ==============================================
   # API Service (NestJS with Chromium for whatsapp-web.js)
@@ -91,19 +67,14 @@ services:
       # Optional: Sentry, errors only (docs/18); unset: off
       SENTRY_DSN: ${SENTRY_DSN:-}
       SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
       API_PORT: 3333
       API_HOST: 0.0.0.0
       JWT_SECRET: dev-jwt-secret-change-in-production
       # Sign-up is open only to the first account (the server's owner), unless exactly true.
       ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
       CORS_ORIGINS: http://localhost:3001,http://admin:3001,http://localhost:3333
-      # S3/MinIO configuration for media uploads
-      S3_ENDPOINT: http://minio:9000
-      S3_PUBLIC_URL: http://localhost:9000
-      S3_ACCESS_KEY: minio
-      S3_SECRET_KEY: minio123
-      S3_BUCKET: multiwa-media
-      S3_REGION: us-east-1
       # Puppeteer/Chromium configuration for whatsapp-web.js
       PUPPETEER_EXECUTABLE_PATH: /usr/bin/chromium
       PUPPETEER_SKIP_CHROMIUM_DOWNLOAD: "true"
@@ -178,7 +149,6 @@ networks:
 volumes:
   postgres_data:
   redis_data:
-  minio_data:
   sessions_data:
   call_recordings:
   call_recordings_tmp:

@@ -63,6 +63,11 @@ RUN pnpm install --frozen-lockfile --filter @multiwa/api...
 # getRecentChats all die with the minified `r`), so this must never ship quietly.
 RUN test "$(grep -c getMsgKeyId packages/engines/node_modules/whatsapp-web.js/src/util/Injected/Utils.js)" -ge 1 \
     || (echo "::error::whatsapp-web.js patch NOT applied (patches/whatsapp-web.js@1.34.7.patch)" && exit 1)
+# Same for the /login/ fallback: without it a logged-out profile never gets a QR on
+# WhatsApp Web >= 2.3000.1055852612 ("Cannot read properties of null (reading 'Socket')").
+RUN grep -q "WAWebSocketModel')?.Socket;" packages/engines/node_modules/whatsapp-web.js/src/util/Injected/AuthStore/AuthStore.js \
+    && grep -q "if (window.location.pathname.startsWith('/login')) {" packages/engines/node_modules/whatsapp-web.js/src/Client.js \
+    || (echo "::error::whatsapp-web.js /login/ socket patch NOT applied (patches/whatsapp-web.js@1.34.7.patch)" && exit 1)
 
 # Fail the build if the bullmq patch did not apply. Unpatched, BullMQ 6's blocking-read
 # watchdog calls bclient.disconnect(false) even when the client is already 'reconnecting',
@@ -74,42 +79,23 @@ RUN f="$(find /app/node_modules/.pnpm -path '*bullmq*/dist/cjs/classes/redis-que
     && test -n "$f" && grep -q "bclient.status === 'ready'" "$f" \
     || (echo "::error::bullmq patch NOT applied (patches/bullmq@6.1.1.patch)" && exit 1)
 
-# Copy prisma schema first and generate
+# Copy prisma schema + Prisma 7 CLI config, and generate with the workspace's prisma
 COPY packages/database/prisma ./packages/database/prisma
+COPY packages/database/prisma.config.ts ./packages/database/
+RUN cd packages/database && pnpm exec prisma generate
 
 # Copy all source code
 COPY . .
 
-# Regenerate Prisma client with latest schema (after full source copy)
-RUN cd packages/database && npx prisma generate
-
-# Build packages in order: database -> core -> engines -> api
-RUN pnpm --filter @multiwa/database build || true
-# Fallback: if database tsc failed to emit JS files, copy pre-compiled from src
-RUN if [ ! -f packages/database/dist/index.js ]; then \
-  echo "WARNING: database tsc build incomplete, copying pre-compiled files"; \
-  mkdir -p packages/database/dist; \
-  cp packages/database/src/*.js packages/database/dist/ 2>/dev/null || true; \
-  cp packages/database/src/*.d.ts packages/database/dist/ 2>/dev/null || true; \
-  cp packages/database/src/*.js.map packages/database/dist/ 2>/dev/null || true; \
-  fi
-RUN pnpm --filter @multiwa/core build || true
-RUN pnpm --filter @multiwa/engines build || true
-# The media bridge evaluates this bundle into WhatsApp Web; a build that lost it must not ship (`|| true` above).
+# Build workspace packages in order. No `|| true`: a failed build fails the image.
+RUN pnpm --filter @multiwa/database build
+RUN pnpm --filter @multiwa/core build
+RUN pnpm --filter @multiwa/engines build
+# The media bridge evaluates this bundle into WhatsApp Web; an image without it must not ship.
 RUN test -f packages/engines/dist/adapters/webjs-call-media/mediasoup-client.iife.js || (echo "::error::mediasoup-client page bundle missing" && exit 1)
-# Fallback: if engines tsc failed, copy pre-compiled dist files
-RUN if [ ! -f packages/engines/dist/index.js ]; then \
-  echo "WARNING: engines tsc build incomplete, copying source dist files" && \
-  mkdir -p packages/engines/dist && \
-  cp -r packages/engines/src/* packages/engines/dist/ 2>/dev/null || true; \
-  fi
-RUN pnpm --filter @multiwa/engine-runtime build || true
-RUN pnpm --filter @multiwa/api build || true
-RUN test -f apps/api/dist/main.js && echo "API dist verified" || (echo "FATAL: API dist/main.js missing" && exit 1)
-
-# NOTE: All patches (webhook URL validation, broadcast status check,
-# Docker URL rewriting, engineContent media URLs, broadcast media types)
-# are now in the TypeScript source code. No post-compilation patches needed.
+RUN pnpm --filter @multiwa/engine-runtime build
+RUN pnpm --filter @multiwa/api build
+RUN test -f apps/api/dist/main.js || (echo "::error::API build produced no dist/main.js" && exit 1)
 
 # Production stage - use Debian slim for Chromium support
 FROM node:24-slim AS runner
@@ -193,8 +179,10 @@ RUN mkdir -p /app/node_modules/@prisma /app/node_modules/.prisma \
   ln -sf /app/packages/database/node_modules/@prisma/client /app/apps/api/node_modules/@prisma/client && \
   ln -sf /app/packages/database/node_modules/.prisma/client /app/apps/api/node_modules/.prisma/client
 
-# Create sessions directory for whatsapp-web.js auth
-RUN mkdir -p /data/sessions
+# The api runs as `node` (docker/drop-root.sh). A new volume takes the owner of its mount point here, and the working
+# directory is node's for what is written there by default (wweb.js's .wwebjs_cache, ./media, ./sessions).
+RUN mkdir -p /data/sessions /data/media /data/call-recordings /data/call-recordings-tmp \
+  && chown node:node /data/sessions /data/media /data/call-recordings /data/call-recordings-tmp /app/apps/api
 
 ENV NODE_ENV=production
 ENV SESSIONS_PATH=/data/sessions
@@ -208,6 +196,7 @@ WORKDIR /app/apps/api
 # Entrypoint bootstraps strong secrets on first boot (so the stack boots
 # securely with no committed secret), then runs `prisma db push` (no migrations
 # dir) and hands off to the API.
-COPY docker/entrypoint-api.sh /usr/local/bin/entrypoint-api.sh
-RUN chmod +x /usr/local/bin/entrypoint-api.sh
+COPY docker/entrypoint-api.sh docker/drop-root.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/entrypoint-api.sh /usr/local/bin/drop-root.sh
+ENTRYPOINT ["/usr/local/bin/drop-root.sh"]
 CMD ["/usr/local/bin/entrypoint-api.sh"]

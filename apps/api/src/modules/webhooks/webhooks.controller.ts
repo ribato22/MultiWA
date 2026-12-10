@@ -5,7 +5,6 @@ import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards } fro
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiSecurity, ApiQuery } from '@nestjs/swagger';
 import { WebhooksService } from './webhooks.service';
 import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
-import { ApiKeyScopeGuard } from '../auth/guards/api-key-scope.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RequireScope } from '../auth/decorators/require-scope.decorator';
 import { ADMIN_ROLES } from '../auth/roles';
@@ -17,7 +16,7 @@ import { ApiAuthErrors, ApiValidationError, ApiNotFound } from '../../common/dec
 // Owners and admins only, reads included: a webhook carries its signing secret and custom headers.
 @ApiTags('Webhooks')
 @Controller('webhooks')
-@UseGuards(JwtOrApiKeyGuard, ApiKeyScopeGuard, TenantGuard)
+@UseGuards(JwtOrApiKeyGuard, TenantGuard)
 @Roles(...ADMIN_ROLES)
 @RequireScope('webhooks:write')
 @ApiBearerAuth()

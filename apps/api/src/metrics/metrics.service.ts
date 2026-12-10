@@ -9,6 +9,7 @@
 
 import { Injectable } from '@nestjs/common';
 import { collectDefaultMetrics, Registry, Counter, Histogram, Gauge, Metric } from 'prom-client';
+import { SEND_GATE_REJECTIONS } from '@multiwa/engine-runtime';
 
 @Injectable()
 export class MetricsService {
@@ -23,6 +24,9 @@ export class MetricsService {
   // (never on the send hot path). `type` = message type (text/image/…).
   readonly messagesSentTotal: Counter<'type'>;
   readonly messagesFailedTotal: Counter<'type'>;
+  // Sends the send gate stopped, by its error code (SEND_GATE_REJECTIONS): a daily cap, the cold circuit, a repeated
+  // reply, or SEND_TIMEOUT. Counted where the gate runs: here when the API hosts the engine.
+  readonly sendGateRejectionsTotal: Counter<'reason'>;
   // Approximate live count of connected WhatsApp profiles: resynced from the DB at
   // startup, then adjusted by connection.ready / connection.disconnected events.
   readonly connectedProfiles: Gauge;
@@ -93,6 +97,17 @@ export class MetricsService {
           name: 'multiwa_messages_failed_total',
           help: 'WhatsApp message sends that failed, by message type',
           labelNames: ['type'] as const,
+          registers: [this.registry],
+        }),
+    );
+
+    this.sendGateRejectionsTotal = this.getOrCreate(
+      'multiwa_send_gate_rejections_total',
+      () =>
+        new Counter({
+          name: 'multiwa_send_gate_rejections_total',
+          help: 'Sends the send gate stopped, by error code: a daily cap, the cold circuit, a repeated reply, or SEND_TIMEOUT',
+          labelNames: ['reason'] as const,
           registers: [this.registry],
         }),
     );
@@ -216,6 +231,7 @@ export class MetricsService {
     // From 0, like the privacy checks: an increase(...) > 0 alert never fires on a series' first count.
     for (const result of ['ok', 'failed'] as const) this.callsRecordingUploadsTotal.inc({ result }, 0);
     for (const stage of ['start', 'announcement'] as const) this.callsRecorderFailuresTotal.inc({ stage }, 0);
+    for (const reason of SEND_GATE_REJECTIONS) this.sendGateRejectionsTotal.inc({ reason }, 0);
   }
 
   metrics(): Promise<string> {

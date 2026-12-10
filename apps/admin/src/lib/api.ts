@@ -1134,31 +1134,6 @@ class ApiClient {
     });
   }
 
-  // ─── Integrations Config ─────────────────────────────────
-  async getIntegrationConfig() {
-    return this.request<{
-      typebot?: { apiUrl: string; defaultBotId: string; enabled: boolean };
-      chatwoot?: { url: string; apiToken: string; accountId: string; inboxId: string; enabled: boolean };
-    }>('/integrations/config');
-  }
-
-  async saveIntegrationConfig(config: {
-    typebot?: { apiUrl: string; defaultBotId: string; enabled: boolean };
-    chatwoot?: { url: string; apiToken: string; accountId: string; inboxId: string; enabled: boolean };
-  }) {
-    return this.request<{ success: boolean; message: string }>('/integrations/config', {
-      method: 'PUT',
-      body: JSON.stringify(config),
-    });
-  }
-
-  async testIntegration(type: 'typebot' | 'chatwoot') {
-    return this.request<{ success: boolean; message: string }>('/integrations/test', {
-      method: 'POST',
-      body: JSON.stringify({ type }),
-    });
-  }
-
   // ─── Customers ─────────────────────────────────
   async getCustomers(query: { q?: string; page?: number; pageSize?: number } = {}) {
     const params = new URLSearchParams();

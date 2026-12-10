@@ -5,7 +5,6 @@ import { Controller, Get, Put, Delete, Param, Query, UseGuards, Request } from '
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiSecurity, ApiQuery } from '@nestjs/swagger';
 import { ConversationsService } from './conversations.service';
 import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
-import { ApiKeyScopeGuard } from '../auth/guards/api-key-scope.guard';
 import { RequireScope } from '../auth/decorators/require-scope.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { ADMIN_ROLES, AGENT_ROLES } from '../auth/roles';
@@ -17,7 +16,7 @@ import { ApiAuthErrors, ApiNotFound } from '../../common/decorators/api-response
 @Controller('conversations')
 // A conversation's reads answer its messages, so an API key with a scope list needs the messages scopes here, as on
 // /messages: messages:write by default, messages:read for the reads.
-@UseGuards(JwtOrApiKeyGuard, ApiKeyScopeGuard, TenantGuard)
+@UseGuards(JwtOrApiKeyGuard, TenantGuard)
 @RequireScope('messages:write')
 @ApiBearerAuth()
 @ApiSecurity('api-key')

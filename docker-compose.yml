@@ -5,7 +5,7 @@
 #
 # Profiles:
 #   default         → API + Admin + PostgreSQL + Redis (minimal)
-#   --profile full  → + MinIO (S3 storage) + Nginx reverse proxy
+#   --profile full  → + Nginx reverse proxy
 #
 # Access:
 #   Admin Dashboard: http://localhost:3001
@@ -22,8 +22,9 @@ services:
       POSTGRES_USER: multiwa
       POSTGRES_PASSWORD: ${DB_PASSWORD:-multiwa123}
       POSTGRES_DB: ${DB_NAME:-multiwa}
+    # Loopback only, for tools on this host: the api and the worker use the compose network.
     ports:
-      - "${DB_PORT:-5433}:5432"
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -39,8 +40,9 @@ services:
     image: redis:7-alpine
     container_name: multiwa-redis
     restart: unless-stopped
+    # Loopback only: this Redis has no password.
     ports:
-      - "${REDIS_PORT:-6380}:6379"
+      - "127.0.0.1:${REDIS_PORT:-6380}:6379"
     volumes:
       - redis_data:/data
     command: redis-server --appendonly yes
@@ -56,8 +58,7 @@ services:
   api:
     build:
       context: .
-      dockerfile: Dockerfile
-      target: api
+      dockerfile: docker/Dockerfile.api
     container_name: multiwa-api
     restart: unless-stopped
     # tini as PID 1: node here registers SIGTRAP/SEGV handlers (puppeteer), so as
@@ -72,6 +73,8 @@ services:
       # Optional: Sentry, errors only (docs/18); unset: off
       SENTRY_DSN: ${SENTRY_DSN:-}
       SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
       API_PORT: 3333
       API_HOST: 0.0.0.0
       # Leave unset to auto-generate strong, persistent secrets on first boot
@@ -91,13 +94,16 @@ services:
       PUPPETEER_EXECUTABLE_PATH: /usr/bin/chromium
       PUPPETEER_SKIP_CHROMIUM_DOWNLOAD: "true"
       SESSIONS_DIR: /data/sessions
+      # Uploaded files (STORAGE_TYPE local, the default) go on a volume: in the container they would go with it.
+      STORAGE_TYPE: ${STORAGE_TYPE:-local}
+      STORAGE_PATH: /data/media
       # Webhook retry policy (read by BOTH dispatchers — apps/api and apps/worker).
       # Defaults preserve the historical 5 attempts x 30s exponential backoff.
       WEBHOOK_RETRY_ATTEMPTS: ${WEBHOOK_RETRY_ATTEMPTS:-5}
       WEBHOOK_RETRY_DELAY_MS: ${WEBHOOK_RETRY_DELAY_MS:-30000}
       SEND_TIMEOUT_MS: ${SEND_TIMEOUT_MS:-60000}
       WWEBJS_MEMORY_LIMIT_MB: ${WWEBJS_MEMORY_LIMIT_MB:-2500}
-      # S3/MinIO (optional, for media storage)
+      # S3-compatible storage of your own (STORAGE_TYPE=s3): MultiWA bundles none. See docs/18.
       S3_ENDPOINT: ${S3_ENDPOINT:-}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
       S3_SECRET_KEY: ${S3_SECRET_KEY:-}
@@ -124,6 +130,7 @@ services:
       - "${API_PORT:-3333}:3333"
     volumes:
       - sessions_data:/data/sessions
+      - media_data:/data/media
       - call_recordings:/data/call-recordings
       - call_recordings_tmp:/data/call-recordings-tmp
     depends_on:
@@ -162,6 +169,8 @@ services:
       # Optional: Sentry, errors only (docs/18); unset: off
       SENTRY_DSN: ${SENTRY_DSN:-}
       SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
       ENGINE_HOST: ${ENGINE_HOST:-api}
       WHATSAPP_ENGINE: ${DEFAULT_ENGINE:-whatsapp-web-js}
       DEFAULT_ENGINE: ${DEFAULT_ENGINE:-whatsapp-web-js}
@@ -204,8 +213,7 @@ services:
   admin:
     build:
       context: .
-      dockerfile: Dockerfile
-      target: admin
+      dockerfile: docker/Dockerfile.admin
       args:
         # NEXT_PUBLIC_API_URL → browser (client-side) requests
         # INTERNAL_API_URL → server-side proxy over the Docker network.
@@ -229,29 +237,6 @@ services:
       timeout: 10s
       retries: 3
       start_period: 40s
-    networks:
-      - multiwa
-
-  # ─── MinIO S3 Storage (optional) ───────────
-  minio:
-    image: minio/minio:latest
-    container_name: multiwa-minio
-    restart: unless-stopped
-    profiles: ["full"]
-    environment:
-      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-minio}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-minio123}
-    ports:
-      - "9000:9000"
-      - "9001:9001"
-    volumes:
-      - minio_data:/data
-    command: server /data --console-address ":9001"
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
-      interval: 30s
-      timeout: 20s
-      retries: 3
     networks:
       - multiwa
 
@@ -279,7 +264,7 @@ volumes:
   postgres_data:
   redis_data:
   sessions_data:
-  minio_data:
+  media_data:
   call_recordings:
   call_recordings_tmp:
 
