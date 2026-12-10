@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `.env.production.example` set `RATE_LIMIT_SHORT`, `RATE_LIMIT_MEDIUM` and `RATE_LIMIT_LONG`, and the production example in docs/18 set `RATE_LIMIT_MAX` and `RATE_LIMIT_TTL`, but nothing reads any of them: the limit is fixed at 120 requests a minute per route and client address, as docs/18's "Rate Limiting" says. They are gone, and that example and the security checklist no longer ask for `LOG_LEVEL=warn`, which hides the request log.
 - **`LOG_LEVEL` works.** It was documented, and in `.env.production.example`, but no compose file passed it and neither process read it, so the API printed every level. It now applies to the API and the worker, their request and job logs and what the engines print; the default, `info`, leaves out the debug lines, which name phone numbers and email addresses. A `.env` holding the old example's `LOG_LEVEL=warn` now hides the request log: set `info`.
 - **Backup codes are shown.** Settings → Security never showed the backup codes, neither when 2FA was turned on nor after **Regenerate**: it said to save them, and showed the 2FA card instead. They are now shown until **Done**.
 - Settings asked for a new password of 8 characters or more, while the API requires 12: one of 8 to 11 was refused only after it was sent.

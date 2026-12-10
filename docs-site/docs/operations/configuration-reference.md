@@ -684,10 +684,8 @@ API_PORT=3333
 CORS_ORIGINS=https://admin.yourdomain.com
 NEXT_PUBLIC_API_URL=https://multiwa.yourdomain.com
 SESSIONS_DIR=/data/sessions
-LOG_LEVEL=warn
+LOG_LEVEL=info
 NODE_ENV=production
-RATE_LIMIT_MAX=100
-RATE_LIMIT_TTL=60
 ```
 
 ---
@@ -698,7 +696,7 @@ RATE_LIMIT_TTL=60
 - [ ] `ENCRYPTION_KEY` is set (`openssl rand -hex 32`) so credential fields are encrypted at rest.
 - [ ] `DATABASE_URL` uses SSL in production.
 - [ ] `CORS_ORIGINS` only whitelists required domains (no `localhost` in production).
-- [ ] `LOG_LEVEL` set to `warn` or `error` in production.
+- [ ] `LOG_LEVEL` is not `debug` in production: `debug` logs phone numbers and email addresses.
 - [ ] `SESSIONS_DIR` uses a persistent volume and is backed up like credentials.
 - [ ] `NEXT_PUBLIC_API_URL` matches the public URL the browser will hit, and the admin image was rebuilt after setting it.
 - [ ] `NODE_ENV=production` is set.
