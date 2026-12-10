@@ -69,4 +69,8 @@ EXPOSE 3001
 
 WORKDIR /app/apps/admin
 
+# Run as `node`, not root. next/image keeps its optimized images in .next/cache, the one place the server writes.
+RUN mkdir -p .next/cache && chown node:node .next/cache
+USER node
+
 CMD ["node", "server.js"]

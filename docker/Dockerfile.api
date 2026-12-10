@@ -174,8 +174,10 @@ RUN mkdir -p /app/node_modules/@prisma /app/node_modules/.prisma \
   ln -sf /app/packages/database/node_modules/@prisma/client /app/apps/api/node_modules/@prisma/client && \
   ln -sf /app/packages/database/node_modules/.prisma/client /app/apps/api/node_modules/.prisma/client
 
-# Create sessions directory for whatsapp-web.js auth
-RUN mkdir -p /data/sessions
+# The api runs as `node` (docker/drop-root.sh). A new volume takes the owner of its mount point here, and the working
+# directory is node's for what is written there by default (wweb.js's .wwebjs_cache, ./media, ./sessions).
+RUN mkdir -p /data/sessions /data/media /data/call-recordings /data/call-recordings-tmp \
+  && chown node:node /data/sessions /data/media /data/call-recordings /data/call-recordings-tmp /app/apps/api
 
 ENV NODE_ENV=production
 ENV SESSIONS_PATH=/data/sessions
@@ -189,6 +191,7 @@ WORKDIR /app/apps/api
 # Entrypoint bootstraps strong secrets on first boot (so the stack boots
 # securely with no committed secret), then runs `prisma db push` (no migrations
 # dir) and hands off to the API.
-COPY docker/entrypoint-api.sh /usr/local/bin/entrypoint-api.sh
-RUN chmod +x /usr/local/bin/entrypoint-api.sh
+COPY docker/entrypoint-api.sh docker/drop-root.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/entrypoint-api.sh /usr/local/bin/drop-root.sh
+ENTRYPOINT ["/usr/local/bin/drop-root.sh"]
 CMD ["/usr/local/bin/entrypoint-api.sh"]

@@ -103,6 +103,16 @@ services:
 
 ---
 
+## The user the containers run as
+
+The api, the worker and the admin run as the `node` user (uid 1000), not root. The api and the worker start as root
+for one step: each directory they write (`/data/*`, and wherever `SESSIONS_DIR`, `STORAGE_PATH`, `CALL_RECORDINGS_PATH`
+and `CALL_RECORDINGS_TMP` point) that is not `node`'s yet is given to `node`, and then they run as `node`. Volumes made
+by an older image, which ran as root, are handed over at the first start of the new one, so that start takes longer on
+a large sessions or media volume. A bind mount's files belong to uid 1000 on the host afterwards.
+
+---
+
 ## Required Environment Variables
 
 | Variable | Description | Notes |
