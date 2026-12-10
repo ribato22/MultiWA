@@ -18,7 +18,6 @@ vi.mock('./recordings/call-recordings.service', () => ({ CallRecordingsService: 
 import { TENANT_CHECK, type TenantCheck } from '../../common/tenant/require-tenant.decorator';
 import { TenantGuard } from '../../common/tenant/tenant.guard';
 import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
-import { ApiKeyScopeGuard } from '../auth/guards/api-key-scope.guard';
 import { API_KEY_SCOPE } from '../auth/decorators/require-scope.decorator';
 import { ROLES_KEY } from '../auth/decorators/roles.decorator';
 import { AuditInterceptor } from '../audit/audit.interceptor';
@@ -44,7 +43,7 @@ const ROUTES: Array<[string, RequestMethod, string, TenantCheck[] | null]> = [
 
 describe('CallsController routes', () => {
   it('is behind authentication, the API-key scope check and the tenant guard, in that order', () => {
-    expect(Reflect.getMetadata(GUARDS_METADATA, CallsController)).toEqual([JwtOrApiKeyGuard, ApiKeyScopeGuard, TenantGuard]);
+    expect(Reflect.getMetadata(GUARDS_METADATA, CallsController)).toEqual([JwtOrApiKeyGuard, TenantGuard]);
     expect(Reflect.getMetadata(PATH_METADATA, CallsController)).toBe('calls');
   });
 

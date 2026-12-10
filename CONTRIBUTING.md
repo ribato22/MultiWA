@@ -1,173 +1,187 @@
 # Contributing to MultiWA
 
-First off, thank you for considering contributing to MultiWA! It's people like you that make MultiWA such a great tool.
+Thank you for helping make MultiWA better. This guide covers how to set up the project, how a change gets from your branch to `main`, and the checks that keep it safe to ship.
+
+**Contents**
+
+- [Code of Conduct](#code-of-conduct)
+- [Ways to contribute](#ways-to-contribute)
+- [Development setup](#development-setup)
+- [Making a change](#making-a-change)
+- [Checks](#checks)
+- [When you change an API route](#when-you-change-an-api-route)
+- [Commit messages and attribution](#commit-messages-and-attribution)
+- [Coding guidelines](#coding-guidelines)
+- [Project structure](#project-structure)
+- [License](#license)
 
 ## Code of Conduct
 
-This project and everyone participating in it is governed by the [MultiWA Code of Conduct](CODE_OF_CONDUCT.md). By participating, you are expected to uphold this code.
+Everyone who takes part in MultiWA follows the [Code of Conduct](CODE_OF_CONDUCT.md). It also explains how to report unacceptable behavior.
 
-## How Can I Contribute?
+## Ways to contribute
 
-### Reporting Bugs
+- **Report a bug** with the [bug report form](https://github.com/ribato22/MultiWA/issues/new?template=bug_report.yml). Search the [existing issues](https://github.com/ribato22/MultiWA/issues) first. Include the MultiWA version, how you run it (Docker or local), the steps that cause the problem, and logs with secrets and phone numbers removed.
+- **Suggest a feature** with the [feature request form](https://github.com/ribato22/MultiWA/issues/new?template=feature_request.yml). Describe the problem it solves, not only the solution.
+- **Ask a question** in [GitHub Discussions](https://github.com/ribato22/MultiWA/discussions) rather than in an issue.
+- **Fix a bug or improve the docs** with a pull request. For a large change, open an issue or a discussion first, so that we agree on the approach before you write the code.
+- **Report a security vulnerability** privately, as [SECURITY.md](SECURITY.md) explains. Never in a public issue.
 
-Before creating bug reports, please check the issue list as you might find out that you don't need to create one. When you are creating a bug report, please include as many details as possible:
+## Development setup
 
-- **Use a clear and descriptive title**
-- **Describe the exact steps to reproduce the problem**
-- **Describe the behavior you observed after following the steps**
-- **Explain which behavior you expected to see instead**
-- **Include logs if possible**
+You need:
 
-### Suggesting Enhancements
-
-Enhancement suggestions are tracked as GitHub issues. When creating an enhancement suggestion, please include:
-
-- **Use a clear and descriptive title**
-- **Provide a step-by-step description of the suggested enhancement**
-- **Explain why this enhancement would be useful**
-
-### Pull Requests
-
-All changes — including those by maintainers — land through a Pull Request.
-The `main` branch is protected: direct pushes are rejected, and every PR must
-pass the Release Gate CI and receive a review before it can be merged.
-
-**Workflow**
-
-1. Create a topic branch off `main`. Use a descriptive prefix:
-   - `feat/<slug>` — new functionality
-   - `fix/<slug>` — bug fix
-   - `docs/<slug>` — documentation only
-   - `chore/` · `refactor/` · `test/<slug>` — everything else
-2. Keep the change focused — one logical change per PR.
-3. Add or update tests for the behavior you change.
-4. If you touch an API route, update the docs and route snapshot (see
-   [Release Checks](#release-checks)).
-5. Run the checks locally before pushing:
-   `pnpm typecheck`, `pnpm lint`, `pnpm test`, and `pnpm check:release`.
-6. Write [Conventional Commit](https://www.conventionalcommits.org/) messages,
-   e.g. `fix(engine): resolve canonical group id before sending`.
-   **Attribution names people.** Credit human contributors only — no co-author
-   trailers or "produced by" footers naming a code-generation tool, in either
-   commit messages or the PR description. `pnpm install` sets up a `commit-msg`
-   hook, and CI checks the PR description too, because this repo squash-merges
-   using the description as the commit message. Genuine human co-author trailers
-   are welcome and are never blocked.
-7. Self-review your diff, then open the PR and fill in the template.
-8. **Link the issues your PR resolves** by putting `Closes #<number>` (or
-   `Fixes #<number>`) in the PR description. Referenced issues close
-   automatically when the PR merges — please don't close them by hand.
-9. A maintainer reviews and merges. Squash-merge is preferred to keep the
-   `main` history linear and readable.
-
-> First time contributing? `git clone` your fork, then follow
-> [Development Setup](#development-setup).
-
-**Deploying a fix?** Deploy an image built from a commit on `main`, never from a
-working tree. An image built from uncommitted changes works — which is what makes
-it dangerous: nobody can reproduce it, and the next deploy from `main` silently
-reverts it, with a green build and a healthy container to hide it. If a fix is
-urgent enough to hand-deploy, open the PR the same day. See
-[22 - Air-gapped Deploy](docs/22-air-gapped-deploy.md).
-
-## Development Setup
+- Node.js 24 or newer
+- pnpm 9 (`corepack enable` installs the version in `package.json`)
+- Docker, for PostgreSQL 16 and Redis 7
 
 ```bash
-# Clone your fork
-git clone https://github.com/YOUR_USERNAME/multiwa.git
-cd multiwa
+# Fork the repository on GitHub, then clone your fork
+git clone https://github.com/<your-username>/MultiWA.git
+cd MultiWA
 
-# Install dependencies
+# Install dependencies (this also turns on the commit-msg hook)
 pnpm install
 
-# Start development
+# Configure the environment
+cp .env.example .env
+cp .env packages/database/.env   # the database commands read DATABASE_URL from here
+
+# Start PostgreSQL and Redis on the ports .env.example points at (5432 and 6379)
+docker compose -f docker-compose.dev.yml up -d postgres redis
+
+# Generate the Prisma client and sync the schema (there is no migrations directory)
+pnpm --filter database db:generate
+pnpm --filter database db:push
+
+# Build the shared packages that the API and the worker import
+pnpm --filter "@multiwa/api^..." --filter "@multiwa/worker^..." build
+
+# Start the API, the dashboard and the worker in watch mode
 pnpm dev
 ```
 
-## Release Checks
+| What | Where |
+| --- | --- |
+| Dashboard | http://localhost:3001 |
+| REST API | http://localhost:3000/api/v1 |
+| API reference (Swagger UI) | http://localhost:3000/api/docs |
 
-Before opening a pull request, run the release gate locally. The same checks
-run in CI via `.github/workflows/release-gate.yml`.
+The [development guide](docs/17-development.md) has more: per-package tests, the SDKs, and the admin end-to-end tests.
+
+## Making a change
+
+Every change lands through a pull request, the maintainers' own included. `main` is protected: direct pushes are rejected, and a pull request merges only after CI and the Release Gate pass and a maintainer has reviewed it.
+
+1. **Branch off `main`** with a prefix that says what the change is: `feat/`, `fix/`, `docs/`, `chore/`, `refactor/` or `test/`, followed by a short slug.
+2. **Keep it focused.** One logical change per pull request is easier to review and to revert.
+3. **Test what you change.** Add or update tests for the behavior you change.
+4. **Update the docs** in [`docs/`](docs/) when behavior changes, then run `pnpm sync:docsite`. The documentation site mirrors `docs/`, and the Release Gate fails when the two drift.
+5. **Add a changelog entry** under `Unreleased` in [CHANGELOG.md](CHANGELOG.md) for anything a user or an operator would notice.
+6. **Run the [checks](#checks)** and review your own diff.
+7. **Open the pull request** and fill in the template. Write `Closes #123` for each issue it resolves; GitHub closes them when the pull request merges.
+8. **Review and merge.** A maintainer reviews and squash-merges. The title and description become the commit message on `main`, so write them for someone reading the history later.
+
+> [!IMPORTANT]
+> **Deploying a fix?** Deploy an image built from a commit on `main`, never from a working tree. An image built from uncommitted changes works, which is what makes it dangerous: nobody can reproduce it, and the next deploy from `main` silently reverts it, with a green build and a healthy container to hide it. If a fix is urgent enough to deploy by hand, open the pull request the same day. See [Air-gapped deploy](docs/22-air-gapped-deploy.md).
+
+## Checks
+
+Run these before you push. CI runs the same ones.
 
 ```bash
-# Composite gate: whitespace check, public boundary scan, API contract check
+pnpm typecheck
+pnpm lint
+pnpm test
 pnpm check:release
 ```
 
-Individual checks:
+`pnpm check:release` is the Release Gate ([`release-gate.yml`](.github/workflows/release-gate.yml)). It needs no running server and no credentials:
+
+| Check | What it catches |
+| --- | --- |
+| `git diff --check` | Whitespace errors and leftover conflict markers |
+| `pnpm check:public-boundary` | Private keys, merge-conflict markers and private IP addresses in tracked files |
+| `pnpm check:api-contract` | Routes in the controllers that are missing from the route snapshot or from the API specification |
+| `pnpm check:docsite` | A documentation site that no longer matches `docs/` (fix it with `pnpm sync:docsite`) |
+
+If you changed the dashboard, also run its end-to-end tests. They drive the real dashboard against a fake API, so they need no database:
 
 ```bash
-pnpm check:public-boundary   # secret / private-IP / conflict-marker scan
-pnpm check:api-contract      # source vs snapshot vs docs/07-api-specification.md
+pnpm --filter admin test:e2e
 ```
 
-### When you change an API route
+## When you change an API route
 
-If you add, rename, remove, or change a method on any
-`apps/api/src/**/*.controller.ts`, update **all** of these in the same
-commit:
+If you add, rename or remove a route, or change its method, in any `apps/api/src/**/*.controller.ts`, update all of these in the same pull request:
 
-1. `docs/07-api-specification.md` — add or update the table row using the
-   exact shape:
+1. **The API specification.** Add or update the row in [`docs/07-api-specification.md`](docs/07-api-specification.md), in exactly this shape:
 
    ```markdown
    | `METHOD` | `/path` | Short description |
    ```
 
-   Path parameters may be written as `:id` or `{id}`; both are accepted.
+   Path parameters may be written as `:id` or `{id}`.
 
-2. The route snapshot:
+2. **The route snapshot.** Refresh [`scripts/api-routes.snapshot.json`](scripts/api-routes.snapshot.json) from the controller decorators:
 
    ```bash
    pnpm check:api-contract:update
    ```
 
-   This refreshes `scripts/api-routes.snapshot.json` from the current
-   controller decorators. Commit the regenerated snapshot together with the
-   docs and code change.
-
-3. Who may call it. Every route except a `GET` must carry `@Roles(...)`, and a
-   `GET` carries it too when not every role may read it (the role classes are
-   in `apps/api/src/modules/auth/roles.ts`). `scripts/api-roles.snapshot.json`
-   records each route's class. Refresh it and review its diff:
+3. **Who may call it.** Every route except a `GET` carries `@Roles(...)`, and a `GET` carries it too when not every role may read it. The role classes are in [`apps/api/src/modules/auth/roles.ts`](apps/api/src/modules/auth/roles.ts), and [`scripts/api-roles.snapshot.json`](scripts/api-roles.snapshot.json) records each route's class. Refresh it and review its diff:
 
    ```bash
    UPDATE_ROLE_SNAPSHOT=1 pnpm --filter api test:meta
    ```
 
-Controllers carrying `@ApiExcludeController()` (or methods carrying
-`@ApiExcludeEndpoint()`) are intentionally excluded from the public API
-surface and therefore from both the snapshot and the docs.
+Controllers with `@ApiExcludeController()`, and methods with `@ApiExcludeEndpoint()`, are left out of the public API on purpose, so they are in neither the snapshot nor the docs.
 
-If the gate is failing locally, the error output lists exactly which routes
-are missing from the snapshot or from the docs, plus the recovery command.
-No live server, Swagger fetch, or credential is required for any of these
-checks.
+When the gate fails, its output lists the routes that are missing from the snapshot or from the docs, and the command that fixes them.
 
-## Project Structure
+## Commit messages and attribution
 
-```
-multiwa/
+Write [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): summary`, for example `fix(engine): resolve canonical group id before sending`. Common types are `feat`, `fix`, `docs`, `test`, `refactor` and `chore`. Mark a breaking change with `!`, as in `feat!: …`.
+
+**Attribution names people.** Credit human contributors only. Do not add co-author trailers or "produced by" footers that name a code-generation tool, in commit messages or in the pull request description. `pnpm install` sets up a `commit-msg` hook that checks this, and CI checks the pull request description too, because the squash merge uses it as the commit message. Trailers for human co-authors are welcome and never blocked.
+
+## Coding guidelines
+
+- **Follow the code around you.** Write TypeScript, and reuse the patterns, helpers and components already in the app you are changing.
+- **API:** keep the flow controller → service → database, engine or queue. Work that is slow or must survive a restart belongs in the worker's queues.
+- **Tenants:** every query stays inside its organization and workspace. `pnpm --filter api test:meta` checks that each route is covered by the tenant and role guards.
+- **WhatsApp:** go through the engine adapters in [`packages/engines`](packages/engines), never straight to whatsapp-web.js.
+- **Dashboard:** use Next.js, Tailwind CSS, Radix UI and lucide icons, and the shared components in [`apps/admin/src/components`](apps/admin/src/components).
+- **Configuration:** read settings and secrets from environment variables. Never commit `.env` files, credentials, real phone numbers, customer data, or screenshots of real chats. The README screenshots use made-up data from [`apps/admin/e2e/readme-screenshots.spec.ts`](apps/admin/e2e/readme-screenshots.spec.ts).
+- **Logs:** remove line breaks from every value a user controls before you log it, with `.replace(/[\r\n]/g, '')`. CodeQL flags log lines that skip this.
+- **Formatting:** `pnpm format` runs Prettier.
+
+## Project structure
+
+```text
+MultiWA/
 ├── apps/
-│   ├── api/          # NestJS API backend
-│   └── admin/        # Next.js admin dashboard
+│   ├── api/               # NestJS + Fastify REST API, Socket.IO, WhatsApp engine host
+│   ├── admin/             # Next.js dashboard
+│   └── worker/            # BullMQ worker: webhooks, queued sends, scheduled jobs
 ├── packages/
-│   ├── database/     # Prisma schema & migrations
-│   ├── engines/      # WhatsApp engine adapters
-│   ├── sdk/          # TypeScript SDK
-│   ├── sdk-python/   # Python SDK
-│   └── sdk-php/      # PHP SDK
-└── docs/             # Documentation
+│   ├── core/              # Shared types and utilities
+│   ├── database/          # Prisma schema and client
+│   ├── engines/           # WhatsApp engine adapters (whatsapp-web.js, Baileys, mock)
+│   ├── engine-runtime/    # Shared engine helpers (ack status, media, send gate)
+│   ├── sdk/               # TypeScript SDK (@multiwa/sdk)
+│   ├── sdk-python/        # Python SDK (multiwa)
+│   ├── sdk-php/           # PHP SDK (multiwa/multiwa-php)
+│   ├── n8n-nodes-multiwa/ # n8n community node
+│   ├── chatwoot-bridge/   # Chatwoot integration
+│   └── wordpress-plugin/  # WordPress contact-form plugin
+├── plugins/               # Plugins loaded at runtime
+├── docker/                # Dockerfiles and the Nginx reverse-proxy config
+├── docs/                  # Documentation, mirrored into docs-site/
+├── docs-site/             # Docusaurus documentation site
+└── scripts/               # Release Gate scripts and other tools
 ```
-
-## Coding Style
-
-- Use TypeScript for all new code
-- Follow the existing code style
-- Use meaningful variable and function names
-- Add comments for complex logic
-- Write tests for new features
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under the MIT License.
+By contributing, you agree that your contributions are licensed under the [MIT License](LICENSE).

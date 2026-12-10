@@ -6,10 +6,14 @@
 //
 // The WhatsApp engine is stubbed so no Chromium/puppeteer or reconnect timer starts.
 
+import { randomUUID } from 'crypto';
+import { mkdirSync, rmSync, writeFileSync } from 'fs';
+import { resolve } from 'path';
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { Test } from '@nestjs/testing';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { prisma } from '@multiwa/database';
+import { generateSync } from 'otplib';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.factory';
 import { EngineManagerService } from '../src/modules/profiles/engine-manager.service';
@@ -66,6 +70,40 @@ describe('API (e2e)', () => {
   it('boots and answers the root route', async () => {
     const res = await app.inject({ method: 'GET', url: '/' });
     expect(res.statusCode).toBeLessThan(500);
+  });
+
+  // X-Request-Id is the reqId of Fastify's log lines for the request: a failed call's id finds them.
+  it('answers every request with an X-Request-Id, and keeps a tidy one it was sent', async () => {
+    const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+    const idOf = async (url: string, headers: Record<string, string> = {}) =>
+      (await app.inject({ method: 'GET', url, headers })).headers['x-request-id'];
+
+    expect(await idOf('/api/v1/health')).toMatch(UUID);
+    expect(await idOf('/api/v1/auth/me')).toMatch(UUID); // 401
+    expect(await idOf('/api/v1/no-such-route')).toMatch(UUID); // 404
+    expect(await idOf('/api/v1/health', { 'x-request-id': 'edge-7f3a.42' })).toBe('edge-7f3a.42');
+    expect(await idOf('/api/v1/health', { 'x-request-id': 'a b<c>' })).toMatch(UUID);
+  });
+
+  // Through the dashboard's /api proxy the API shares the dashboard's origin: it runs no script but its own.
+  it('sends a Content-Security-Policy that allows scripts from this origin only, and none to a stored file', async () => {
+    const csp = (await app.inject({ method: 'GET', url: '/api/v1/health' })).headers['content-security-policy'];
+    expect(csp).toContain("script-src 'self'");
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).not.toContain('upgrade-insecure-requests'); // a plain-HTTP install still loads Swagger UI
+
+    // A stored file keeps the stricter policy of its route, which replaces helmet's.
+    const dir = resolve(process.env.STORAGE_PATH || './media', 'media');
+    const name = `${randomUUID()}.png`;
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(resolve(dir, name), Buffer.from('89504e470d0a1a0a', 'hex'));
+    try {
+      const file = await app.inject({ method: 'GET', url: `/api/v1/uploads/file/media/${name}` });
+      expect(file.statusCode).toBe(200);
+      expect(file.headers['content-security-policy']).toBe("sandbox; default-src 'none'");
+    } finally {
+      rmSync(resolve(dir, name), { force: true });
+    }
   });
 
   it('registers a user then logs in (HTTP -> pipe -> bcrypt -> Postgres)', async () => {
@@ -265,7 +303,7 @@ describe('API (e2e)', () => {
       expect(bogus.statusCode).toBe(401);
     });
 
-    it('enforces API-key scopes: a message:read key is blocked from send but not from unscoped routes', async () => {
+    it('enforces API-key scopes: a messages:read key reads, cannot send, and reaches no route outside its scopes', async () => {
       const token = await register(app, `scope_${Date.now()}@test.local`);
 
       // A restricted, read-only messaging key.
@@ -273,13 +311,13 @@ describe('API (e2e)', () => {
         method: 'POST',
         url: '/api/v1/api-keys',
         headers: { authorization: `Bearer ${token}` },
-        payload: { name: 'read-only', permissions: ['message:read'] },
+        payload: { name: 'read-only', permissions: ['messages:read'] },
       });
       expect([200, 201]).toContain(created.statusCode);
       const readKey: string = created.json().key;
 
       // The scope gate runs before tenant/validation, so sending is a clean 403
-      // (missing message:send) — not a 400/404 from the body/tenant.
+      // (missing messages:write) — not a 400/404 from the body/tenant.
       const send = await app.inject({
         method: 'POST',
         url: '/api/v1/messages/text',
@@ -288,13 +326,79 @@ describe('API (e2e)', () => {
       });
       expect(send.statusCode).toBe(403);
 
-      // A route with no @RequireScope is unaffected by the key's scopes.
+      // A read its scope names goes through.
+      const unread = await app.inject({
+        method: 'GET',
+        url: '/api/v1/conversations/unread-count',
+        headers: { 'x-api-key': readKey },
+      });
+      expect(unread.statusCode).toBe(200);
+
+      // A route that names no scope is closed to a key with a scope list.
       const list = await app.inject({
         method: 'GET',
         url: '/api/v1/accounts',
         headers: { 'x-api-key': readKey },
       });
-      expect(list.statusCode).toBe(200);
+      expect(list.statusCode).toBe(403);
+    });
+  });
+
+  // 2FA end to end: a backup code signs in once, and the row holds the secret sealed and the codes as HMACs.
+  describe('two-factor sign-in', () => {
+    it('signs in with a backup code once, and stores neither the secret nor the codes as shown', async () => {
+      const email = `twofa_${Date.now()}@test.local`;
+      const auth = { authorization: `Bearer ${await register(app, email)}` };
+      let ip = 0;
+      const from = () => `10.7.0.${++ip}`; // the sign-in routes allow 5 calls a minute per address
+
+      const setup = await app.inject({ method: 'POST', url: '/api/v1/auth/2fa/setup', headers: auth, remoteAddress: from() });
+      const { secret } = setup.json();
+      const enable = await app.inject({
+        method: 'POST', url: '/api/v1/auth/2fa/enable', headers: auth, remoteAddress: from(),
+        payload: { token: generateSync({ secret }) },
+      });
+      expect([200, 201]).toContain(enable.statusCode);
+      const { backupCodes } = enable.json();
+
+      const row = await prisma.user.findUniqueOrThrow({ where: { email }, select: { twoFactorSecret: true, backupCodes: true } });
+      expect(row.twoFactorSecret).not.toContain(secret);
+      expect(row.backupCodes).toHaveLength(8);
+      expect(row.backupCodes.join(' ')).not.toContain(backupCodes[0]);
+
+      const signIn = async (code: string) => {
+        const login = await app.inject({
+          method: 'POST', url: '/api/v1/auth/login', remoteAddress: from(),
+          payload: { email, password: 'password1234!' },
+        });
+        expect(login.json()).toMatchObject({ requires2FA: true });
+        return app.inject({
+          method: 'POST', url: '/api/v1/auth/2fa/verify', remoteAddress: from(),
+          payload: { twoFactorToken: login.json().twoFactorToken, token: code },
+        });
+      };
+      const first = await signIn(backupCodes[0]);
+      expect([200, 201], first.body).toContain(first.statusCode);
+      expect(first.json().accessToken).toEqual(expect.any(String));
+      expect((await signIn(backupCodes[0])).statusCode).toBe(401); // used
+      expect((await prisma.user.findUniqueOrThrow({ where: { email } })).backupCodes).toHaveLength(7);
+      expect([200, 201]).toContain((await signIn(generateSync({ secret }))).statusCode);
+    });
+  });
+
+  // A body of the wrong shape is the caller's mistake: 400 from the ValidationPipe, before any service runs.
+  describe('request bodies', () => {
+    it('answers a malformed body with 400, and a well-formed one as before', async () => {
+      const auth = { authorization: `Bearer ${await register(app, `bodies_${Date.now()}@test.local`)}` };
+      const post = (url: string, payload: object) => app.inject({ method: 'POST', url, headers: auth, payload });
+
+      expect((await post('/api/v1/api-keys', { name: 'k', permissions: 'messages:read' })).statusCode).toBe(400);
+      expect((await post('/api/v1/api-keys', { name: 'k', permissions: ['messages:raed'] })).statusCode).toBe(400);
+      expect((await post('/api/v1/auth/change-password', { currentPassword: 'password1234!' })).statusCode).toBe(400);
+
+      const created = await post('/api/v1/api-keys', { name: 'k', permissions: ['messages:read'], expiresInDays: 30 });
+      expect(created.statusCode).toBe(201);
+      expect(created.json()).toMatchObject({ permissions: ['messages:read'], expiresAt: expect.any(String) });
     });
   });
 

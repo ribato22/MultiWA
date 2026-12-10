@@ -41,7 +41,7 @@ everything that needs human attention.
 - [ ] `packages/sdk-python/pyproject.toml` `version = "..."` matches.
 - [ ] `packages/sdk-php/composer.json` has no stale `version` field, or
       matches the tag if present.
-- [ ] README version badge matches.
+- [ ] The GitHub release is published (the README release badge shows the latest one).
 - [ ] `CHANGELOG.md` has a section for the new version with a date and
       itemized changes.
 
@@ -87,9 +87,9 @@ curl -fsSI http://127.0.0.1:3001/
       numbers and QR redacted, no internal hostnames, no real
       credentials. Placeholder or work-in-progress recordings must not
       be committed.
-- [ ] The screenshots referenced by the root README (`logo.png`,
-      `dashboard.png`, `chat.png`, `broadcast.png`, `analytics.png`) all
-      exist on disk and render on github.com.
+- [ ] The screenshots the root README shows exist on disk, render on
+      github.com, and match the current dashboard (retake them with
+      `DOCS_SCREENSHOTS=1` and `e2e/readme-screenshots.spec.ts`).
 - [ ] No broken image references in the root README (each `<img src>`
       target exists in the repo).
 

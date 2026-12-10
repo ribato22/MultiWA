@@ -6,7 +6,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { FastifyAdapter } from '@nestjs/platform-fastify';
-import { trustProxySetting } from './app.factory';
+import { requestIdOf, trustProxySetting } from './app.factory';
 
 const NGINX = '172.18.0.5'; // a Docker network address, inside 172.16.0.0/12
 const CLIENT = '198.51.100.7';
@@ -46,5 +46,23 @@ describe('trustProxySetting', () => {
     for (const value of ['1', 'true', 'uniquelocal', '172.16.0.0/12,nginx']) {
       expect(() => trustProxySetting(value)).toThrow(/TRUST_PROXY/);
     }
+  });
+});
+
+// X-Request-Id: the id in Fastify's log lines for a request, and in its response.
+describe('requestIdOf', () => {
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+  it("keeps a proxy's or a caller's tidy id", () => {
+    expect(requestIdOf('3f2b9c1d0e7a46c58b1d2e3f4a5b6c7d')).toBe('3f2b9c1d0e7a46c58b1d2e3f4a5b6c7d'); // nginx's $request_id
+    expect(requestIdOf('edge-7f3a.42:1_x')).toBe('edge-7f3a.42:1_x');
+    expect(requestIdOf('a'.repeat(128))).toBe('a'.repeat(128));
+  });
+
+  it('makes a UUID when there is none, or it is not tidy', () => {
+    for (const header of [undefined, '', 'a b', 'a,b', '<script>', 'café', 'a'.repeat(129), ['a', 'b']]) {
+      expect(requestIdOf(header)).toMatch(UUID);
+    }
+    expect(requestIdOf(undefined)).not.toBe(requestIdOf(undefined));
   });
 });

@@ -55,9 +55,21 @@ describe('storage adapter provider', () => {
     expect(adapters.s3).not.toHaveBeenCalled();
   });
 
+  const S3 = { STORAGE_TYPE: 's3', S3_ENDPOINT: 'https://s3.example.net', S3_ACCESS_KEY: 'key', S3_SECRET_KEY: 'secret' };
+
   it('still builds the S3 adapter when asked to', () => {
-    storageFactory()(configWith({ STORAGE_TYPE: 's3' }));
+    storageFactory()(configWith(S3));
     expect(adapters.s3).toHaveBeenCalledTimes(1);
+    expect(adapters.s3).toHaveBeenCalledWith(expect.objectContaining({ endpoint: 'https://s3.example.net', accessKeyId: 'key', secretAccessKey: 'secret' }));
     expect(adapters.local).not.toHaveBeenCalled();
+  });
+
+  // MultiWA bundles no object store: S3 without its address or keys stops the start, instead of uploading to
+  // http://localhost:9000 with the well-known minio/minio123.
+  it.each(['S3_ENDPOINT', 'S3_ACCESS_KEY', 'S3_SECRET_KEY'])('refuses S3 storage without %s, missing or empty', (key) => {
+    const { [key]: _dropped, ...missing } = S3 as Record<string, string>;
+    expect(() => storageFactory()(configWith(missing))).toThrow(`STORAGE_TYPE=s3 needs ${key}`);
+    expect(() => storageFactory()(configWith({ ...S3, [key]: '' }))).toThrow(`STORAGE_TYPE=s3 needs ${key}`);
+    expect(adapters.s3).not.toHaveBeenCalled();
   });
 });

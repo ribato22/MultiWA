@@ -1025,22 +1025,24 @@ class ApiClient {
     });
   }
 
-  async disable2FA() {
+  async disable2FA(password: string) {
     return this.request<{ success: boolean; message: string }>('/auth/2fa/disable', {
       method: 'POST',
+      body: JSON.stringify({ password }),
     });
   }
 
-  async verify2FA(userId: string, token: string) {
+  async verify2FA(twoFactorToken: string, token: string) {
     return this.request<{ accessToken: string; refreshToken: string; user: User }>('/auth/2fa/verify', {
       method: 'POST',
-      body: JSON.stringify({ userId, token }),
+      body: JSON.stringify({ twoFactorToken, token }),
     });
   }
 
-  async regenerateBackupCodes() {
+  async regenerateBackupCodes(password: string) {
     return this.request<{ backupCodes: string[] }>('/auth/2fa/backup-codes', {
       method: 'POST',
+      body: JSON.stringify({ password }),
     });
   }
 

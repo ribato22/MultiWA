@@ -21,7 +21,7 @@ export default function LoginPage() {
 
   // 2FA state
   const [requires2FA, setRequires2FA] = useState(false);
-  const [userId, setUserId] = useState('');
+  const [twoFactorToken, setTwoFactorToken] = useState('');
   const [totpDigits, setTotpDigits] = useState<string[]>(['', '', '', '', '', '']);
   const [useBackupCode, setUseBackupCode] = useState(false);
   const [backupCode, setBackupCode] = useState('');
@@ -67,7 +67,7 @@ export default function LoginPage() {
       // Check if 2FA is required
       if (data.requires2FA) {
         setRequires2FA(true);
-        setUserId(data.userId);
+        setTwoFactorToken(data.twoFactorToken);
         setLoading(false);
         return;
       }
@@ -140,7 +140,7 @@ export default function LoginPage() {
       const res = await fetch('/api/v1/auth/2fa/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, token: code }),
+        body: JSON.stringify({ twoFactorToken, token: code }),
       });
 
       const result = await res.json();
@@ -331,7 +331,7 @@ export default function LoginPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => { setRequires2FA(false); setError(''); setTotpDigits(['', '', '', '', '', '']); setUserId(''); }}
+                      onClick={() => { setRequires2FA(false); setError(''); setTotpDigits(['', '', '', '', '', '']); setTwoFactorToken(''); }}
                       className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground cursor-pointer"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />

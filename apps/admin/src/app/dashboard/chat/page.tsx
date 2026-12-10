@@ -980,7 +980,7 @@ export default function ChatPage() {
                     disabled={loadingOlder}
                     className="text-xs font-medium px-3 py-1.5 rounded-full bg-secondary/70 text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-primary/40"
                   >
-                    {loadingOlder ? 'Memuat pesan lama…' : 'Muat pesan lama'}
+                    {loadingOlder ? 'Loading older messages…' : 'Load older messages'}
                   </button>
                 </div>
               )}

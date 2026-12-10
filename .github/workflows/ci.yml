@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Guard — lockfile must resolve git deps over HTTPS (no SSH)
         run: |
@@ -22,9 +22,9 @@ jobs:
           fi
           echo "OK: no SSH git URLs in pnpm-lock.yaml"
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: 'pnpm'
@@ -92,7 +92,7 @@ jobs:
 
       - name: Upload the admin e2e traces
         if: failure() && steps.admin-e2e.outcome == 'failure'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: admin-e2e-traces
           path: apps/admin/test-results/
@@ -104,7 +104,7 @@ jobs:
     needs: lint-and-build
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Build API Image
         run: docker build -f docker/Dockerfile.api -t multiwa-api:test .
@@ -123,7 +123,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install nginx
         run: sudo apt-get update && sudo apt-get install -y nginx
@@ -137,6 +137,17 @@ jobs:
 
       - name: Check reverse-proxy config (nginx -t)
         run: sudo nginx -t -c "$PWD/docker/nginx/nginx.conf"
+
+  backup-restore:
+    name: Backup and restore scripts
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # scripts/backup.sh and scripts/restore.sh against a throwaway Compose project (docs/19)
+      - name: Back up, change, restore and check
+        run: bash scripts/backup.test.sh
 
   test:
     name: Tests
@@ -169,11 +180,11 @@ jobs:
           - 6379:6379
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: 'pnpm'

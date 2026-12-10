@@ -635,11 +635,15 @@ model Session {
   lastActiveAt DateTime @default(now())
   expiresAt   DateTime
   createdAt   DateTime @default(now())
+  // The refresh-token family (one sign-in on one device) the access token came from: revoking the session revokes the
+  // family. Null on sessions from before it was kept.
+  family      String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([expiresAt])
+  @@index([family])
   @@map("sessions")
 }
 

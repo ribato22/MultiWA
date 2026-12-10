@@ -54,25 +54,6 @@ services:
     networks:
       - internal
 
-  # ─── Object Storage ─────────────────────────────
-  minio:
-    image: minio/minio:latest
-    restart: unless-stopped
-    logging: *default-logging
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: ${S3_ACCESS_KEY}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY}
-    volumes:
-      - minio_data:/data
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-    networks:
-      - internal
-
   # ─── API Server ─────────────────────────────────
   api:
     build:
@@ -89,8 +70,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      minio:
-        condition: service_healthy
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://${DB_USER:-multiwa}:${DB_PASSWORD}@postgres:5432/${DB_NAME:-multiwa}
@@ -98,6 +77,8 @@ services:
       # Optional: Sentry, errors only (docs/18); unset: off
       SENTRY_DSN: ${SENTRY_DSN:-}
       SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
       # Must match the API upstream port in docker/nginx/nginx.conf (api:3333).
       API_PORT: 3333
       API_HOST: 0.0.0.0
@@ -108,12 +89,11 @@ services:
       ENCRYPTION_KEY: ${ENCRYPTION_KEY}
       # Sign-up is open only to the first account (the server's owner), unless exactly true.
       ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
-      ADMIN_URL: ${ADMIN_URL:-https://wa.yourdomain.com}
-      S3_ENDPOINT: http://minio:9000
-      S3_PORT: 9000
-      S3_USE_SSL: "false"
-      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
-      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      ADMIN_URL: ${ADMIN_URL:-https://wa.example.com}
+      # S3-compatible storage of your own (STORAGE_TYPE=s3): MultiWA bundles none. See docs/18.
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-}
       S3_BUCKET: ${S3_BUCKET:-multiwa}
       S3_REGION: ${S3_REGION:-us-east-1}
       # Where the WhatsApp engines run. The api and the worker must agree: with 'worker' the api hands its engine work
@@ -125,6 +105,9 @@ services:
       # whatsapp-web.js LocalAuth dataPath). Must match the volume mount below,
       # or logins are lost on every container recreate.
       SESSIONS_DIR: /data/sessions
+      # Uploaded files (STORAGE_TYPE local, the default) go on a volume: in the container they would go with it.
+      STORAGE_TYPE: ${STORAGE_TYPE:-local}
+      STORAGE_PATH: /data/media
       # Webhook retry policy (read by BOTH dispatchers — apps/api and apps/worker).
       # Defaults preserve the historical 5 attempts x 30s exponential backoff.
       WEBHOOK_RETRY_ATTEMPTS: ${WEBHOOK_RETRY_ATTEMPTS:-5}
@@ -151,6 +134,7 @@ services:
       CALL_RECORDINGS_TMP: ${CALL_RECORDINGS_TMP:-/data/call-recordings-tmp}
     volumes:
       - wa_sessions:/data/sessions
+      - media_data:/data/media
       - call_recordings:/data/call-recordings
       - call_recordings_tmp:/data/call-recordings-tmp
     healthcheck:
@@ -179,8 +163,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      minio:
-        condition: service_healthy
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://${DB_USER:-multiwa}:${DB_PASSWORD}@postgres:5432/${DB_NAME:-multiwa}
@@ -188,17 +170,18 @@ services:
       # Optional: Sentry, errors only (docs/18); unset: off
       SENTRY_DSN: ${SENTRY_DSN:-}
       SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
       ENGINE_HOST: ${ENGINE_HOST:-api}
       WHATSAPP_ENGINE: ${WHATSAPP_ENGINE:-whatsapp-web.js}
       DEFAULT_ENGINE: ${WHATSAPP_ENGINE:-whatsapp-web.js}
       PUPPETEER_EXECUTABLE_PATH: /usr/bin/chromium
       PUPPETEER_SKIP_CHROMIUM_DOWNLOAD: "true"
       SESSIONS_DIR: /data/sessions
-      S3_ENDPOINT: http://minio:9000
-      S3_PORT: 9000
-      S3_USE_SSL: "false"
-      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
-      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      # S3-compatible storage of your own (STORAGE_TYPE=s3): MultiWA bundles none. See docs/18.
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-}
       S3_BUCKET: ${S3_BUCKET:-multiwa}
       S3_REGION: ${S3_REGION:-us-east-1}
       WEBHOOK_LOG_PAYLOAD_MAX_BYTES: ${WEBHOOK_LOG_PAYLOAD_MAX_BYTES:-512}
@@ -221,7 +204,7 @@ services:
       context: .
       dockerfile: docker/Dockerfile.admin
       args:
-        NEXT_PUBLIC_API_URL: ${API_URL:-https://api.yourdomain.com}
+        NEXT_PUBLIC_API_URL: ${API_URL:-https://api.example.com}
     restart: unless-stopped
     logging: *default-logging
     depends_on:
@@ -229,7 +212,7 @@ services:
         condition: service_started
     environment:
       NODE_ENV: production
-      NEXT_PUBLIC_API_URL: ${API_URL:-https://api.yourdomain.com}
+      NEXT_PUBLIC_API_URL: ${API_URL:-https://api.example.com}
     healthcheck:
       test: ["CMD-SHELL", "node -e \"fetch('http://localhost:3001').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
       interval: 30s
@@ -260,8 +243,8 @@ services:
 volumes:
   postgres_data:
   redis_data:
-  minio_data:
   wa_sessions:
+  media_data:
   call_recordings:
   call_recordings_tmp:
 

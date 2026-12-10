@@ -14,7 +14,7 @@ vi.mock('@multiwa/database', () => ({
     profile: { findUnique: vi.fn() },
     conversation: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
     message: { create: vi.fn(), update: vi.fn() },
-    scheduledMessage: { findMany: vi.fn(), update: vi.fn() },
+    scheduledMessage: { findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
   },
 }));
 
@@ -64,6 +64,8 @@ beforeEach(() => {
   vi.mocked(prisma.message.update).mockReset().mockResolvedValue({} as any);
   vi.mocked(prisma.scheduledMessage.findMany).mockReset();
   vi.mocked(prisma.scheduledMessage.update).mockReset().mockResolvedValue({} as any);
+  // The cron claims each row before it sends it; here every claim wins.
+  vi.mocked(prisma.scheduledMessage.updateMany).mockReset().mockResolvedValue({ count: 1 } as any);
 });
 
 afterEach(() => {

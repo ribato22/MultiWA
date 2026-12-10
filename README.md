@@ -1,75 +1,118 @@
-<p align="center">
-  <img src="apps/admin/public/logo.png" alt="MultiWA Logo" width="80" />
-</p>
+<div align="center">
 
-<h1 align="center">MultiWA</h1>
+<img src="apps/admin/public/logo.png" alt="MultiWA logo" width="96" />
 
-<p align="center">
-  <strong>Self-hosted WhatsApp API gateway with a built-in team inbox</strong>
-</p>
+# MultiWA
 
-<p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-2.1.0-green.svg" alt="Version" /></a>
-  <a href="https://ribato22.github.io/MultiWA/"><img src="https://img.shields.io/badge/🌐_Website-Live-brightgreen.svg" alt="Website" /></a>
-  <a href="docker-compose.yml"><img src="https://img.shields.io/badge/docker-one--click-2496ED.svg" alt="Docker" /></a>
-  <a href="https://hub.docker.com/r/ribato/multiwa-api"><img src="https://img.shields.io/docker/pulls/ribato/multiwa-api.svg" alt="Docker Pulls" /></a>
-  <a href="https://github.com/ribato22/MultiWA/actions/workflows/ci.yml"><img src="https://github.com/ribato22/MultiWA/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="https://github.com/ribato22/MultiWA/actions/workflows/release-gate.yml"><img src="https://github.com/ribato22/MultiWA/actions/workflows/release-gate.yml/badge.svg" alt="Release Gate" /></a>
-  <img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs Welcome" />
-  <a href="https://buymeacoffee.com/ribato"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-☕-orange.svg" alt="Buy Me a Coffee" /></a>
-  <a href="https://github.com/sponsors/ribato22"><img src="https://img.shields.io/badge/Sponsor-❤️-ea4aaa.svg" alt="GitHub Sponsors" /></a>
-</p>
+**Self-hosted WhatsApp API gateway with a built-in team inbox**
 
-<p align="center">
-  <a href="#-quick-start">Quick Start</a> •
-  <a href="#-features">Features</a> •
-  <a href="#-screenshots">Screenshots</a> •
-  <a href="#-architecture">Architecture</a> •
-  <a href="#-api-documentation">API Docs</a> •
-  <a href="#-sdks">SDKs</a> •
-  <a href="#-production-deployment">Deployment</a> •
-  <a href="#-release-checks">Release Checks</a> •
-  <a href="CONTRIBUTING.md">Contributing</a>
-</p>
+Connect your WhatsApp numbers to your apps through one API,<br />
+and answer every chat and call with your team from one dashboard.
 
----
+[![Release](https://img.shields.io/github/v/release/ribato22/MultiWA?color=25D366&label=release)](https://github.com/ribato22/MultiWA/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/ribato22/MultiWA/ci.yml?branch=main&label=CI)](https://github.com/ribato22/MultiWA/actions/workflows/ci.yml)
+[![Docker pulls](https://img.shields.io/docker/pulls/ribato/multiwa-api?color=2496ED)](https://hub.docker.com/r/ribato/multiwa-api)
+[![License: MIT](https://img.shields.io/github/license/ribato22/MultiWA?color=blue)](LICENSE)
+
+[Website](https://ribato22.github.io/MultiWA/) ·
+[Documentation](https://ribato22.github.io/MultiWA/docs/) ·
+[Quick start](#quick-start) ·
+[API reference](docs/07-api-specification.md) ·
+[Discussions](https://github.com/ribato22/MultiWA/discussions)
+
+</div>
+
+<br />
+
+![The MultiWA team inbox: a customer's chat, their customer profile beside it, and an incoming WhatsApp call](docs/screenshots/hero.png)
 
 > [!WARNING]
 > MultiWA is not affiliated with WhatsApp or Meta. It connects through WhatsApp Web, and WhatsApp can block or log out numbers that break its terms. Use a number you can afford to lose, and follow [WhatsApp's policies](https://www.whatsapp.com/legal).
 
-## 🎯 What is MultiWA?
+## Why MultiWA
 
-**MultiWA** is a fully self-hosted, open-source WhatsApp API gateway that lets you connect multiple WhatsApp numbers through a single unified REST + WebSocket API. It runs as a `docker compose up` stack on your own server, ships an admin dashboard for QR onboarding and live chat, and exposes official SDKs for TypeScript, Python, and PHP.
+MultiWA links your WhatsApp numbers as WhatsApp Web devices and puts them behind one REST API. The same server runs a dashboard where your team reads and answers every conversation.
 
-If you want to send and receive WhatsApp messages from your own backend without per-message pricing, vendor lock-in, or sending customer data through a third party, MultiWA is built for you.
+- **Your server, your data.** Messages, contacts and media stay in your own PostgreSQL and storage. There are no per-message fees.
+- **One API for every number.** Send and receive on many numbers through REST, signed webhooks, realtime Socket.IO events, and SDKs for TypeScript, Python and PHP.
+- **An inbox your whole team can use.** Agents answer chats, see the customer behind each number, and pick up voice and video calls in the browser.
+- **Built for production.** Durable queues, send pacing per number, four roles, an audit log, Prometheus metrics and signed container images.
 
-### ✨ Why MultiWA?
+## Screenshots
 
-| Feature | MultiWA | WhatsApp Cloud API | Evolution API |
-|---------|---------|-------------------|---------------|
-| **Self-hosted** | ✅ Full control | ❌ Meta-hosted | ✅ |
-| **WhatsApp connection** | WhatsApp Web via whatsapp-web.js (a Baileys adapter is experimental) | Meta's official Cloud API | Baileys or the official Cloud API |
-| **Admin Dashboard** | ✅ Full-featured | ❌ None | ⚠️ Basic |
-| **Visual Automation** | ✅ Drag & drop builder | ❌ | ❌ |
-| **Knowledge Base AI** | ✅ OpenAI-compatible | ❌ | ❌ |
-| **Plugin System** | ✅ Extensible | ❌ | ❌ |
-| **Free** | ✅ MIT License | ⚠️ Per-message pricing | ✅ |
-| **Official SDKs** | ✅ TS, Python, PHP | ✅ Multiple | ⚠️ Community |
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/overview.png" alt="Overview page with connected numbers, today's message count and a seven-day message chart" />
+      <p align="center"><b>Overview</b><br /><sub>Numbers, message volume and activity at a glance</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/calls.png" alt="Calls page with answered, missed and rejected calls, and the banner of an incoming call" />
+      <p align="center"><b>Calls</b><br /><sub>Answer in the browser, record, and follow up on missed calls</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/profiles.png" alt="Profiles page with five WhatsApp numbers and their connection status" />
+      <p align="center"><b>Numbers</b><br /><sub>Every linked WhatsApp number and its status</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/automation.png" alt="Flow builder with a trigger, a condition, a webhook call, a reply, a tag and an AI reply" />
+      <p align="center"><b>Flow builder</b><br /><sub>Automate replies without writing code</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/contacts.png" alt="Contacts page with tags, a search box and Sync from WhatsApp" />
+      <p align="center"><b>Contacts</b><br /><sub>Tags, search and sync from WhatsApp</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/settings.png" alt="Team settings with members and their roles" />
+      <p align="center"><b>Team</b><br /><sub>Owners, admins, members and viewers</sub></p>
+    </td>
+  </tr>
+</table>
 
-<p align="center">
-  <br />
-  ⭐ <strong>If you find MultiWA useful, please consider giving it a star!</strong><br />
-  It helps us grow and motivates continued development.
-  <br /><br />
-  <a href="https://github.com/ribato22/MultiWA"><img src="https://img.shields.io/github/stars/ribato22/MultiWA?style=social" alt="GitHub Stars" /></a>
-</p>
+## Features
 
----
+### API gateway
 
-## 🚀 Quick Start
+- Many WhatsApp numbers behind one REST API (`/api/v1`), with an OpenAPI (Swagger) reference
+- Text, images, video, audio, documents, locations, contacts, polls, reactions and replies, sent now or scheduled
+- Webhooks signed with HMAC-SHA256 and retried from a durable queue
+- Realtime events over Socket.IO
+- JWT sign-in for people, scoped API keys for your services
+- SDKs for TypeScript, Python and PHP, and an n8n node
 
-### Option 1: Docker — One Command Setup ⚡
+### Team inbox
+
+- Live chat for every number, with history, media and unread counts
+- A customer profile beside each chat: your customer ID, live data from your own system, notes and tags
+- Voice and video calls answered in the browser (opt-in), with optional recording that the caller is told about, and audited playback
+- Call history with a follow-up queue, auto-reject with a reply, and missed-call alerts
+- Contacts with tags
+- Four roles (owner, admin, member, viewer) and two-factor sign-in
+
+### Automation and AI
+
+- A visual flow builder with triggers, conditions, webhooks, replies and tags
+- AI replies from your knowledge base, through any OpenAI-compatible API
+- Broadcasts to a list of numbers, paced between messages
+- Auto-replies and message templates
+
+### Operations and security
+
+- One `docker compose up` stack with health checks, and an install path for servers without internet access
+- Send pacing and daily limits per number
+- An alarm when a connected number stops receiving messages
+- An audit log, and GDPR export and deletion
+- Prometheus metrics, and optional Sentry error reports with personal data removed
+- Secrets in the settings encrypted at rest with AES-256-GCM
+- Container images signed with cosign, with an SBOM and build provenance
+
+## Quick start
+
+You need Docker with Docker Compose.
 
 ```bash
 git clone https://github.com/ribato22/MultiWA.git
@@ -78,340 +121,196 @@ cp .env.docker .env
 docker compose up -d
 ```
 
-That's it! Access:
-- 🖥️ **Admin Dashboard**: http://localhost:3001
-- 📖 **API Swagger Docs**: http://localhost:3333/api/docs
-- 🔌 **API Endpoint**: http://localhost:3333/api/v1
+When the containers are up, open:
 
-> **Full stack** (with S3 storage + Nginx proxy): `docker compose --profile full up -d`
+| What | Where |
+| --- | --- |
+| Dashboard | http://localhost:3001 |
+| REST API | http://localhost:3333/api/v1 |
+| API reference (Swagger UI) | http://localhost:3333/api/docs |
 
-> 📦 **Published SDK packages, signed container images, and a one-click Render
-> deploy are rolling out** — see [Releasing & Distribution](docs/21-releasing-and-distribution.md).
+Then:
 
-### Option 2: Local Development
+1. **Create your account** in the dashboard. The first account becomes the owner. After that, an owner or admin adds people.
+2. **Link a number.** On **Profiles**, add a number, open it, and scan the QR code with WhatsApp on your phone (**Linked devices → Link a device**).
+3. **Send a message.** Create a key on the **API Keys** page, then call the API:
 
-**Prerequisites:** Node.js ≥ 20 · PostgreSQL ≥ 16 · Redis ≥ 7 · pnpm ≥ 9
+   ```bash
+   curl -X POST http://localhost:3333/api/v1/messages/text \
+     -H "x-api-key: YOUR_API_KEY" \
+     -H "Content-Type: application/json" \
+     -d '{"profileId": "YOUR_PROFILE_ID", "to": "6281234567890", "text": "Hello from MultiWA!"}'
+   ```
 
-```bash
-git clone https://github.com/ribato22/MultiWA.git
-cd MultiWA
-pnpm install
+   `GET /api/v1/profiles` lists your numbers and their IDs.
 
-cp .env.example .env
+> [!TIP]
+> `docker compose --profile full up -d` also starts S3-compatible storage and an Nginx reverse proxy.
 
-# Setup database (no migrations dir — db push syncs the schema)
-pnpm --filter database exec prisma generate
-pnpm --filter database exec prisma db push
+To work on MultiWA itself, see the [development setup](CONTRIBUTING.md#development-setup).
 
-# Build workspace packages
-pnpm --filter database build
-pnpm --filter engines build
+## SDKs and integrations
 
-# Start development
-pnpm --filter api dev     # API on http://localhost:3000
-pnpm --filter admin dev   # Admin on http://localhost:3001
-```
+| Package | Install | Latest |
+| --- | --- | --- |
+| TypeScript / Node.js · [`packages/sdk`](packages/sdk) | `npm install @multiwa/sdk` | [![npm](https://img.shields.io/npm/v/@multiwa/sdk?label=npm)](https://www.npmjs.com/package/@multiwa/sdk) |
+| Python · [`packages/sdk-python`](packages/sdk-python) | `pip install multiwa` | [![PyPI](https://img.shields.io/pypi/v/multiwa?label=pypi)](https://pypi.org/project/multiwa/) |
+| PHP · [`packages/sdk-php`](packages/sdk-php) | `composer require multiwa/multiwa-php` | [![Packagist](https://img.shields.io/packagist/v/multiwa/multiwa-php?label=packagist)](https://packagist.org/packages/multiwa/multiwa-php) |
+| n8n community node · [`packages/n8n-nodes-multiwa`](packages/n8n-nodes-multiwa) | `npm install n8n-nodes-multiwa` | [![npm](https://img.shields.io/npm/v/n8n-nodes-multiwa?label=npm)](https://www.npmjs.com/package/n8n-nodes-multiwa) |
 
----
-
-## ⚡ Features
-
-### Core
-- 📱 **Multi-Session Management** — Connect unlimited WhatsApp accounts
-- 🔌 **Pluggable Engine Adapters** — Clean engine interface with per-profile engine selection: whatsapp-web.js (default, production) or a Baileys adapter (experimental — not production-validated; `sendReaction` and `resolveIdentity` are stubs and history sync / WhatsApp-addressbook contact save are whatsapp-web.js-only; see [Engine Abstraction](docs/06-engine-abstraction.md))
-- 📨 **Unified Messaging API** — Send text, media, documents, contacts, locations
-- 📞 **Call Management** — Incoming call history and a follow-up queue (reply, call link, assign, done), reject or auto-reject with an optional reply (at most one per caller per 24 hours), missed-call notifications, and `call.*` webhooks; call links need whatsapp-web.js (see [Webhook Events](docs/09-webhook-events.md#call-events))
-- 🎧 **Calls in the Dashboard** (opt-in) — Agents answer WhatsApp voice calls in the browser, on whatsapp-web.js profiles, once the server has HTTPS and one media port open to them. Calls can also be recorded, and the caller then always hears an announcement first; recordings stay private, for owners and admins, and every play, download and delete is audited (see [Calls answered in the dashboard](docs/23-calls.md))
-- 📡 **Real-time WebSocket** — Live session status, QR codes, and events via Socket.IO
-- 🔕 **Quiet-Profile Alarm** — A connected profile that stops receiving messages raises one alarm (admin bell + WhatsApp to your ops numbers through another profile) and a notice when it recovers
-- 🔐 **JWT Authentication** — Secure API access with refresh tokens
-
-### Admin Dashboard
-- 🖥️ **Modern UI** — Next.js 14 with dark mode, responsive design
-- 💬 **Live Chat** — Real-time chat interface with message history
-- 👤 **Customer Profile** — the customer behind a number, beside the chat and in calls: your ID, live data from your system, notes and tags
-- 📊 **Analytics** — Message volume, delivery rates, session metrics
-- 🔍 **Audit Trail** — Complete logging of all operations
-
-### Automation & AI
-- 🤖 **Visual Flow Builder** — Drag & drop automation design
-- 🧠 **Knowledge Base** — AI-powered replies using OpenAI (or any OpenAI-compatible API) with keyword (TF-IDF) retrieval
-- 📅 **Scheduled Messages** — Queue messages for future delivery
-- 📢 **Broadcast** — Bulk messaging with templates and tracking
-
-### Integrations
-- 🔗 **Webhooks** — Real-time event notifications to your services
-- 🔑 **API Keys** — Multiple keys with scoping and expiration
-- 📦 **SDKs** — TypeScript, Python, PHP
-- 🔔 **Push Notifications** — Browser push via Web Push API
-- 📧 **SMTP Email** — Email alerts for critical events
-
-### Enterprise
-- 🛡️ **Security** — Helmet, CSP, rate limiting, encryption at rest
-- 🐳 **Docker** — Production-ready containers with health checks
-- 📈 **Metrics** — Prometheus `/metrics` (API, root path) + `/metrics` on the worker health port: default Node/process metrics plus BullMQ queue depth. Public like `/health` — restrict at your proxy/firewall
-- ⚙️ **Background Worker** — BullMQ worker for durable webhook delivery and
-  background jobs; with `DURABLE_SEND=true` outbound sends are enqueued (Redis)
-  and delivered with retry, and with `ENGINE_HOST=worker` the worker can host
-  the WhatsApp engine itself (default: engine runs in the API process)
-- 🔒 **GDPR** — Data export and deletion endpoints
-- 🔌 **Plugin System** — Extend with custom plugins
-
----
-
-## 📸 Screenshots
-
-<p align="center">
-  <img src="docs/screenshots/contacts.png" alt="Contacts" width="48%" />
-  <img src="docs/screenshots/automation.png" alt="Automation" width="48%" />
-</p>
-<p align="center">
-  <img src="docs/screenshots/profiles.png" alt="Profiles" width="48%" />
-  <img src="docs/screenshots/settings.png" alt="Settings" width="48%" />
-</p>
-
-<p align="center">
-  <a href="docs/screenshots/">View all screenshots →</a>
-</p>
-
----
-
-## 🏗️ Architecture
-
-```
-┌──────────────────────────────────────────────────────────┐
-│                    Nginx (SSL / Proxy)                   │
-├──────────────────────┬───────────────────────────────────┤
-│  Admin (Next.js)     │  API (NestJS / Fastify)           │
-│  Port 3001           │  Port 3333 (Docker)               │
-│                      │  Port 3000 (local dev)            │
-│                      │  ├─ /api/v1  REST + Swagger UI    │
-│                      │  └─ /socket.io  realtime events   │
-│                      ├───────────────────────────────────┤
-│                      │  WhatsApp Engine Adapters         │
-│                      │  ├─ whatsapp-web.js               │
-│                      │  └─ Baileys (experimental)        │
-├──────────────────────┴───────────────────────────────────┤
-│  Worker (BullMQ)  │  PostgreSQL 16  │  Redis 7           │
-└──────────────────────────────────────────────────────────┘
-```
-
-### Tech Stack
-
-| Layer | Technology |
-|-------|-----------|
-| **API** | NestJS 10 + Fastify |
-| **Admin** | Next.js 14 + Tailwind CSS |
-| **Database** | PostgreSQL 16 + Prisma ORM |
-| **Cache/Queue** | Redis 7 + BullMQ |
-| **WhatsApp** | whatsapp-web.js (production) / Baileys (experimental) |
-| **Auth** | JWT (access + refresh tokens) |
-| **Realtime** | Socket.IO |
-| **Container** | Docker + Docker Compose |
-| **CI/CD** | GitHub Actions |
-
----
-
-## 📖 API Documentation
-
-Full interactive API documentation is available at `/api/docs` (Swagger UI).
-
-### Example: Send a Text Message
-
-```bash
-curl -X POST http://localhost:3333/api/v1/messages/text \
-  -H "Authorization: Bearer YOUR_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "profileId": "profile-uuid",
-    "to": "6281234567890",
-    "text": "Hello from MultiWA! 👋"
-  }'
-```
-
-### Example: Connect a WhatsApp Session
-
-```bash
-curl -X POST http://localhost:3333/api/v1/accounts/YOUR_ACCOUNT_ID/profiles/YOUR_PROFILE_ID/connect \
-  -H "Authorization: Bearer YOUR_TOKEN"
-```
-
-> 📚 See the [full documentation site](https://ribato22.github.io/MultiWA/docs/) for detailed guides, API reference, webhook events, and more. Source docs are in the [`docs/`](docs/) directory.
-
----
-
-## 📦 SDKs
-
-The TypeScript SDK is published on npm (`npm install @multiwa/sdk`), the
-Python SDK on PyPI (`pip install multiwa`), the PHP SDK on Packagist
-(`composer require multiwa/multiwa-php`), and the n8n community node on npm
-(`npm install n8n-nodes-multiwa`).
-
-| Language | Source | Status |
-|----------|--------|--------|
-| TypeScript/Node.js | [`packages/sdk`](packages/sdk) | Published on npm · `npm install @multiwa/sdk` |
-| Python | [`packages/sdk-python`](packages/sdk-python) | Published on PyPI · `pip install multiwa` |
-| PHP | [`packages/sdk-php`](packages/sdk-php) | Published on Packagist · `composer require multiwa/multiwa-php` |
-| n8n community node | [`packages/n8n-nodes-multiwa`](packages/n8n-nodes-multiwa) | Published on npm · `npm install n8n-nodes-multiwa` |
-
-### TypeScript SDK Example
-
-```bash
-npm install @multiwa/sdk
-```
+<details open>
+<summary><b>TypeScript</b></summary>
 
 ```typescript
 import { MultiWAClient } from '@multiwa/sdk';
 
 const client = new MultiWAClient({
-  // Docker default: 'http://localhost:3333/api/v1'
-  // Local dev default if you omit baseUrl: 'http://localhost:3000/api/v1'
-  baseUrl: 'http://localhost:3333/api/v1',
+  baseUrl: 'http://localhost:3333/api/v1', // local development: http://localhost:3000/api/v1
   apiKey: 'your-api-key',
 });
 
-// Send a text message
 await client.messages.sendText({
-  profileId: 'profile-uuid',
+  profileId: 'your-profile-id',
   to: '6281234567890',
-  text: 'Hello! 👋',
+  text: 'Hello from MultiWA!',
 });
 ```
 
----
+</details>
 
-## 🗂️ Project Structure
+<details>
+<summary><b>Python</b></summary>
 
-```
-MultiWA/
-├── apps/
-│   ├── api/             # NestJS backend API
-│   ├── admin/           # Next.js admin dashboard
-│   └── worker/          # BullMQ background worker (can host the engine)
-├── packages/
-│   ├── core/            # Shared types and utilities
-│   ├── database/        # Prisma schema and migrations
-│   ├── engines/         # WhatsApp engine adapters (whatsapp-web.js, Baileys, mock)
-│   ├── engine-runtime/  # Shared engine helpers (ack status, media, send gate, …)
-│   ├── sdk/             # TypeScript SDK (`@multiwa/sdk`)
-│   ├── sdk-python/      # Python SDK (`multiwa`)
-│   ├── sdk-php/         # PHP SDK (`multiwa/multiwa-php`)
-│   ├── n8n-nodes-multiwa/ # n8n community node (`n8n-nodes-multiwa`)
-│   ├── chatwoot-bridge/ # Chatwoot integration
-│   └── wordpress-plugin/# WordPress contact-form plugin
-├── plugins/             # Plugin directory (runtime loadable)
-├── docker/              # Dockerfiles + nginx reverse-proxy config
-├── docs/                # Public documentation (mirrored into docs-site)
-├── docs-site/           # Docusaurus documentation site (+ GitHub Pages build)
-├── landing/             # Static landing page assets
-├── scripts/             # Release-gate scripts and utilities
-└── .github/workflows/   # CI, release-gate, docker-publish, docs-deploy
+```python
+from multiwa import MultiWA
+
+client = MultiWA(
+    base_url="http://localhost:3333/api/v1",
+    api_key="your-api-key",
+)
+
+result = client.messages.send_text(
+    profile_id="your-profile-id",
+    to="6281234567890",
+    text="Hello from MultiWA!",
+)
+print(result.status, result.message_id)
 ```
 
----
+</details>
 
-## 🐳 Production Deployment
+<details>
+<summary><b>PHP</b></summary>
 
-Detailed deployment guide: [`docs/16-deployment-docker.md`](docs/16-deployment-docker.md)
+```php
+<?php
+
+use MultiWA\MultiWA;
+
+$client = new MultiWA(
+    baseUrl: 'http://localhost:3333/api/v1',
+    apiKey: 'your-api-key',
+);
+
+$result = $client->messages()->sendText(
+    profileId: 'your-profile-id',
+    to: '6281234567890',
+    text: 'Hello from MultiWA!',
+);
+
+echo $result->messageId;
+```
+
+</details>
+
+The repository also has a [Chatwoot bridge](packages/chatwoot-bridge) and a [WordPress plugin](packages/wordpress-plugin).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph you["Your side"]
+        direction LR
+        apps["Your apps<br/>REST · SDKs · n8n"]
+        team["Your team<br/>in the browser"]
+    end
+
+    subgraph server["MultiWA on your server"]
+        direction TB
+        admin["Dashboard<br/>Next.js"]
+        api["API + WhatsApp engine<br/>NestJS · Fastify"]
+        worker["Worker<br/>BullMQ"]
+        subgraph data["Data"]
+            direction TB
+            db[("PostgreSQL")]
+            redis[("Redis")]
+        end
+        api --> data
+        worker --> data
+        admin ~~~ data
+    end
+
+    wa(("WhatsApp"))
+
+    you <-->|"REST · Socket.IO<br/>webhooks · calls"| server
+    server <-->|WhatsApp Web| wa
+```
+
+The worker delivers webhooks, signed and retried until they land. The WhatsApp engine runs inside the API by default; `ENGINE_HOST=worker` moves it to the worker, together with a durable queue for outgoing messages. See [System architecture](docs/04-system-architecture.md).
+
+| Layer | Built with |
+| --- | --- |
+| API | NestJS 11, Fastify 5, Socket.IO 4 |
+| Dashboard | Next.js 15, React 18, Tailwind CSS, Radix UI |
+| Background jobs | BullMQ 6 on Redis 7 |
+| Database | PostgreSQL 16 with Prisma 7 |
+| WhatsApp | whatsapp-web.js (a Baileys adapter is experimental) |
+| Calls | mediasoup (WebRTC) |
+| Runtime | Node.js 24, Docker Compose |
+
+## Is MultiWA right for you?
+
+MultiWA fits when you want your own server, your own numbers and a shared inbox, without per-message fees. It connects the way a linked device does, so WhatsApp can log out or block a number that breaks its rules.
+
+If you need verified business messaging at scale, approved message templates or support from Meta, use the official [WhatsApp Business Platform](https://business.whatsapp.com/products/business-platform) instead.
+
+## Deploy to production
+
+Start from the production template, set its secrets (`JWT_SECRET`, `JWT_REFRESH_SECRET`, `ENCRYPTION_KEY`, `DB_PASSWORD`), and start the full stack:
 
 ```bash
-# 1. Clone and configure
-git clone https://github.com/ribato22/MultiWA.git
-cd MultiWA
 cp .env.production.example .env
-# Edit .env with your settings (JWT_SECRET, DB_PASSWORD, etc.)
-
-# 2. Build and start (with all optional services)
 docker compose --profile full up -d --build
-
-# 3. Sync the database schema (the API container also does this automatically
-#    on startup; run manually only if you need to force it)
-docker exec multiwa-api npx prisma db push --schema=packages/database/prisma/schema.prisma
-
-# 4. Access
-# API:    http://your-server:3333/api/docs
-# Admin:  http://your-server:3001
 ```
 
-> 💡 For advanced production setups (custom Nginx, external PostgreSQL, SSL), see the
-> [`docker-compose.production.yml`](docker-compose.production.yml) which is optimized
-> for enterprise deployments with pre-configured Nginx reverse proxy.
+The [Docker deployment guide](docs/16-deployment-docker.md) covers HTTPS, the reverse proxy and updates. Before you go live, read the [hardening checklist](SECURITY.md#hardening-a-self-hosted-server).
 
----
+## Documentation
 
-## ✅ Release Checks
+The full guide is at **[ribato22.github.io/MultiWA](https://ribato22.github.io/MultiWA/docs/)**, built from [`docs/`](docs/).
 
-Every push to `main` and every pull request runs the **Release Gate**
-workflow at [`.github/workflows/release-gate.yml`](.github/workflows/release-gate.yml).
-It performs three checks:
+| Topic | Guides |
+| --- | --- |
+| Getting started | [Quick start](docs/03-quick-start.md) · [Configuration](docs/18-configuration-reference.md) |
+| Sending and receiving | [Messaging](docs/10-messaging.md) · [Groups](docs/11-groups.md) · [Webhook events](docs/09-webhook-events.md) · [WebSocket API](docs/08-websocket-api.md) |
+| API | [API specification](docs/07-api-specification.md) · [Examples](docs/20-examples.md) |
+| Team inbox | [Calls](docs/23-calls.md) · [Customers](docs/24-customers.md) · [Automation](docs/12-automation.md) |
+| Running it | [Docker deployment](docs/16-deployment-docker.md) · [Backups](docs/19-database-backup.md) · [Air-gapped deploy](docs/22-air-gapped-deploy.md) · [Signed images](docs/21-releasing-and-distribution.md) |
 
-- **Public boundary scan** — `pnpm check:public-boundary`. Hard-fails on
-  PEM private key blocks, merge conflict markers, and RFC1918 private IP
-  literals in non-doc tracked files.
-- **API contract drift** — `pnpm check:api-contract`. Diffs the source
-  controllers in `apps/api/src` against
-  [`scripts/api-routes.snapshot.json`](scripts/api-routes.snapshot.json)
-  and against the table rows in
-  [`docs/07-api-specification.md`](docs/07-api-specification.md). If any
-  side drifts, the gate fails with a precise list of routes that are
-  added, removed, or missing from the docs.
-- **No internal-only files tracked** — fails if any internal-only
-  working file or note slips into the public tree.
+## Contributing
 
-Run the gate locally before opening a PR:
+Bug reports, fixes and docs improvements are welcome. The [contributing guide](CONTRIBUTING.md) covers the development setup, the checks to run, and how pull requests are reviewed.
 
-```bash
-pnpm check:release
-```
+## Community and support
 
-When you change a controller, also refresh the snapshot so the docs-drift
-check stays in sync:
+- **Questions and ideas:** [GitHub Discussions](https://github.com/ribato22/MultiWA/discussions)
+- **Bugs:** [report a bug](https://github.com/ribato22/MultiWA/issues/new?template=bug_report.yml)
+- **Feature requests:** [request a feature](https://github.com/ribato22/MultiWA/issues/new?template=feature_request.yml)
+- **Security issues:** report them privately, as [SECURITY.md](SECURITY.md) explains
+- [Support](SUPPORT.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Changelog](CHANGELOG.md) · [Privacy](PRIVACY.md)
 
-```bash
-pnpm check:api-contract:update
-```
+If MultiWA saves you time, a star helps others find it. You can also support development through [GitHub Sponsors](https://github.com/sponsors/ribato22) or [Buy Me a Coffee](https://buymeacoffee.com/ribato).
 
-See [`docs/release-checklist.md`](docs/release-checklist.md) for the full
-maintainer release flow.
+## License
 
----
-
-## 🤝 Contributing
-
-Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the
-full guide.
-
-1. Fork the repository.
-2. Create your feature branch (`git checkout -b feature/amazing-feature`).
-3. Make your changes, then run `pnpm check:release` to confirm the release
-   gate still passes.
-4. Commit (`git commit -m 'feat: add amazing feature'`).
-5. Push to the branch (`git push origin feature/amazing-feature`).
-6. Open a Pull Request.
-
-The [Release Checks](#-release-checks) section above explains what the
-gate enforces. For controller changes, also see
-[CONTRIBUTING.md → Release Checks](CONTRIBUTING.md#release-checks).
-
----
-
-## 📄 License
-
-This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
-
----
-
-## 🔗 Links
-
-- 📖 [Documentation](https://ribato22.github.io/MultiWA/docs/) · [Source](docs/)
-- 🐛 [Report a Bug](https://github.com/ribato22/MultiWA/issues/new?template=bug_report.md)
-- 💡 [Request a Feature](https://github.com/ribato22/MultiWA/issues/new?template=feature_request.md)
-- 🔒 [Security Policy](SECURITY.md)
-- 📝 [Changelog](CHANGELOG.md)
-- 🕵️ [Privacy Policy](PRIVACY.md)
-
----
-
-<p align="center">
-  Made with ❤️ by the <a href="https://github.com/ribato22">MultiWA</a> team
-</p>
+MultiWA is open source under the [MIT License](LICENSE).

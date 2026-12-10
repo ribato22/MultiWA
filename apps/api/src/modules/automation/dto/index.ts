@@ -2,7 +2,7 @@
 // apps/api/src/modules/automation/dto/index.ts
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsOptional, IsNotEmpty, IsBoolean, IsArray, IsObject, IsNumber, ValidateNested } from 'class-validator';
+import { IsString, IsOptional, IsNotEmpty, IsBoolean, IsArray, IsObject, IsNumber, ValidateNested, ArrayMaxSize } from 'class-validator';
 import { Type } from 'class-transformer';
 
 // Trigger configuration types
@@ -326,4 +326,15 @@ export class TestAutomationDto {
   @IsString()
   @IsNotEmpty()
   message: string;
+}
+
+/** The profile's flows, all of them, in their new order. */
+export class ReorderAutomationsDto {
+  @ApiProperty() @IsString() @IsNotEmpty() profileId: string;
+
+  @ApiProperty({ type: [String], description: 'The ids of the flows' })
+  @IsArray()
+  @ArrayMaxSize(1000)
+  @IsString({ each: true })
+  order: string[];
 }

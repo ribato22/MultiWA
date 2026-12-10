@@ -8,7 +8,17 @@ import { ApiAuthErrors, ApiValidationError, ApiNotFound } from '../../common/dec
 import { AuthService } from './auth.service';
 import { TwoFactorService } from './two-factor.service';
 import { SessionsService } from './sessions.service';
-import { LoginDto, RegisterDto, TokenResponseDto } from './dto';
+import {
+  ChangePasswordDto,
+  LoginDto,
+  PasswordConfirmDto,
+  RefreshTokenDto,
+  RegisterDto,
+  TokenResponseDto,
+  TwoFactorCodeDto,
+  UpdatePreferencesDto,
+  Verify2FADto,
+} from './dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { Roles } from './decorators/roles.decorator';
 import { ANY_ROLES } from './roles';
@@ -64,12 +74,12 @@ export class AuthController {
   @ApiResponse({ status: 401, description: 'Invalid 2FA code' })
   @ApiValidationError()
   async verify2FA(
-    @Body() body: { userId: string; token: string },
+    @Body() dto: Verify2FADto,
     @Request() req: any,
   ): Promise<TokenResponseDto> {
     const ip = req.ip || req.socket?.remoteAddress;
     const ua = req.headers?.['user-agent'];
-    return this.authService.loginWith2FA(body.userId, body.token, ip, ua);
+    return this.authService.loginWith2FA(dto.twoFactorToken, dto.token, ip, ua);
   }
 
   @Post('refresh')
@@ -78,7 +88,7 @@ export class AuthController {
   @ApiOperation({ summary: 'Refresh access token', description: 'Exchanges a valid refresh token for a new access/refresh token pair.' })
   @ApiResponse({ status: 200, description: 'Token refreshed', type: TokenResponseDto })
   @ApiValidationError()
-  async refresh(@Body('refreshToken') refreshToken: string): Promise<TokenResponseDto> {
+  async refresh(@Body() { refreshToken }: RefreshTokenDto): Promise<TokenResponseDto> {
     return this.authService.refreshToken(refreshToken);
   }
 
@@ -125,7 +135,7 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Preferences updated' })
   @ApiValidationError()
   @ApiAuthErrors()
-  async updatePreferences(@Request() req: any, @Body() body: Record<string, any>) {
+  async updatePreferences(@Request() req: any, @Body() body: UpdatePreferencesDto) {
     return this.authService.updatePreferences(req.user.id, body);
   }
 
@@ -133,16 +143,17 @@ export class AuthController {
   @Roles(...ANY_ROLES)
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Change user password' })
+  @ApiOperation({ summary: 'Change user password', description: 'Signs every other session out, refresh tokens included.' })
   @ApiResponse({ status: 200, description: 'Password changed successfully' })
   @ApiResponse({ status: 400, description: 'Current password incorrect or new password too short' })
   @ApiValidationError()
   @ApiAuthErrors()
   async changePassword(
     @Request() req: any,
-    @Body() body: { currentPassword: string; newPassword: string },
+    @Body() body: ChangePasswordDto,
+    @Headers('authorization') auth: string,
   ) {
-    return this.authService.changePassword(req.user.id, body.currentPassword, body.newPassword);
+    return this.authService.changePassword(req.user.id, body.currentPassword, body.newPassword, auth?.replace('Bearer ', ''));
   }
 
   @Delete('account')
@@ -157,7 +168,7 @@ export class AuthController {
   @ApiAuthErrors()
   async deleteAccount(
     @Request() req: any,
-    @Body() body: { password: string },
+    @Body() body: PasswordConfirmDto,
   ) {
     return this.authService.deleteAccount(req.user.id, body.password);
   }
@@ -187,9 +198,9 @@ export class AuthController {
   @ApiAuthErrors()
   async enable2FA(
     @Request() req: any,
-    @Body() body: { token: string },
+    @Body() dto: TwoFactorCodeDto,
   ) {
-    return this.twoFactorService.enableTwoFactor(req.user.id, body.token);
+    return this.twoFactorService.enableTwoFactor(req.user.id, dto.token);
   }
 
   @Post('2fa/disable')
@@ -198,8 +209,10 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Disable 2FA with password confirmation' })
   @ApiResponse({ status: 200, description: '2FA disabled' })
+  @ApiValidationError()
   @ApiAuthErrors()
-  async disable2FA(@Request() req: any) {
+  async disable2FA(@Request() req: any, @Body() dto: PasswordConfirmDto) {
+    await this.authService.confirmPassword(req.user.id, dto.password);
     await this.twoFactorService.disableTwoFactor(req.user.id);
     return { success: true, message: 'Two-factor authentication disabled' };
   }
@@ -208,10 +221,12 @@ export class AuthController {
   @Roles(...ANY_ROLES)
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Regenerate 2FA backup codes' })
+  @ApiOperation({ summary: 'Regenerate 2FA backup codes, with password confirmation' })
   @ApiResponse({ status: 200, description: 'New backup codes generated' })
+  @ApiValidationError()
   @ApiAuthErrors()
-  async regenerateBackupCodes(@Request() req: any) {
+  async regenerateBackupCodes(@Request() req: any, @Body() dto: PasswordConfirmDto) {
+    await this.authService.confirmPassword(req.user.id, dto.password);
     return this.twoFactorService.regenerateBackupCodes(req.user.id);
   }
 
@@ -233,7 +248,7 @@ export class AuthController {
   @Roles(...ANY_ROLES)
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Revoke a specific session' })
+  @ApiOperation({ summary: 'Revoke a specific session', description: "Signs that device out: its refresh tokens are revoked with it." })
   @ApiResponse({ status: 200, description: 'Session revoked' })
   @ApiNotFound('Session')
   @ApiAuthErrors()
@@ -249,7 +264,7 @@ export class AuthController {
   @Roles(...ANY_ROLES)
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Revoke all other sessions', description: 'Revokes every session except the one making this request.' })
+  @ApiOperation({ summary: 'Revoke all other sessions', description: 'Revokes every session except the one making this request, and their refresh tokens.' })
   @ApiResponse({ status: 200, description: 'All other sessions revoked' })
   @ApiAuthErrors()
   async revokeAllSessions(

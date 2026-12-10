@@ -35,7 +35,7 @@ test('the list names the ID as the organization does, with the name, numbers, la
   await expect(page.getByRole('heading', { level: 1, name: 'Customers' })).toBeVisible();
   await expect(page.getByRole('columnheader')).toHaveText(['ID Pelanggan', 'Name', 'Numbers', 'Last activity', 'Notes']);
   const rows = page.getByRole('row');
-  await expect(rows.nth(1).getByRole('cell')).toHaveText(['1234567890', 'Budi Santoso', '2', /01 Nov 2026/, '3']);
+  await expect(rows.nth(1).getByRole('cell')).toHaveText(['1234567890', 'Budi Santoso', '2', /Nov 01, 2026/, '3']);
   await expect(rows.nth(2).getByRole('cell')).toHaveText(['9876543210', '—', '1', '—', '0']);
   await expect(page.getByRole('link', { name: '1234567890' })).toHaveAttribute('href', '/dashboard/customers/cus-1');
   expect(asked(backend)).toEqual(['page=1&pageSize=25']);

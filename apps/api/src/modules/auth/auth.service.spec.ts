@@ -58,11 +58,13 @@ describe('AuthService', () => {
   const mockSessionsService = {
     createSession: vi.fn(),
     removeSessionByToken: vi.fn(),
+    revokeAllSessions: vi.fn(),
   };
   let allowRegistration: string | undefined;
   const mockConfigService = {
     // refresh-token secret + ttl (defaults mirror ConfigService.get(key, default))
     get: vi.fn((key: string, def?: unknown) => {
+      if (key === 'JWT_SECRET') return 'test-access-secret';
       if (key === 'JWT_REFRESH_SECRET') return 'test-refresh-secret';
       if (key === 'ALLOW_REGISTRATION') return allowRegistration;
       return def;
@@ -257,7 +259,7 @@ describe('AuthService', () => {
 
       const result = await authService.login({ email: 'test@test.com', password: 'password123' });
 
-      expect(result).toEqual({ requires2FA: true, userId: 'user-1' });
+      expect(result).toEqual({ requires2FA: true, twoFactorToken: 'mock-token' }); // no user id: two-factor-login.spec.ts
     });
 
     it('should return tokens on successful login', async () => {
