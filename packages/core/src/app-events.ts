@@ -7,6 +7,9 @@
 // Shared by apps/api and apps/worker (the engine emits these in whichever
 // process hosts it).
 //
+// Only names something emits belong here: a webhook can subscribe to each one, so a name nothing emits is an event
+// that never arrives.
+//
 // IMPORTANT: these DOT names are distinct from the Socket.IO COLON channel names
 // (e.g. 'message:received', 'qr:update'). Do not conflate them — the webhook
 // `events: { has: event }` filter only matches the dot names below.
@@ -20,18 +23,9 @@ export const AppEvents = {
     FAILED: 'message.failed',
   },
   CONNECTION: {
-    UPDATE: 'connection.update',
     QR: 'connection.qr',
     READY: 'connection.ready',
     DISCONNECTED: 'connection.disconnected',
-  },
-  GROUP: {
-    JOIN: 'group.join',
-    LEAVE: 'group.leave',
-    MESSAGE: 'group.message',
-  },
-  CONTACT: {
-    UPDATE: 'contact.update',
   },
   CALL: {
     RECEIVED: 'call.received',

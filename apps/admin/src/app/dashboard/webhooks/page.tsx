@@ -11,9 +11,10 @@ import {
   Send,
   CheckCircle2,
   Eye,
-  Link2,
-  UserPlus,
-  Users,
+  XCircle,
+  QrCode,
+  Wifi,
+  WifiOff,
   Activity,
   Pause,
   Layers,
@@ -61,16 +62,18 @@ import {
 } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
 
-// Available webhook events
+// Every event a webhook can subscribe to: the API refuses any other name (a guard test in apps/api holds this list to
+// the event list in @multiwa/core).
 type WebhookEvent = { value: string; label: string; Icon: LucideIcon; tone: string };
 const WEBHOOK_EVENTS: WebhookEvent[] = [
   { value: 'message.received',       label: 'Message Received',  Icon: Inbox,         tone: 'text-sky-300' },
   { value: 'message.sent',           label: 'Message Sent',      Icon: Send,          tone: 'text-primary' },
   { value: 'message.delivered',      label: 'Message Delivered', Icon: CheckCircle2,  tone: 'text-primary' },
   { value: 'message.read',           label: 'Message Read',      Icon: Eye,           tone: 'text-violet-300' },
-  { value: 'connection.update',      label: 'Connection Update', Icon: Link2,         tone: 'text-amber-300' },
-  { value: 'contact.created',        label: 'Contact Created',   Icon: UserPlus,      tone: 'text-rose-300' },
-  { value: 'group.update',           label: 'Group Update',      Icon: Users,         tone: 'text-orange-300' },
+  { value: 'message.failed',         label: 'Message Failed',    Icon: XCircle,       tone: 'text-rose-300' },
+  { value: 'connection.qr',          label: 'QR Code',           Icon: QrCode,        tone: 'text-amber-300' },
+  { value: 'connection.ready',       label: 'Connected',         Icon: Wifi,          tone: 'text-emerald-300' },
+  { value: 'connection.disconnected', label: 'Disconnected',     Icon: WifiOff,       tone: 'text-rose-300' },
   { value: 'call.received',          label: 'Call Received',     Icon: PhoneIncoming, tone: 'text-sky-300' },
   { value: 'call.answered',          label: 'Call Answered',     Icon: PhoneCall,     tone: 'text-emerald-300' },
   { value: 'call.ended',             label: 'Call Ended',        Icon: PhoneMissed,   tone: 'text-rose-300' },
@@ -79,7 +82,7 @@ const WEBHOOK_EVENTS: WebhookEvent[] = [
   { value: 'call.recording.ready',   label: 'Recording Ready',   Icon: CircleDot,     tone: 'text-sky-300' },
   { value: 'call.recording.deleted', label: 'Recording Deleted', Icon: Trash2,        tone: 'text-rose-300' },
 ];
-// Compares the listed events only: a webhook made through the API can subscribe to events this list lacks.
+const isListed = (event: string) => WEBHOOK_EVENTS.some((e) => e.value === event);
 const hasAllListed = (events: string[]) => WEBHOOK_EVENTS.every((e) => events.includes(e.value));
 
 export default function WebhooksPage() {
@@ -143,7 +146,9 @@ export default function WebhooksPage() {
     setEditingWebhook(webhook);
     setFormData({
       url: webhook.url,
-      events: webhook.events || [],
+      // An older webhook may hold a name nothing sends (this page offered three), which the API now refuses: saving
+      // drops it.
+      events: (webhook.events || []).filter(isListed),
     });
     setShowModal(true);
   };
@@ -247,14 +252,8 @@ export default function WebhooksPage() {
     }));
   };
 
-  // Select adds the listed events, Deselect removes only them: events the list lacks stay subscribed.
   const selectAllEvents = () => {
-    setFormData(prev => ({
-      ...prev,
-      events: hasAllListed(prev.events)
-        ? prev.events.filter(v => !WEBHOOK_EVENTS.some(e => e.value === v))
-        : [...prev.events, ...WEBHOOK_EVENTS.map(e => e.value).filter(v => !prev.events.includes(v))],
-    }));
+    setFormData(prev => ({ ...prev, events: hasAllListed(prev.events) ? [] : WEBHOOK_EVENTS.map(e => e.value) }));
   };
 
   // Render loading skeleton

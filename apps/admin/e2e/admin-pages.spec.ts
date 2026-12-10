@@ -62,6 +62,20 @@ test('a webhook can subscribe to the answered call and the recording events', as
   await expect.poll(() => sentBody(backend, 'POST', '/webhooks')?.events).toEqual(['call.answered', 'call.recording.ready', 'call.recording.deleted']);
 });
 
+test('a webhook offers the events that are sent, and saving an older one drops a name nothing sends', async ({ page, backend }) => {
+  // Created when this page offered "Connection Update", "Contact Created" and "Group Update", which never arrive.
+  const old = ['message.received', 'connection.update', 'contact.created', 'group.update'];
+  backend.route(get('/webhooks', [{ id: 'w1', profileId: 'p-1', url: 'https://example.com/hook', events: old, enabled: true, createdAt: '2026-11-01T00:00:00.000Z' }]));
+  await page.goto('/dashboard/webhooks');
+  await page.getByRole('button', { name: 'Edit', exact: true }).filter({ visible: true }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Edit Webhook' });
+  for (const name of ['Connection Update', 'Contact Created', 'Group Update']) await expect(dialog.getByLabel(name, { exact: true })).toHaveCount(0);
+  for (const name of ['Message Failed', 'QR Code', 'Connected']) await expect(dialog.getByLabel(name, { exact: true })).not.toBeChecked();
+  await dialog.getByLabel('Disconnected', { exact: true }).check();
+  await dialog.getByRole('button', { name: 'Update Webhook' }).click();
+  await expect.poll(() => sentBody(backend, 'PUT', '/webhooks/w1')?.events).toEqual(['message.received', 'connection.disconnected']);
+});
+
 test('the bell shows a call alert, a call notice and other system alerts each with its icon', async ({ page, backend }) => {
   const at = '2026-11-01T03:00:00.000Z';
   backend.route(get('/notifications', {
