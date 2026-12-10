@@ -2,8 +2,11 @@
 // apps/api/src/modules/webhooks/dto/index.ts
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsArray, IsObject, IsOptional, IsNotEmpty, IsUrl, IsBoolean, ArrayNotEmpty } from 'class-validator';
-import { AppEvents, type AppEventName } from '@multiwa/core';
+import { IsString, IsArray, IsObject, IsOptional, IsNotEmpty, IsUrl, IsBoolean, ArrayNotEmpty, IsIn } from 'class-validator';
+import { AppEvents, ALL_APP_EVENTS, type AppEventName } from '@multiwa/core';
+
+// The names a webhook can subscribe to. Any other name would be stored and never arrive, a typo included.
+const EVENT_NAMES = [...ALL_APP_EVENTS, 'test'];
 
 export class CreateWebhookDto {
   @ApiProperty({ example: 'profile-uuid' })
@@ -16,13 +19,15 @@ export class CreateWebhookDto {
   @IsNotEmpty()
   url: string;
 
-  @ApiProperty({ 
-    example: ['message.received', 'message.sent', 'connection.update'],
-    description: 'Events to subscribe to'
+  @ApiProperty({
+    example: ['message.received', 'message.sent', 'connection.disconnected'],
+    description: 'Events to subscribe to',
+    enum: EVENT_NAMES,
+    isArray: true,
   })
   @IsArray()
   @ArrayNotEmpty()
-  @IsString({ each: true })
+  @IsIn(EVENT_NAMES, { each: true })
   events: string[];
 
   @ApiPropertyOptional({ 
@@ -40,10 +45,10 @@ export class UpdateWebhookDto {
   @IsUrl({ require_tld: false })
   url?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ enum: EVENT_NAMES, isArray: true })
   @IsOptional()
   @IsArray()
-  @IsString({ each: true })
+  @IsIn(EVENT_NAMES, { each: true })
   events?: string[];
 
   @ApiPropertyOptional()
@@ -70,18 +75,9 @@ export const WebhookEvents = {
   [AppEvents.MESSAGE.FAILED]: 'Message delivery failed',
 
   // Connection events
-  [AppEvents.CONNECTION.UPDATE]: 'Connection status changed',
   [AppEvents.CONNECTION.QR]: 'QR code generated',
   [AppEvents.CONNECTION.READY]: 'WhatsApp connected',
   [AppEvents.CONNECTION.DISCONNECTED]: 'WhatsApp disconnected',
-
-  // Group events
-  [AppEvents.GROUP.JOIN]: 'Bot added to group',
-  [AppEvents.GROUP.LEAVE]: 'Bot removed from group',
-  [AppEvents.GROUP.MESSAGE]: 'Message received in group',
-
-  // Contact events
-  [AppEvents.CONTACT.UPDATE]: 'Contact information updated',
 
   // Call events
   [AppEvents.CALL.RECEIVED]: 'Incoming call started ringing',
