@@ -1,9 +1,10 @@
 ---
 sidebar_position: 3
 title: "Quick Start"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/03-quick-start.md
 ---
 
-# 03 - Quick Start
+# Quick Start
 
 Get MultiWA running in under 5 minutes.
 

@@ -1,7 +1,7 @@
 name: Deploy Docs
 
 # Publishes a combined GitHub Pages site:
-#   /        -> the custom landing page (index.html + style.css from repo root)
+#   /        -> the landing page (landing/)
 #   /docs/   -> the Docusaurus documentation site (built from docs-site/)
 # Requires the repository Pages source to be set to "GitHub Actions".
 
@@ -11,8 +11,8 @@ on:
     paths:
       - 'docs-site/**'
       - 'docs/**'
-      - 'index.html'
-      - 'style.css'
+      - 'landing/**'
+      - 'scripts/sync-docsite.mjs'
       - '.github/workflows/docs-deploy.yml'
   workflow_dispatch:
 
@@ -56,8 +56,10 @@ jobs:
           set -e
           rm -rf _site
           mkdir -p _site/docs
-          # Landing page at the site root
-          cp index.html style.css _site/
+          # Landing page at the site root, with landing/social-card.png, the card both the landing and
+          # the docs pages point at. scripts/landing-images.sh makes the landing/assets/*.webp images
+          # from docs/screenshots/; run it when the screenshots change.
+          cp -r landing/. _site/
           # Docusaurus build under /docs
           cp -r docs-site/build/. _site/docs/
 

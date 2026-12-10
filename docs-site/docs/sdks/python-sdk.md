@@ -1,9 +1,10 @@
 ---
 sidebar_position: 1
 title: "Python SDK"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/13-sdk-python.md
 ---
 
-# 13 - Python SDK
+# Python SDK
 
 Official Python SDK for MultiWA.
 

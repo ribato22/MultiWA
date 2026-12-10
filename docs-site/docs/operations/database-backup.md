@@ -1,6 +1,7 @@
 ---
 sidebar_position: 4
 title: "Database Backup"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/19-database-backup.md
 ---
 
 # Backup and Restore

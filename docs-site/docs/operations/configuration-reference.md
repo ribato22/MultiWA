@@ -1,6 +1,7 @@
 ---
 sidebar_position: 3
 title: "Configuration Reference"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/18-configuration-reference.md
 ---
 
 # Configuration Reference

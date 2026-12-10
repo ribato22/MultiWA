@@ -1,13 +1,14 @@
 ---
 sidebar_position: 7
 title: "Air-gapped Deploy"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/22-air-gapped-deploy.md
 ---
 
-# 22 - Deploying to an air-gapped host
+# Deploying to an air-gapped host
 
 For hosts with no route to a registry, where images are built elsewhere and
 carried over as tarballs. If your host can pull from a registry, use
-[16 - Docker Deployment](16-deployment-docker.md) instead.
+[16 - Docker Deployment](<deployment-docker.md>) instead.
 
 ---
 

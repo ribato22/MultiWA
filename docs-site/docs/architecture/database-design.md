@@ -1,9 +1,10 @@
 ---
 sidebar_position: 2
 title: "Database Design"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/05-database-design.md
 ---
 
-# 05 - Database Design
+# Database Design
 
 ## Overview
 

@@ -1,9 +1,10 @@
 ---
 sidebar_position: 1
 title: "Docker Deployment"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/16-deployment-docker.md
 ---
 
-# 16 - Docker Deployment
+# Docker Deployment
 
 Production deployment with Docker and Docker Compose.
 
@@ -11,7 +12,7 @@ The repository ships with a working `docker-compose.yml` at the project root tha
 
 > **Host with no registry access?** This guide assumes the host can pull images.
 > If yours cannot and you carry image tarballs across instead, see
-> [22 - Air-gapped Deploy](22-air-gapped-deploy.md) — it covers building,
+> [22 - Air-gapped Deploy](<air-gapped-deploy.md>) — it covers building,
 > verifying and gating that path, and the failure modes specific to it.
 
 ---
@@ -258,7 +259,7 @@ scripts/backup.sh                                  # the database, the api's /da
 scripts/restore.sh backups/db-<stamp>.dump         # puts a set back
 ```
 
-The api's `/data` holds the WhatsApp sessions, the secrets it generated, uploads and call recordings. A backup lets anyone sign in as your WhatsApp numbers and your server, so protect it like a password. [Backup and Restore](19-database-backup.md) explains what the scripts do and how to run them every night.
+The api's `/data` holds the WhatsApp sessions, the secrets it generated, uploads and call recordings. A backup lets anyone sign in as your WhatsApp numbers and your server, so protect it like a password. [Backup and Restore](<database-backup.md>) explains what the scripts do and how to run them every night.
 
 ---
 
@@ -272,7 +273,7 @@ Before exposing the deployment to real users, confirm:
 - [ ] `NEXT_PUBLIC_API_URL` matches the URL the browser will use, and the admin image has been rebuilt after any change.
 - [ ] TLS is terminated in front of the stack (Nginx, Traefik, Caddy, or a managed load balancer).
 - [ ] Database and Redis are not exposed to the public internet.
-- [ ] `scripts/backup.sh` runs every night, and its sets are copied off the server ([Backup and Restore](19-database-backup.md)).
+- [ ] `scripts/backup.sh` runs every night, and its sets are copied off the server ([Backup and Restore](<database-backup.md>)).
 - [ ] A restore has been tried at least once.
 - [ ] Webhook delivery uses HTTPS endpoints and HMAC secrets where applicable.
 - [ ] Logs and metrics are shipped somewhere persistent (Loki, ELK, CloudWatch, etc.).

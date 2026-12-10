@@ -1,9 +1,10 @@
 ---
 sidebar_position: 2
 title: "Development"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/17-development.md
 ---
 
-# 17 - Development Guide
+# Development Guide
 
 ## Setup Development Environment
 

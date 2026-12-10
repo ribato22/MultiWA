@@ -1,9 +1,10 @@
 ---
 sidebar_position: 1
 title: "API Specification"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/07-api-specification.md
 ---
 
-# 07 - API Specification
+# API Specification
 
 > The tables below follow the controllers in `apps/api/src/**/*.controller.ts`: `pnpm check:api-contract` fails when a route is missing from them. For interactive exploration, use Swagger UI at `<API base host>:<API port>/api/docs`.
 

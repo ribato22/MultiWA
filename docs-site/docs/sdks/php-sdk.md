@@ -1,9 +1,10 @@
 ---
 sidebar_position: 2
 title: "PHP SDK"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/14-sdk-php.md
 ---
 
-# 14 - PHP SDK
+# PHP SDK
 
 Official PHP SDK for MultiWA: the Composer package `multiwa/multiwa-php`, source in [`packages/sdk-php`](https://github.com/ribato22/MultiWA/tree/main/packages/sdk-php).
 

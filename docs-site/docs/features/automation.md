@@ -1,9 +1,10 @@
 ---
 sidebar_position: 3
 title: "Automation"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/12-automation.md
 ---
 
-# 12 - Automation
+# Automation
 
 ## Overview
 

@@ -1,9 +1,10 @@
 ---
 sidebar_position: 1
 title: "Project Overview"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/01-project-overview.md
 ---
 
-# 01 - Project Overview
+# Project Overview
 
 ## 1.1 Executive Summary
 

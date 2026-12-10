@@ -1,9 +1,10 @@
 ---
 sidebar_position: 4
 title: "Calls"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/23-calls.md
 ---
 
-# 23 - Calls answered in the dashboard
+# Calls answered in the dashboard
 
 Agents can answer a profile's incoming WhatsApp voice calls in the admin dashboard and talk to the caller in the browser, with a headset or the computer's microphone and speakers. A call can also be recorded; the caller then always hears an announcement that says so first.
 

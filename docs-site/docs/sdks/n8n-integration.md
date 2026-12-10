@@ -1,9 +1,10 @@
 ---
 sidebar_position: 3
 title: "n8n Integration"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/15-n8n-integration.md
 ---
 
-# 15 - n8n Integration
+# n8n Integration
 
 Use MultiWA with n8n for powerful workflow automation.
 
