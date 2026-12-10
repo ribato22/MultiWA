@@ -6,7 +6,6 @@ import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiSecurity } from '
 import { ProfilesService } from './profiles.service';
 import { CreateProfileDto, UpdateProfileDto } from './dto';
 import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
-import { ApiKeyScopeGuard } from '../auth/guards/api-key-scope.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { ADMIN_ROLES } from '../auth/roles';
 import { RequireScope } from '../auth/decorators/require-scope.decorator';
@@ -16,7 +15,7 @@ import { ApiAuthErrors, ApiValidationError, ApiNotFound } from '../../common/dec
 
 @ApiTags('Profiles')
 @Controller('profiles')
-@UseGuards(JwtOrApiKeyGuard, ApiKeyScopeGuard, TenantGuard)
+@UseGuards(JwtOrApiKeyGuard, TenantGuard)
 @RequireScope('profiles:write')
 @ApiBearerAuth()
 @ApiSecurity('api-key')

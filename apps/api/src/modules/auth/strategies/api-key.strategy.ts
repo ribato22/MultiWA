@@ -67,7 +67,7 @@ export class ApiKeyStrategy extends PassportStrategy(Strategy, 'api-key') {
       organizationId: key.user.organizationId,
       organization: withoutLookupSecret(key.user.organization),
       apiKeyId: key.id,
-      apiKeyScopes: key.permissions, // string[]; [] or ['*'] == full access (enforced by ApiKeyScopeGuard)
+      apiKeyScopes: key.permissions, // string[]; [] or ['*'] == full access (enforced by JwtOrApiKeyGuard)
     };
   }
 }

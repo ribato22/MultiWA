@@ -7,7 +7,6 @@ import { ApiTags, ApiOperation, ApiBearerAuth, ApiSecurity, ApiQuery } from '@ne
 import { ApiAuthErrors, ApiValidationError, ApiNotFound } from '../../common/decorators/api-responses';
 import { ContactsService } from './contacts.service';
 import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
-import { ApiKeyScopeGuard } from '../auth/guards/api-key-scope.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RequireScope } from '../auth/decorators/require-scope.decorator';
 import { ADMIN_ROLES, AGENT_ROLES, ANY_ROLES } from '../auth/roles';
@@ -17,7 +16,7 @@ import { CreateContactDto, UpdateContactDto, ImportContactsDto, ImportCsvDto, Va
 
 @ApiTags('Contacts')
 @Controller('contacts')
-@UseGuards(JwtOrApiKeyGuard, ApiKeyScopeGuard, TenantGuard)
+@UseGuards(JwtOrApiKeyGuard, TenantGuard)
 @RequireScope('contacts:write')
 @ApiBearerAuth()
 @ApiSecurity('api-key')
