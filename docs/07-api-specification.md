@@ -119,15 +119,15 @@ The tables below mirror the `@Controller(...)` decorators in `apps/api/src/`. Us
 | `GET` | `/auth/me` | Get the current user |
 | `GET` | `/auth/preferences` | Get user preferences |
 | `PATCH` | `/auth/preferences` | Update user preferences |
-| `POST` | `/auth/change-password` | Change the current user's password |
+| `POST` | `/auth/change-password` | Change the current user's password. Every other session is signed out, refresh tokens included |
 | `DELETE` | `/auth/account` | Delete the current user account (an owner's deletes their organization; the server's owner gets `403` while other organizations use the server) |
 | `POST` | `/auth/2fa/setup` | Begin 2FA enrollment |
 | `POST` | `/auth/2fa/enable` | Confirm and enable 2FA |
 | `POST` | `/auth/2fa/disable` | Disable 2FA: `{ "password" }`, the user's current password |
 | `POST` | `/auth/2fa/backup-codes` | Generate new 2FA backup codes: `{ "password" }`, the user's current password |
 | `GET` | `/auth/sessions` | List active sessions |
-| `DELETE` | `/auth/sessions/:id` | Revoke a specific session |
-| `DELETE` | `/auth/sessions` | Revoke all sessions except current |
+| `DELETE` | `/auth/sessions/:id` | Sign a device out: the session, the sessions its sign-in refreshed before, and its refresh tokens |
+| `DELETE` | `/auth/sessions` | Revoke all sessions except current, with their refresh tokens |
 
 ### Health (`/health`)
 
