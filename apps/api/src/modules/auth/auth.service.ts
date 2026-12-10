@@ -16,6 +16,15 @@ import * as bcrypt from 'bcrypt';
 /** The advisory lock every registration takes first: any fixed key no other lock uses. */
 const REGISTRATION_LOCK = 4_726_310_001n;
 
+// The step between the password and the 2FA code: a token that names the user, signed with a secret of its own (so it
+// is never an access or refresh token), that only /auth/2fa/verify takes. It lasts 5 minutes and takes 5 codes at most;
+// the right one spends it. Without it the code alone signed a user in, whoever knew their id.
+// ponytail: tries are counted in this process; with several API replicas each counts its own. Redis if that matters.
+const TWO_FACTOR_TOKEN_TTL = '5m';
+const MAX_TWO_FACTOR_TRIES = 5;
+const pendingTwoFactor = new Map<string, { tries: number; spent: boolean; expiresAt: number }>();
+const SIGN_IN_AGAIN = 'Sign-in expired: enter your email and password again';
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -32,6 +41,10 @@ export class AuthService {
   // access token — JwtStrategy verifies access tokens with JWT_SECRET only.
   private get refreshSecret(): string {
     return this.config.get<string>('JWT_REFRESH_SECRET') as string;
+  }
+
+  private get twoFactorSecret(): string {
+    return crypto.createHmac('sha256', this.config.get<string>('JWT_SECRET') as string).update('multiwa-2fa-pending').digest('hex');
   }
 
   /**
@@ -119,7 +132,7 @@ export class AuthService {
     }
   }
 
-  async login(dto: LoginDto, ipAddress?: string, userAgent?: string): Promise<TokenResponseDto | { requires2FA: true; userId: string }> {
+  async login(dto: LoginDto, ipAddress?: string, userAgent?: string): Promise<TokenResponseDto | { requires2FA: true; twoFactorToken: string }> {
     const user = await prisma.user.findUnique({
       where: { email: dto.email },
       include: { organization: true },
@@ -131,7 +144,11 @@ export class AuthService {
 
     // Check if 2FA is enabled
     if (user.twoFactorEnabled) {
-      return { requires2FA: true, userId: user.id };
+      const twoFactorToken = this.jwtService.sign(
+        { sub: user.id, typ: '2fa' },
+        { secret: this.twoFactorSecret, expiresIn: TWO_FACTOR_TOKEN_TTL, jwtid: crypto.randomUUID() },
+      );
+      return { requires2FA: true, twoFactorToken };
     }
 
     // Update last login
@@ -147,15 +164,30 @@ export class AuthService {
    * Complete login with 2FA verification.
    */
   async loginWith2FA(
-    userId: string,
+    twoFactorToken: string,
     token: string,
     ipAddress?: string,
     userAgent?: string,
   ): Promise<TokenResponseDto> {
-    const isValid = await this.twoFactorService.verifyTwoFactor(userId, token);
-    if (!isValid) {
-      throw new UnauthorizedException('Invalid two-factor authentication code');
+    let pending: { sub?: string; typ?: string; jti?: string; exp?: number };
+    try {
+      pending = this.jwtService.verify(twoFactorToken, { secret: this.twoFactorSecret });
+    } catch {
+      throw new UnauthorizedException(SIGN_IN_AGAIN);
     }
+    if (pending.typ !== '2fa' || !pending.sub || !pending.jti) throw new UnauthorizedException(SIGN_IN_AGAIN);
+    const now = Date.now();
+    for (const [jti, state] of pendingTwoFactor) if (state.expiresAt < now) pendingTwoFactor.delete(jti);
+    const state = pendingTwoFactor.get(pending.jti) ?? { tries: 0, spent: false, expiresAt: (pending.exp ?? 0) * 1000 };
+    pendingTwoFactor.set(pending.jti, state);
+    if (state.spent || state.tries >= MAX_TWO_FACTOR_TRIES) throw new UnauthorizedException(SIGN_IN_AGAIN);
+    state.tries += 1; // before the check: tries sent at once cannot all slip under the cap
+
+    const userId = pending.sub;
+    const isValid = await this.twoFactorService.verifyTwoFactor(userId, token);
+    if (!isValid) throw new UnauthorizedException('Invalid two-factor authentication code');
+    if (state.spent) throw new UnauthorizedException(SIGN_IN_AGAIN); // a right code sent beside it was first
+    state.spent = true;
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
@@ -294,6 +326,14 @@ export class AuthService {
     await this.sessionsService.revokeAllSessions(userId, currentToken);
 
     return { success: true };
+  }
+
+  /** Throws unless `password` is this user's own: a step that weakens the sign-in asks for it again. */
+  async confirmPassword(userId: string, password: string): Promise<void> {
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !(await this.verifyPassword(password, user.passwordHash))) {
+      throw new BadRequestException('Password is incorrect');
+    }
   }
 
   async deleteAccount(userId: string, password: string) {
