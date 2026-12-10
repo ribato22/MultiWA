@@ -14,9 +14,10 @@
 // See architecture/engine-worker-migration-sop.md.
 
 import { prisma } from '@multiwa/database';
-import { serializeWaMessageId } from './wa-message-id';
+import { resolveWaMessageId, serializeWaMessageId } from './wa-message-id';
 import { isSystemMessageType } from './system-message';
 import { applyInboundMedia } from './inbound-media';
+import { withDeadlockRetry } from './db-retry';
 
 /** The shape apps/api and apps/worker both use for rule-engine input. */
 export interface IncomingMessage {
@@ -108,20 +109,31 @@ export async function handleInboundMessage(message: any, profileId: string, deps
           // For groups, use the real WhatsApp group subject — not the sender's name.
           const groupName = isGroup ? await deps.resolveGroupName(jid, senderName || jid) : null;
           if (!conversation) {
-            conversation = await prisma.conversation.create({
-              data: {
-                profileId,
-                jid,
-                name: isGroup ? (groupName || jid) : (senderName || jid),
-                type: isGroup ? 'group' : 'user',
-                ...(lidJid ? { metadata: { lidJid, lidResolved: jid !== lidJid } } : {}),
-              },
-            });
+            conversation = await prisma.conversation
+              .create({
+                data: {
+                  profileId,
+                  jid,
+                  name: isGroup ? (groupName || jid) : (senderName || jid),
+                  type: isGroup ? 'group' : 'user',
+                  ...(lidJid ? { metadata: { lidJid, lidResolved: jid !== lidJid } } : {}),
+                },
+              })
+              .catch((err: unknown) => {
+                // A new chat's first messages often arrive together: each finds no conversation, and the database
+                // lets one create it. The others use that row instead of losing their message.
+                if ((err as { code?: string })?.code !== 'P2002') throw err;
+                return prisma.conversation.findFirstOrThrow({ where: { profileId, jid } });
+              });
           } else if (isGroup && groupName && conversation.name !== groupName) {
             // Backfill the authoritative group subject onto a row previously
-            // created with a sender's pushName.
-            await prisma.conversation.update({ where: { id: conversation.id }, data: { name: groupName } });
-            conversation.name = groupName;
+            // created with a sender's pushName. Only the name is at stake here, never the message.
+            try {
+              await prisma.conversation.update({ where: { id: conversation.id }, data: { name: groupName } });
+              conversation.name = groupName;
+            } catch (err) {
+              deps.logger.warn(`Group subject not saved on conversation ${conversation.id}: ${(err as Error).message}`);
+            }
           }
 
           // Build content object
@@ -250,7 +262,7 @@ export async function handleInboundMessage(message: any, profileId: string, deps
           }
 
           // Save message to database
-          const savedMessage = await prisma.message.create({
+          const savedMessage = await withDeadlockRetry(() => prisma.message.create({
             data: {
               profileId,
               conversationId: conversation.id,
@@ -273,21 +285,28 @@ export async function handleInboundMessage(message: any, profileId: string, deps
                 return date;
               })(),
             },
-          });
+          }));
 
           // Update conversation. AUTO_READ_ON_RECEIVE (default off): when enabled,
           // immediately send "seen" to WhatsApp (marks read on the phone) and keep
           // the dashboard unread count at zero so both stay consistent.
           const autoRead = deps.autoReadOnReceive;
-          await prisma.conversation.update({
-            where: { id: conversation.id },
-            data: {
-              // Use the message's real timestamp (from WhatsApp), not the server
-              // clock — resilient to host clock skew/drift on air-gapped boxes.
-              lastMessageAt: savedMessage.timestamp,
-              unreadCount: autoRead ? 0 : { increment: 1 },
-            },
-          });
+          const conversationId = conversation.id;
+          try {
+            await withDeadlockRetry(() => prisma.conversation.update({
+              where: { id: conversationId },
+              data: {
+                // Use the message's real timestamp (from WhatsApp), not the server
+                // clock — resilient to host clock skew/drift on air-gapped boxes.
+                lastMessageAt: savedMessage.timestamp,
+                unreadCount: autoRead ? 0 : { increment: 1 },
+              },
+            }));
+          } catch (err) {
+            // The message is saved. A conversation whose unread count or time is off beats a message that never
+            // reaches the dashboard, the webhooks or automation.
+            deps.logger.warn(`Conversation ${conversationId} not updated for an incoming message: ${(err as Error).message}`);
+          }
           if (autoRead) {
             try {
               await deps.getEngine()?.markAsRead?.(jid);
@@ -395,6 +414,8 @@ export async function handleInboundMessage(message: any, profileId: string, deps
             }
           }
         } catch (error) {
-          deps.logger.error(`Error processing incoming message:`, error);
+          const id = String(resolveWaMessageId(message) ?? '(no id)').replace(/[\r\n]/g, '');
+          const from = String(message.from ?? '').replace(/[\r\n]/g, '');
+          deps.logger.error(`Error processing incoming message ${id} from ${from}:`, error);
         }
   }
