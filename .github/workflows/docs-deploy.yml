@@ -56,11 +56,10 @@ jobs:
           set -e
           rm -rf _site
           mkdir -p _site/docs
-          # Landing page at the site root. landing/assets/*.webp are 1600-px copies of docs/screenshots/
-          # (cwebp -q 82 -resize 1600 0): regenerate them when the screenshots change.
+          # Landing page at the site root, with landing/social-card.png, the card both the landing and
+          # the docs pages point at. scripts/landing-images.sh makes the landing/assets/*.webp images
+          # from docs/screenshots/; run it when the screenshots change.
           cp -r landing/. _site/
-          # One social card for both: the landing and the docs pages point at /MultiWA/social-card.jpg
-          cp docs/social-preview.png _site/social-card.jpg
           # Docusaurus build under /docs
           cp -r docs-site/build/. _site/docs/
 

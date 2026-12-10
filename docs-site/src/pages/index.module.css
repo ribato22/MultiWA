@@ -1,23 +1,160 @@
-/**
- * CSS files with the .module.css suffix will be treated as CSS modules
- * and scoped locally.
- */
-
-.heroBanner {
-  padding: 4rem 0;
-  text-align: center;
-  position: relative;
-  overflow: hidden;
+.page {
+  width: min(1120px, 100% - 48px);
+  margin: 0 auto;
+  padding: 64px 0 96px;
 }
 
-@media screen and (max-width: 996px) {
-  .heroBanner {
-    padding: 2rem;
+.head {
+  max-width: 44rem;
+}
+
+.title {
+  margin: 0;
+  font-size: clamp(2.25rem, 1.6rem + 2vw, 3rem);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+}
+
+.lead {
+  margin: 16px 0 0;
+  color: var(--mw-text);
+  font-size: 1.1875rem;
+  line-height: 1.55;
+}
+
+.start {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 48px;
+  align-items: start;
+  margin-top: 56px;
+}
+
+.groupTitle {
+  margin: 0 0 8px;
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.steps,
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps {
+  counter-reset: step;
+}
+
+.steps li,
+.list li {
+  border-top: 1px solid var(--mw-line);
+}
+
+.steps li {
+  position: relative;
+  padding-left: 44px;
+  counter-increment: step;
+}
+
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  top: 15px;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--mw-green-soft);
+  color: var(--ifm-color-primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.entry {
+  display: block;
+  padding: 14px 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.entry:hover {
+  color: inherit;
+  text-decoration: none;
+}
+
+.entryTitle {
+  display: block;
+  color: var(--ifm-heading-color);
+  font-weight: 600;
+}
+
+.entry:hover .entryTitle {
+  color: var(--ifm-color-primary);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.entryText {
+  display: block;
+  margin-top: 2px;
+  color: var(--mw-muted);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+
+.sample {
+  min-width: 0;
+}
+
+.sampleNote {
+  margin: 10px 0 0;
+  color: var(--mw-muted);
+  font-size: 0.875rem;
+}
+
+.groups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 56px 40px;
+  margin-top: 80px;
+}
+
+.note {
+  max-width: 48rem;
+  margin: 80px 0 0;
+  padding-top: 24px;
+  border-top: 1px solid var(--mw-line);
+  color: var(--mw-muted);
+  font-size: 0.875rem;
+}
+
+@media (max-width: 996px) {
+  .start {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-.buttons {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+@media (max-width: 600px) {
+  .page {
+    width: min(1120px, 100% - 32px);
+    padding: 40px 0 72px;
+  }
+
+  .groups {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+    margin-top: 56px;
+  }
 }

@@ -1,6 +1,29 @@
-import {themes as prismThemes} from 'prism-react-renderer';
+import type {PrismTheme} from 'prism-react-renderer';
 import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
+
+// A dark code theme in both colour modes, matching the landing page's code panels.
+// Every token colour keeps at least 4.5:1 against either background.
+const codeTheme: PrismTheme = {
+  plain: {color: '#e2e8f0', backgroundColor: '#0f172a'},
+  styles: [
+    {types: ['comment', 'prolog', 'doctype', 'cdata'], style: {color: '#94a3b8'}},
+    {types: ['punctuation', 'operator'], style: {color: '#cbd5e1'}},
+    {types: ['keyword', 'atrule', 'important', 'selector', 'builtin'], style: {color: '#93c5fd'}},
+    {types: ['string', 'char', 'attr-value', 'regex', 'inserted', 'url'], style: {color: '#86efac'}},
+    {types: ['function', 'class-name', 'tag'], style: {color: '#c4b5fd'}},
+    {types: ['number', 'boolean', 'constant', 'symbol', 'variable'], style: {color: '#fcd34d'}},
+    {types: ['property', 'attr-name'], style: {color: '#7dd3fc'}},
+    {types: ['deleted'], style: {color: '#fca5a5'}},
+  ],
+};
+
+// In dark mode the page is #0b1220, so code blocks sit one surface step above it.
+const darkCodeTheme: PrismTheme = {...codeTheme, plain: {...codeTheme.plain, backgroundColor: '#162036'}};
+
+// The website at the root of the same Pages site. Docusaurus would put its baseUrl
+// (/MultiWA/docs/) in front of the path, and mark an href with an external-link icon.
+const website = {to: 'pathname:///MultiWA/', label: 'Website', target: '_self', autoAddBaseUrl: false};
 
 const config: Config = {
   title: 'MultiWA',
@@ -49,25 +72,51 @@ const config: Config = {
     ],
   ],
 
+  themes: [
+    [
+      '@easyops-cn/docusaurus-search-local',
+      {
+        // The index is built with the site: no search service, no account.
+        hashed: true,
+        indexBlog: false,
+        docsRouteBasePath: '/',
+        language: ['en'],
+      },
+    ],
+  ],
+
   themeConfig: {
     // The landing's card (docs-deploy.yml copies it to the site root), so both share one image.
-    image: 'https://ribato22.github.io/MultiWA/social-card.jpg',
+    image: 'https://ribato22.github.io/MultiWA/social-card.png',
     colorMode: {
-      defaultMode: 'dark',
+      defaultMode: 'light',
       respectPrefersColorScheme: true,
     },
     navbar: {
       title: 'MultiWA',
       logo: {
-        alt: 'MultiWA Logo',
-        src: 'img/multiwa-logo.png',
+        alt: 'MultiWA logo',
+        src: 'img/logo-96.webp',
+        width: 28,
+        height: 28,
       },
       items: [
         {
           type: 'docSidebar',
           sidebarId: 'docsSidebar',
           position: 'left',
-          label: 'Documentation',
+          label: 'Docs',
+        },
+        {
+          to: '/api/api-specification',
+          label: 'API',
+          position: 'left',
+        },
+        {...website, position: 'right'},
+        {
+          href: 'https://github.com/ribato22/MultiWA/blob/main/CHANGELOG.md',
+          label: 'Changelog',
+          position: 'right',
         },
         {
           href: 'https://github.com/ribato22/MultiWA',
@@ -77,57 +126,38 @@ const config: Config = {
       ],
     },
     footer: {
-      style: 'dark',
+      style: 'light',
       links: [
         {
           title: 'Documentation',
           items: [
-            {
-              label: 'Quick Start',
-              to: '/getting-started/quick-start',
-            },
-            {
-              label: 'API Reference',
-              to: '/api/api-specification',
-            },
-            {
-              label: 'Docker Deployment',
-              to: '/operations/deployment-docker',
-            },
+            {label: 'Quick start', to: '/getting-started/quick-start'},
+            {label: 'API reference', to: '/api/api-specification'},
+            {label: 'Docker deployment', to: '/operations/deployment-docker'},
           ],
         },
         {
           title: 'Community',
           items: [
-            {
-              label: 'GitHub Discussions',
-              href: 'https://github.com/ribato22/MultiWA/discussions',
-            },
-            {
-              label: 'Report a Bug',
-              href: 'https://github.com/ribato22/MultiWA/issues/new',
-            },
+            {label: 'GitHub Discussions', href: 'https://github.com/ribato22/MultiWA/discussions'},
+            {label: 'Report a bug', href: 'https://github.com/ribato22/MultiWA/issues/new?template=bug_report.yml'},
           ],
         },
         {
           title: 'More',
           items: [
-            {
-              label: 'GitHub',
-              href: 'https://github.com/ribato22/MultiWA',
-            },
-            {
-              label: 'Dev.to',
-              href: 'https://dev.to/ribato/building-multiwa-an-open-source-self-hosted-whatsapp-api-gateway-2me1',
-            },
+            website,
+            {label: 'GitHub', href: 'https://github.com/ribato22/MultiWA'},
+            {label: 'Changelog', href: 'https://github.com/ribato22/MultiWA/blob/main/CHANGELOG.md'},
+            {label: 'Dev.to', href: 'https://dev.to/ribato/building-multiwa-an-open-source-self-hosted-whatsapp-api-gateway-2me1'},
           ],
         },
       ],
       copyright: `© ${new Date().getFullYear()} MultiWA contributors · MIT License · Not affiliated with WhatsApp or Meta.`,
     },
     prism: {
-      theme: prismThemes.github,
-      darkTheme: prismThemes.dracula,
+      theme: codeTheme,
+      darkTheme: darkCodeTheme,
       additionalLanguages: ['bash', 'json', 'python', 'php', 'yaml', 'docker'],
     },
   } satisfies Preset.ThemeConfig,

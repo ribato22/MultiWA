@@ -83,7 +83,13 @@ const GROUPS: {title: string; entries: Entry[]}[] = [
 const FIRST_MESSAGE = `curl -X POST http://localhost:3333/api/v1/messages/text \\
   -H "x-api-key: YOUR_API_KEY" \\
   -H "Content-Type: application/json" \\
-  -d '{"profileId": "YOUR_PROFILE_ID", "to": "6281234567890", "text": "Hello from MultiWA!"}'`;
+  -d '{
+    "profileId": "YOUR_PROFILE_ID",
+    "to": "6281234567890",
+    "text": "Hello from MultiWA!"
+  }'`;
+
+const slug = (title: string) => `group-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 
 function EntryLink({to, title, text}: Entry) {
   return (
@@ -134,8 +140,8 @@ export default function Home(): ReactNode {
 
         <div className={styles.groups}>
           {GROUPS.map((group) => (
-            <section key={group.title} aria-label={group.title}>
-              <Heading as="h2" className={styles.groupTitle}>
+            <section key={group.title} aria-labelledby={slug(group.title)}>
+              <Heading as="h2" id={slug(group.title)} className={styles.groupTitle}>
                 {group.title}
               </Heading>
               <ul className={styles.list}>
