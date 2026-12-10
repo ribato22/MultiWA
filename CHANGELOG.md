@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Backup codes are shown.** Settings → Security never showed the backup codes, neither when 2FA was turned on nor after **Regenerate**: it said to save them, and showed the 2FA card instead. They are now shown until **Done**.
 - Settings asked for a new password of 8 characters or more, while the API requires 12: one of 8 to 11 was refused only after it was sent.
 - The development setup in the docs starts PostgreSQL and Redis from `docker-compose.dev.yml`, on the ports that `.env.example` points at, and builds the shared packages before `pnpm dev`. `docker-compose.yml` publishes them on 5433 and 6380, so the database commands could not connect.
+- **An incoming message is no longer lost to a race or a deadlock.** A new chat's first messages often arrive together. Each found no conversation, the database let one of them create it, and the others failed on its unique key. Their messages were never saved, sent no webhook and got no automation reply: WhatsApp does not deliver them again. They now use the conversation the first one made. A deadlock while a message is saved is retried. When the conversation's unread count and time cannot be updated, the message still reaches the dashboard, the webhooks and automation. The log line of a message that still fails names its WhatsApp id and sender.
 
 ### Security
 
