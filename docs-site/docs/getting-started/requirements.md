@@ -1,9 +1,10 @@
 ---
 sidebar_position: 2
 title: "Requirements"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/02-requirements.md
 ---
 
-# 02 - Requirements
+# Requirements
 
 ## System Requirements
 

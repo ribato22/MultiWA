@@ -1,9 +1,10 @@
 ---
 sidebar_position: 1
 title: "Messaging"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/10-messaging.md
 ---
 
-# 10 - Messaging
+# Messaging
 
 ## Overview
 

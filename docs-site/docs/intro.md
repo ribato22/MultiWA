@@ -1,6 +1,7 @@
 ---
 sidebar_position: 0
 title: "Documentation Index"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/README.md
 ---
 
 # MultiWA Documentation
@@ -63,9 +64,9 @@ MultiWA is not affiliated with WhatsApp or Meta. It connects through WhatsApp We
 
 - **GitHub**: [github.com/ribato22/MultiWA](https://github.com/ribato22/MultiWA)
 - **Docker image (API)**: [hub.docker.com/r/ribato/multiwa-api](https://hub.docker.com/r/ribato/multiwa-api)
-- **TypeScript SDK source**: [`packages/sdk`](../packages/sdk)
-- **Python SDK source**: [`packages/sdk-python`](../packages/sdk-python)
-- **PHP SDK source**: [`packages/sdk-php`](../packages/sdk-php)
+- **TypeScript SDK source**: [`packages/sdk`](https://github.com/ribato22/MultiWA/blob/main/packages/sdk)
+- **Python SDK source**: [`packages/sdk-python`](https://github.com/ribato22/MultiWA/blob/main/packages/sdk-python)
+- **PHP SDK source**: [`packages/sdk-php`](https://github.com/ribato22/MultiWA/blob/main/packages/sdk-php)
 
 > The TypeScript SDK is live on npm (`npm install @multiwa/sdk`), the Python SDK on PyPI (`pip install multiwa`), the PHP SDK on Packagist (`composer require multiwa/multiwa-php`), and the n8n community node on npm (`npm install n8n-nodes-multiwa`).
 

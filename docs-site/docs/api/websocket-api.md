@@ -1,9 +1,10 @@
 ---
 sidebar_position: 2
 title: "WebSocket API"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/08-websocket-api.md
 ---
 
-# 08 - WebSocket API
+# WebSocket API
 
 Real-time events over Socket.IO: the QR code while a profile links, connection status, incoming messages, delivery acks and calls. The server is Socket.IO, so connect with a Socket.IO client (`socket.io-client` 4.x, `python-socketio`, …); a plain `WebSocket` cannot talk to it.
 

@@ -1,9 +1,10 @@
 ---
 sidebar_position: 3
 title: "Engine Abstraction"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/06-engine-abstraction.md
 ---
 
-# 06 - Engine Abstraction
+# Engine Abstraction
 
 ## Overview
 

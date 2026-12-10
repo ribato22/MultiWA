@@ -19,8 +19,13 @@ const config: Config = {
   deploymentBranch: 'gh-pages',
   trailingSlash: false,
 
-  onBrokenLinks: 'warn',
-  onBrokenMarkdownLinks: 'warn',
+  // A broken link fails the build (and the deploy) instead of shipping.
+  onBrokenLinks: 'throw',
+  markdown: {
+    hooks: {
+      onBrokenMarkdownLinks: 'throw',
+    },
+  },
 
   i18n: {
     defaultLocale: 'en',
@@ -45,7 +50,8 @@ const config: Config = {
   ],
 
   themeConfig: {
-    image: 'img/multiwa-social-card.jpg',
+    // The landing's card (docs-deploy.yml copies it to the site root), so both share one image.
+    image: 'https://ribato22.github.io/MultiWA/social-card.jpg',
     colorMode: {
       defaultMode: 'dark',
       respectPrefersColorScheme: true,
@@ -117,7 +123,7 @@ const config: Config = {
           ],
         },
       ],
-      copyright: `Copyright © ${new Date().getFullYear()} MultiWA. Built with Docusaurus.`,
+      copyright: `© ${new Date().getFullYear()} MultiWA contributors · MIT License · Not affiliated with WhatsApp or Meta.`,
     },
     prism: {
       theme: prismThemes.github,

@@ -1,6 +1,7 @@
 ---
 sidebar_position: 6
 title: "Releasing & Distribution"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/21-releasing-and-distribution.md
 ---
 
 # Releasing & Distribution

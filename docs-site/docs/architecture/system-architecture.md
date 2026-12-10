@@ -1,9 +1,10 @@
 ---
 sidebar_position: 1
 title: "System Architecture"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/04-system-architecture.md
 ---
 
-# 04 - System Architecture
+# System Architecture
 
 ## Overview
 

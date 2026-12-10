@@ -1,9 +1,10 @@
 ---
 sidebar_position: 3
 title: "Webhook Events"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/09-webhook-events.md
 ---
 
-# 09 - Webhook Events
+# Webhook Events
 
 ## Overview
 

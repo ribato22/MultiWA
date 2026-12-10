@@ -68,8 +68,10 @@ const PAGES = [
   { src: '22-air-gapped-deploy.md', dst: 'operations/air-gapped-deploy.md', title: 'Air-gapped Deploy', pos: 7 },
 ];
 
+// "Edit this page" opens the docs/ source: an edit to the generated copy would be overwritten by the next sync.
 function frontmatter(p) {
-  return `---\nsidebar_position: ${p.pos}\ntitle: "${p.title}"\n---\n\n`;
+  return `---\nsidebar_position: ${p.pos}\ntitle: "${p.title}"\n` +
+    `custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/${p.src}\n---\n\n`;
 }
 
 /** Rewrite `./NN-xx.md(#anchor)` and `./README.md` links to docs-site links. */
@@ -77,8 +79,8 @@ function rewriteLinks(body, currentDst) {
   const targetFromSrc = (file) => PAGES.find((p) => p.src === file) || null;
   const toRel = (target) => path.posix.relative(path.posix.dirname(currentDst), target.dst);
 
-  // ./NN-xx.md → mapped docs-site page (relative path, Docusaurus-resolvable)
-  body = body.replace(/\[([^\]]*)\]\(\.\/([0-9]{2}-[a-z0-9-]+\.md)(#[^)]*)?\)/g, (m, text, file, hash) => {
+  // ./NN-xx.md or NN-xx.md → mapped docs-site page (relative path, Docusaurus-resolvable)
+  body = body.replace(/\[([^\]]*)\]\((?:\.\/)?([0-9]{2}-[a-z0-9-]+\.md)(#[^)]*)?\)/g, (m, text, file, hash) => {
     const target = targetFromSrc(file);
     if (!target) return m;
     return `[${text}](<${toRel(target)}${hash ?? ''}>)`;
@@ -90,8 +92,8 @@ function rewriteLinks(body, currentDst) {
     return `[${text}](<${toRel(target)}>)`;
   });
 
-  // Repo-relative links (../SECURITY.md) → point at the GitHub repo
-  body = body.replace(/\]\(\.\.\/([A-Za-z0-9.-]+\.md)\)/g, (m, file) => {
+  // Repo-relative links (../SECURITY.md, ../packages/sdk) → the file or folder on GitHub (blob/ redirects to tree/)
+  body = body.replace(/\]\(\.\.\/([A-Za-z0-9._/#-]+)\)/g, (m, file) => {
     return `](https://github.com/ribato22/MultiWA/blob/main/${file})`;
   });
 
@@ -120,7 +122,8 @@ function render(p) {
     console.error(`✗ source missing: docs/${p.src}`);
     return null;
   }
-  const body = fs.readFileSync(src, 'utf8');
+  // `# 03 - Quick Start` → `# Quick Start`: the number orders the files in docs/; the site's sidebar orders its pages.
+  const body = fs.readFileSync(src, 'utf8').replace(/^# [0-9]{2} - /, '# ');
   return frontmatter(p) + rewriteAlerts(rewriteLinks(body, p.dst));
 }
 

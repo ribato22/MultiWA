@@ -1,9 +1,10 @@
 ---
 sidebar_position: 1
 title: "Examples & Recipes"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/20-examples.md
 ---
 
-# 20 - Examples & Recipes
+# Examples & Recipes
 
 Practical, copy-pasteable examples for the most common MultiWA integrations:
 webhook receivers in three languages, advanced automation rules, and scheduling
