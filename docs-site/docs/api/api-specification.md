@@ -115,8 +115,8 @@ The tables below mirror the `@Controller(...)` decorators in `apps/api/src/`. Us
 |--------|----------|-------------|
 | `POST` | `/auth/register` | Register an account, with its organization, and receive tokens. Open to the first user of a new server; after that it answers `403` unless [`ALLOW_REGISTRATION`](<../operations/configuration-reference.md#allow_registration>) is `true` |
 | `GET` | `/auth/registration` | Whether registration is open: `{ "open": boolean }` (public) |
-| `POST` | `/auth/login` | Log in and receive tokens |
-| `POST` | `/auth/2fa/verify` | Verify a 2FA challenge during login |
+| `POST` | `/auth/login` | Log in and receive tokens. With 2FA on, it answers `{ "requires2FA": true, "twoFactorToken": "…" }` instead |
+| `POST` | `/auth/2fa/verify` | Finish a 2FA login: `{ "twoFactorToken", "token" }`, where `token` is an authenticator or backup code. The `twoFactorToken` lasts 5 minutes, allows 5 wrong codes and is spent by the right one; after that, `401` until the password is entered again |
 | `POST` | `/auth/refresh` | Exchange refresh token for a new access token |
 | `POST` | `/auth/logout` | Invalidate the current session |
 | `GET` | `/auth/me` | Get the current user |
@@ -126,8 +126,8 @@ The tables below mirror the `@Controller(...)` decorators in `apps/api/src/`. Us
 | `DELETE` | `/auth/account` | Delete the current user account (an owner's deletes their organization; the server's owner gets `403` while other organizations use the server) |
 | `POST` | `/auth/2fa/setup` | Begin 2FA enrollment |
 | `POST` | `/auth/2fa/enable` | Confirm and enable 2FA |
-| `POST` | `/auth/2fa/disable` | Disable 2FA |
-| `POST` | `/auth/2fa/backup-codes` | Generate 2FA backup codes |
+| `POST` | `/auth/2fa/disable` | Disable 2FA: `{ "password" }`, the user's current password |
+| `POST` | `/auth/2fa/backup-codes` | Generate new 2FA backup codes: `{ "password" }`, the user's current password |
 | `GET` | `/auth/sessions` | List active sessions |
 | `DELETE` | `/auth/sessions/:id` | Revoke a specific session |
 | `DELETE` | `/auth/sessions` | Revoke all sessions except current |
