@@ -22,7 +22,6 @@ import {
   Zap,
   BarChart3,
   Webhook as WebhookIcon,
-  Puzzle,
   Brain,
   KeyRound,
   ClipboardList,
@@ -52,8 +51,7 @@ import { VideoTile } from '@/components/calls/video-tile';
 import { formatRelative, formatFull } from '@/lib/datetime';
 
 // `admin`: every read of the page is an owner's or admin's, so the other roles get neither its link nor the page.
-// `serverOwner`: the page is the server owner's alone, as what it sets comes from the server's environment.
-type Gated = { href: string; admin?: boolean; serverOwner?: boolean };
+type Gated = { href: string; admin?: boolean };
 type MenuItem = Gated & { name: string; Icon: LucideIcon };
 
 const menuItems: MenuItem[] = [
@@ -69,7 +67,6 @@ const menuItems: MenuItem[] = [
   { name: 'Automation',   href: '/dashboard/automation',   Icon: Zap },
   { name: 'Analytics',    href: '/dashboard/analytics',    Icon: BarChart3 },
   { name: 'Webhooks',     href: '/dashboard/webhooks',     Icon: WebhookIcon, admin: true },
-  { name: 'Integrations', href: '/dashboard/integrations', Icon: Puzzle, serverOwner: true },
   { name: 'Knowledge',    href: '/dashboard/knowledge',    Icon: Brain },
   { name: 'API Keys',     href: '/dashboard/api-keys',     Icon: KeyRound },
   { name: 'Audit',        href: '/dashboard/audit',        Icon: ClipboardList, admin: true },
@@ -268,7 +265,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const admin = canConfigure(user.role);
   const serverOwner = isServerOwner(user);
   // A page is shut to a user who is not what it asks for: the sidebar leaves its link out, and its address says so.
-  const shut = (page: Gated) => (page.admin && !admin) || (page.serverOwner && !serverOwner);
+  const shut = (page: Gated) => page.admin && !admin;
   const blockedBy = [...menuItems, ...createPages].find((page) => shut(page) && pathname.startsWith(page.href));
 
   const shell = (
@@ -560,7 +557,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               icon={<Lock className="w-8 h-8" aria-hidden="true" />}
               title="Not available for your role"
               titleAs="h1"
-              description={blockedBy.serverOwner ? 'Only the server owner can open this page.' : 'Only an owner or an admin can open this page.'}
+              description="Only an owner or an admin can open this page."
               action={{ label: 'Back to the overview', href: '/dashboard' }}
             />
           ) : (

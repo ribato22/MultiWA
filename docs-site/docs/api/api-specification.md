@@ -77,7 +77,7 @@ Each organization member has one role. An API key acts with its user's role, at 
 
 A viewer's reads include the lookups that are `POST`s: a template preview, an automation test, a number check and a knowledge-base search. A few reads are for owners and admins only (webhooks, audit logs, the exports, a group's invite link, the auto-reply hooks' settings, call recordings, the calls media status, a profile's call announcement and the QR route): the notes under each section below say which.
 
-The server-wide settings (`/settings/*`) and the integrations (`/integrations/*`) are for the server's owner: the owner of the oldest organization. A role that may not call a route gets `403`. `scripts/api-roles.snapshot.json` lists each route's class; the CI checks it against the code.
+The server-wide settings (`/settings/*`) are for the server's owner: the owner of the oldest organization. A role that may not call a route gets `403`. `scripts/api-roles.snapshot.json` lists each route's class; the CI checks it against the code.
 
 ---
 
@@ -567,16 +567,6 @@ The server's owner only (the owner of the oldest organization).
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `POST` | `/uploads/media` | Upload media for use in messages |
-
-### Integrations (`/integrations`)
-
-The server's owner only: the integrations configuration comes from the server's environment.
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `GET` | `/integrations/config` | Get integration config |
-| `PUT` | `/integrations/config` | Saves nothing: the integrations read `TYPEBOT_API_URL` and the `CHATWOOT_` variables from the environment |
-| `POST` | `/integrations/test` | Test integration connectivity |
 
 ### Statistics (`/statistics`)
 
