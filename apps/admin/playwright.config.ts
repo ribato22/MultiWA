@@ -17,6 +17,9 @@ export default defineConfig({
     baseURL: 'http://localhost:3901',
     channel: 'chrome', // the installed Google Chrome: no browser download
     viewport: { width: 1280, height: 800 },
+    // Dates follow the browser, so the tests fix its language and time zone: the same on a laptop and in CI (UTC).
+    locale: 'en-US',
+    timezoneId: 'Asia/Jakarta',
     permissions: ['microphone', 'camera'],
     // A fake microphone (it beeps) and camera without a prompt, and sound without a click (the ringer, the caller's voice).
     launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] },
