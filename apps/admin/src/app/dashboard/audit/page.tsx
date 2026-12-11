@@ -50,6 +50,8 @@ interface AuditLog {
   id: string;
   userId: string;
   userName: string;
+  /** The action as the API records it, such as contact.create; `action` is its last part. */
+  event: string;
   action: string;
   resource: string;
   resourceId?: string;
@@ -72,6 +74,28 @@ const ACTION_TYPES: Record<string, ActionInfo> = {
   send:       { label: 'Sent',         className: 'bg-sky-500/15 text-sky-300 border border-sky-500/30',         Icon: Send },
   receive:    { label: 'Received',     className: 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/30', Icon: Inbox },
 };
+
+/**
+ * One CSV cell. A cell that starts like a formula (= + - @, a tab or a carriage return) gets a leading ', so a
+ * spreadsheet shows it as text instead of running it; a cell with a comma, quote or line break is quoted.
+ */
+function csvCell(value: unknown): string {
+  const text = value == null ? '' : typeof value === 'string' ? value : JSON.stringify(value);
+  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+/** The events shown, as a CSV file the browser downloads. */
+function downloadCsv(logs: AuditLog[]) {
+  const header = 'time,user,action,resource,resource_id,details,ip,user_agent';
+  const rows = logs.map((l) => [l.createdAt, l.userName, l.event, l.resource, l.resourceId, l.details, l.ipAddress, l.userAgent].map(csvCell).join(','));
+  const url = URL.createObjectURL(new Blob([[header, ...rows].join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `audit-log-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000); // as the chat's downloads: some browsers read the URL after click()
+}
 
 // Resource types
 const RESOURCES = [
@@ -121,6 +145,7 @@ export default function AuditPage() {
           id: log.id,
           userId: log.userId || '',
           userName: log.userName || log.user?.name || 'System',
+          event: log.action || '',
           action: log.action?.split('.').pop() || log.action || 'unknown',
           resource: log.resourceType || log.action?.split('.')[0] || 'system',
           resourceId: log.resourceId,
@@ -183,7 +208,7 @@ export default function AuditPage() {
             Track all actions and changes in your organization
           </p>
         </div>
-        <Button variant="outline" className="gap-2 cursor-pointer">
+        <Button variant="outline" className="gap-2 cursor-pointer" onClick={() => downloadCsv(filteredLogs)} disabled={filteredLogs.length === 0}>
           <Download className="w-4 h-4" aria-hidden="true" />
           Export CSV
         </Button>
