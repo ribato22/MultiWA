@@ -93,7 +93,9 @@ export interface SendReactionOptions {
 
 export interface SendReplyOptions {
   profileId: string;
-  to: string;
+  /** @deprecated Ignored: the reply goes to the chat of the quoted message. */
+  to?: string;
+  /** MultiWA's id of the message to quote (a message's `id`), in one of the profile's chats. */
   quotedMessageId: string;
   text: string;
 }

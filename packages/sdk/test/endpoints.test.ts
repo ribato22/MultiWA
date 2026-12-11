@@ -74,8 +74,8 @@ const CASES: Record<string, Case> = {
     ['POST', '/api/v1/messages/reaction', {}, ['profileId', 'messageId', 'emoji']],
   ],
   'messages.sendReply': [
-    (c) => c.messages.sendReply({ profileId: PROFILE, to: PHONE, quotedMessageId: 'm', text: 'hi' }),
-    ['POST', '/api/v1/messages/reply', {}, ['profileId', 'to', 'quotedMessageId', 'text']],
+    (c) => c.messages.sendReply({ profileId: PROFILE, quotedMessageId: 'm', text: 'hi' }),
+    ['POST', '/api/v1/messages/reply', {}, ['profileId', 'quotedMessageId', 'text']],
   ],
   'messages.list': [
     (c) => c.messages.list(ID, { limit: 10, offset: 5 }),
