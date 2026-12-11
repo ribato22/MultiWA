@@ -118,6 +118,8 @@ services:
       # Defaults preserve the historical 5 attempts x 30s exponential backoff.
       WEBHOOK_RETRY_ATTEMPTS: ${WEBHOOK_RETRY_ATTEMPTS:-5}
       WEBHOOK_RETRY_DELAY_MS: ${WEBHOOK_RETRY_DELAY_MS:-30000}
+      # Days of webhook delivery log kept; the api prunes it each night. 0 keeps it all.
+      WEBHOOK_LOG_RETENTION_DAYS: ${WEBHOOK_LOG_RETENTION_DAYS:-30}
       SEND_TIMEOUT_MS: ${SEND_TIMEOUT_MS:-60000}
       DEFAULT_COUNTRY_CODE: ${DEFAULT_COUNTRY_CODE:-62}
       WWEBJS_MEMORY_LIMIT_MB: ${WWEBJS_MEMORY_LIMIT_MB:-2500}
