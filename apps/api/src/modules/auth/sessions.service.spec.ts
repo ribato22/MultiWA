@@ -12,6 +12,7 @@ vi.mock('@multiwa/database', () => ({
       delete: vi.fn(),
       deleteMany: vi.fn(),
     },
+    refreshToken: { updateMany: vi.fn() },
   },
 }));
 

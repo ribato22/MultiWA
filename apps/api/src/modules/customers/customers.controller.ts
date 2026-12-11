@@ -11,7 +11,6 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Req, Res
 import { ApiBearerAuth, ApiConflictResponse, ApiOperation, ApiQuery, ApiSecurity, ApiTags, ApiTooManyRequestsResponse } from '@nestjs/swagger';
 import type { FastifyReply } from 'fastify';
 import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
-import { ApiKeyScopeGuard } from '../auth/guards/api-key-scope.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RequireScope } from '../auth/decorators/require-scope.decorator';
 import { ADMIN_ROLES, AGENT_ROLES } from '../auth/roles';
@@ -33,7 +32,7 @@ function actorOf(req: any): Actor {
 
 @ApiTags('Customers')
 @Controller('customers')
-@UseGuards(JwtOrApiKeyGuard, ApiKeyScopeGuard)
+@UseGuards(JwtOrApiKeyGuard)
 @RequireScope('customers:write')
 @ApiBearerAuth()
 @ApiSecurity('api-key')

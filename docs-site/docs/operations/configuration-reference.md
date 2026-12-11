@@ -1,6 +1,7 @@
 ---
 sidebar_position: 3
 title: "Configuration Reference"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/18-configuration-reference.md
 ---
 
 # Configuration Reference
@@ -106,18 +107,23 @@ JWT_EXPIRES_IN=24h  # 24 hours
 ```
 
 ### `ENCRYPTION_KEY`
-**Optional** | String (32 characters)
+**Required in production** | 64 hex characters (32 bytes); any other value is hashed into a key
 
-Key for encrypting sensitive data (API keys, credentials).
+The key of the secrets kept in the database: the S3 and SMTP passwords set in Settings, the customer lookup secret, and each user's 2FA secret and backup codes. The Docker image generates one on first start and keeps it in the sessions volume (`/data/sessions/.multiwa-secrets.env`); outside Docker, set your own:
 
 ```bash
-# Generate 32-character key
-openssl rand -hex 16
+openssl rand -hex 32
+```
+
+Keep it for the life of the database, with its backups. Under another key the stored secrets cannot be read, and a user with 2FA on cannot finish signing in. To let such a user in, turn their 2FA off in the database, then have them turn it on again:
+
+```sql
+UPDATE users SET "twoFactorEnabled" = false, "twoFactorSecret" = NULL, "backupCodes" = '{}' WHERE email = 'user@example.com';
 ```
 
 ### `ALLOW_REGISTRATION`
 
-Whether anyone may create an account, and with it a new organization. The first person on a new server always may: they become its owner, and the owner of the server's settings (SMTP, storage, integrations). Until that first account exists, anyone who reaches the server can claim it, so create it before you expose the server. After that, registration is closed unless `ALLOW_REGISTRATION=true`, and owners and admins add people in Settings → Team. The value must be exactly `true`: any other value (`TRUE`, `1`, `yes`) keeps registration closed. Set it to `true` only for a server that hosts many organizations on purpose.
+Whether anyone may create an account, and with it a new organization. The first person on a new server always may: they become its owner, and the owner of the server's settings (SMTP, storage). Until that first account exists, anyone who reaches the server can claim it, so create it before you expose the server. After that, registration is closed unless `ALLOW_REGISTRATION=true`, and owners and admins add people in Settings → Team. The value must be exactly `true`: any other value (`TRUE`, `1`, `yes`) keeps registration closed. Set it to `true` only for a server that hosts many organizations on purpose.
 
 ---
 
@@ -501,7 +507,7 @@ Where recordings go. Media can stay local while recordings go to a bucket, or th
 A directory of their own, on a persistent volume.
 
 - It must not be inside or around `STORAGE_PATH` (served without a login) or `SESSIONS_DIR` (its backups would carry every recording), nor around the API's working directory (the nightly sweep would walk the whole application).
-- It must belong to the API's user alone. It is made 0700; one of another user, a shared (sticky) directory such as `/tmp`, or a symlink is refused. The API image runs as root, so a named Docker volume is made 0700; a bind mount must belong to the container's user.
+- It must belong to the API's user alone. It is made 0700; one of another user, a shared (sticky) directory such as `/tmp`, or a symlink is refused. The API runs as the `node` user (uid 1000), and its image gives it this directory at each start, so a named Docker volume works as it is, and a bind mount's files end up belonging to uid 1000 on the host.
 - Unset or refused, recording cannot be turned on. `GET /calls/media/status` says why, in `server.recordings.problem`.
 
 ### `CALL_RECORDINGS_BUCKET`
@@ -509,7 +515,7 @@ A directory of their own, on a persistent volume.
 
 - S3 recordings need `S3_ENDPOINT`, `S3_ACCESS_KEY` and `S3_SECRET_KEY`, and use `S3_REGION` (default `us-east-1`).
 - A private bucket of their own is strongly advised. Objects are written without an ACL, so they are as private as the bucket.
-- The check fetches a probe without credentials at `S3_ENDPOINT`, and at `S3_PUBLIC_URL` when it is set (a loopback `S3_PUBLIC_URL`, such as the dev compose's `http://localhost:9000`, is the same server and is not fetched twice). A refusal (`400`, `401`, `403` or `404`) or a page that is not the probe (a login page) passes, the probe's own bytes are `storage_not_private`, and any other answer, or none within 5 seconds, is `storage_check_failed`.
+- The check fetches a probe without credentials at `S3_ENDPOINT`, and at `S3_PUBLIC_URL` when it is set (a loopback `S3_PUBLIC_URL`, such as `http://localhost:9000`, is the same server and is not fetched twice). A refusal (`400`, `401`, `403` or `404`) or a page that is not the probe (a login page) passes, the probe's own bytes are `storage_not_private`, and any other answer, or none within 5 seconds, is `storage_check_failed`.
 - The check sees only those addresses. Turn off every other public way to the recordings bucket: a public bucket URL (Cloudflare R2's `r2.dev`, a custom domain) or a CDN that reads the bucket on its own credentials.
 - Keep versioning off on the recordings bucket, or expire noncurrent versions with a lifecycle rule: with versioning on, a deleted recording stays as a noncurrent version.
 - Compatible stores: AWS S3, MinIO, Wasabi, Backblaze B2, Cloudflare R2, DigitalOcean Spaces, and Google Cloud Storage (XML API).
@@ -539,7 +545,7 @@ Where a recording is written while its call lasts, whatever `CALL_RECORDINGS_STO
 
 - On a persistent volume, a recording cut short by a restart is stored at the next start (`partial`). Elsewhere, it is lost with the container.
 - The same rules as `CALL_RECORDINGS_PATH` apply: not inside or around `STORAGE_PATH`, `SESSIONS_DIR` or `CALL_RECORDINGS_PATH`, nor around the API's working directory.
-- It must belong to the API's user alone. It is made 0700; one of another user, a shared (sticky) directory such as `/tmp`, or a symlink is refused. The API image runs as root, so a named Docker volume is made 0700; a bind mount must belong to the container's user.
+- It must belong to the API's user alone. It is made 0700; one of another user, a shared (sticky) directory such as `/tmp`, or a symlink is refused. The API runs as the `node` user (uid 1000), and its image gives it this directory at each start, so a named Docker volume works as it is, and a bind mount's files end up belonging to uid 1000 on the host.
 - Unset or refused, recording cannot be turned on, and `GET /calls/media/status` says why, in `server.recordings.problem`. Recordings already stored stay playable, deletable and under retention.
 - One per API process: two processes sharing one would take each other's recordings in progress for leftovers. (The engines run in one API process; that is the supported setup.)
 
@@ -550,15 +556,43 @@ Where a recording is written while its call lasts, whatever `CALL_RECORDINGS_STO
 ### `LOG_LEVEL`
 **Optional** | String | Default: `info`
 
-Logging level: `debug`, `info`, `warn`, `error`.
+The least severe level the API and the worker log: `debug`, `info`, `warn` or `error`. It applies to the app's own
+lines, to what the WhatsApp engines print, to Fastify's request log and to the worker's job log. Any other value stops
+the API and the worker at start, with a message naming the four.
+
+`debug` adds lines that name phone numbers and email addresses (a send's recipient, a notification's address): turn it
+on to diagnose something, then off again. `warn` leaves out the request log and progress lines such as a history sync
+or a reconnect.
 
 ```env
-# Development (verbose)
-LOG_LEVEL=debug
-
-# Production (minimal)
-LOG_LEVEL=warn
+LOG_LEVEL=info
 ```
+
+### `LOG_FORMAT`
+**Optional** | String | Default: `text`
+
+`json` prints each line from the app and from the engines as one JSON object, for a log collector such as Loki or
+Elasticsearch:
+
+```json
+{"level":"log","pid":1,"timestamp":1765340000000,"message":"EngineManagerService initialized","context":"EngineManagerService"}
+```
+
+`text` prints them as readable lines. Fastify's request log is JSON either way, and so is the worker's job log in
+production. A library that writes to stdout itself keeps its own format.
+
+### Request IDs
+
+Every API response carries an `X-Request-Id` header. A tidy one in the request (letters, digits and `_.:-`, at most
+128 characters), such as one from a reverse proxy, is kept; otherwise the API makes a UUID. The same ID is the `reqId`
+of Fastify's two log lines for the request, so a caller who quotes it leads you to the request:
+
+```bash
+docker compose logs api | grep 3f2b9c1d-0e7a-46c5-8b1d-2e3f4a5b6c7d
+```
+
+With nginx in front, `proxy_set_header X-Request-Id $request_id;` gives the API nginx's ID, and nginx's access log
+can carry the same one.
 
 ### `NODE_ENV`
 **Optional** | String | Default: `development`
@@ -611,16 +645,21 @@ a request keeps its method and path (no query string, headers, cookies or body),
 ids and emails are replaced in every message, a Prisma error keeps its first line and its reason (not the query
 between them), and log lines are not sent as breadcrumbs. Both containers must reach the DSN's host over HTTPS.
 
-### MinIO (S3-compatible Storage)
+### Media storage
 
-```env
-MINIO_ENDPOINT=localhost
-MINIO_PORT=9000
-MINIO_ACCESS_KEY=minioadmin
-MINIO_SECRET_KEY=minioadmin
-MINIO_BUCKET=multiwa-media
-MINIO_USE_SSL=false
-```
+Uploaded media goes to `STORAGE_PATH` (`STORAGE_TYPE=local`, the default; `/data/media`, a volume, in the compose files), or to an S3-compatible bucket of your own with `STORAGE_TYPE=s3`: AWS S3, Cloudflare R2, Backblaze B2, a MinIO you run. MultiWA bundles no object store.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `STORAGE_TYPE` | `local` | `local` or `s3` |
+| `STORAGE_PATH` | `./media` | Where `local` keeps the files |
+| `S3_ENDPOINT` | none | Required with `s3`, e.g. `https://s3.amazonaws.com` |
+| `S3_ACCESS_KEY`, `S3_SECRET_KEY` | none | Required with `s3` |
+| `S3_BUCKET` | `multiwa-media` | |
+| `S3_REGION` | `us-east-1` | |
+| `S3_PUBLIC_URL` | `S3_ENDPOINT` | The address in media links, when browsers reach the bucket elsewhere |
+
+With `STORAGE_TYPE=s3` and the endpoint or a key missing, the API stops at start and names the setting.
 
 ---
 
@@ -653,10 +692,8 @@ API_PORT=3333
 CORS_ORIGINS=https://admin.yourdomain.com
 NEXT_PUBLIC_API_URL=https://multiwa.yourdomain.com
 SESSIONS_DIR=/data/sessions
-LOG_LEVEL=warn
+LOG_LEVEL=info
 NODE_ENV=production
-RATE_LIMIT_MAX=100
-RATE_LIMIT_TTL=60
 ```
 
 ---
@@ -667,7 +704,7 @@ RATE_LIMIT_TTL=60
 - [ ] `ENCRYPTION_KEY` is set (`openssl rand -hex 32`) so credential fields are encrypted at rest.
 - [ ] `DATABASE_URL` uses SSL in production.
 - [ ] `CORS_ORIGINS` only whitelists required domains (no `localhost` in production).
-- [ ] `LOG_LEVEL` set to `warn` or `error` in production.
+- [ ] `LOG_LEVEL` is not `debug` in production: `debug` logs phone numbers and email addresses.
 - [ ] `SESSIONS_DIR` uses a persistent volume and is backed up like credentials.
 - [ ] `NEXT_PUBLIC_API_URL` matches the public URL the browser will hit, and the admin image was rebuilt after setting it.
 - [ ] `NODE_ENV=production` is set.

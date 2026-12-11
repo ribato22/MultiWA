@@ -9,6 +9,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { ANY_ROLES } from '../auth/roles';
 import { AuditService, AuditAction } from '../audit/audit.service';
 import { ApiAuthErrors, ApiValidationError, ApiNotFound } from '../../common/decorators/api-responses';
+import { CreateApiKeyDto } from './dto';
 
 @ApiTags('API Keys')
 @Controller('api-keys')
@@ -35,7 +36,7 @@ export class ApiKeysController {
   @ApiForbiddenResponse({ description: 'Made with an API key: only a signed-in user creates API keys' })
   async create(
     @Req() req: any,
-    @Body() body: { name: string; permissions?: string[]; expiresInDays?: number },
+    @Body() body: CreateApiKeyDto,
   ) {
     // A key limited to a few scopes could otherwise make itself one with no limit.
     if (req.user.apiKeyId) throw new ForbiddenException('API keys cannot create API keys: sign in to create one');

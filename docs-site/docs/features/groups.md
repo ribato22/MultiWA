@@ -1,9 +1,10 @@
 ---
 sidebar_position: 2
 title: "Groups"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/11-groups.md
 ---
 
-# 11 - Groups API
+# Groups API
 
 Full WhatsApp group management capabilities.
 

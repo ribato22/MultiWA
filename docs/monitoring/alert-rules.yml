@@ -22,6 +22,8 @@
 #   multiwa_calls_recordings_privacy_checks_total{result}  counter
 #   multiwa_calls_recording_uploads_total{result}     counter
 #   multiwa_calls_recorder_failures_total{stage}      counter
+#   multiwa_send_gate_rejections_total{reason}        counter (api, or the worker with ENGINE_HOST=worker)
+#   multiwa_webhook_deliveries_total{outcome}         counter (worker)
 #   up{job}                              Prometheus target health
 
 groups:
@@ -67,14 +69,29 @@ groups:
 
       - alert: WhatsAppHighSendFailureRate
         expr: |
-          sum(rate(multiwa_messages_failed_total[10m]))
-            / clamp_min(sum(rate(multiwa_messages_sent_total[10m])) + sum(rate(multiwa_messages_failed_total[10m])), 1)
+          sum(increase(multiwa_messages_failed_total[10m]))
+            / clamp_min(sum(increase(multiwa_messages_sent_total[10m])) + sum(increase(multiwa_messages_failed_total[10m])), 10)
             > 0.2
         for: 10m
         labels: { severity: warning }
         annotations:
           summary: "WhatsApp send failure rate above 20%"
-          description: "Over 20% of attempted sends failed in the last 10 minutes (value: {{ $value | humanizePercentage }})."
+          description: "Over 20% of attempted sends failed in the last 10 minutes (value: {{ $value | humanizePercentage }}). Below 10 sends in 10 minutes, 3 failures fire it."
+
+      # A refused send is not a failed one: the gate stops it on purpose, and the caller gets a 429.
+      - alert: WhatsAppSendsRefused
+        expr: sum by (reason) (increase(multiwa_send_gate_rejections_total{reason=~"DAILY_LIMIT_REACHED|COLD_DAILY_LIMIT_REACHED|COLD_CIRCUIT_OPEN"}[15m])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "Sends are refused: {{ $labels.reason }}"
+          description: "The send gate refused {{ $value | humanize }} sends in 15 minutes. DAILY_LIMIT_REACHED (replies too) and COLD_DAILY_LIMIT_REACHED (sends to contacts outside the service window) last until the counters reset at 00:00 WIB. COLD_CIRCUIT_OPEN pauses those sends while their delivery fails."
+
+      - alert: WhatsAppSendTimeouts
+        expr: sum(increase(multiwa_send_gate_rejections_total{reason="SEND_TIMEOUT"}[15m])) > 2
+        labels: { severity: warning }
+        annotations:
+          summary: "The WhatsApp engine does not finish its sends"
+          description: "{{ $value | humanize }} sends ran past SEND_TIMEOUT_MS in 15 minutes and were failed with 504, though each may still go out. A WhatsApp Web page that is stuck or out of memory does this: read the api logs."
 
   - name: multiwa-http-slo
     rules:
@@ -157,3 +174,16 @@ groups:
         annotations:
           summary: "A call with recording on went on unrecorded"
           description: "The recorder did not start, or the announcement did not play (stage: {{ $labels.stage }}), so a call was answered without being recorded. Read the api logs."
+
+  - name: multiwa-webhooks
+    rules:
+      - alert: WebhookDeliveriesFailing
+        expr: |
+          sum(increase(multiwa_webhook_deliveries_total{outcome="failed"}[10m]))
+            / clamp_min(sum(increase(multiwa_webhook_deliveries_total{outcome=~"delivered|failed"}[10m])), 10)
+            > 0.2
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Webhook deliveries are failing"
+          description: "Over 20% of webhook delivery attempts failed in 10 minutes (value: {{ $value | humanizePercentage }}). Each is tried again (WEBHOOK_RETRY_ATTEMPTS, default 5), then dropped. The webhook's delivery log shows what its URL answered."

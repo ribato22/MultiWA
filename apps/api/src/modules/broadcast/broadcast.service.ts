@@ -329,19 +329,15 @@ export class BroadcastService implements OnModuleInit {
         return contacts.map(c => c.phone).filter(Boolean);
       }
       case 'contacts': {
-        // recipients.value contains contact IDs or phone numbers
+        // Contact ids, phone numbers and JIDs, in any mix: an id stands for its contact's phone (none: skipped), and
+        // any other value is a number or a JID as it is.
+        const values: string[] = recipients.value || [];
         const contacts = await prisma.contact.findMany({
-          where: {
-            profileId: broadcast.profileId,
-            id: { in: recipients.value },
-          },
-          select: { phone: true },
+          where: { profileId: broadcast.profileId, id: { in: values } },
+          select: { id: true, phone: true },
         });
-        // If no contacts found by ID, treat values as phone numbers
-        if (contacts.length === 0) {
-          return recipients.value;
-        }
-        return contacts.map(c => c.phone).filter(Boolean);
+        const phoneOf = new Map(contacts.map((c) => [c.id, c.phone]));
+        return values.map((v) => (phoneOf.has(v) ? phoneOf.get(v) : v)).filter((v): v is string => !!v);
       }
       case 'all': {
         const contacts = await prisma.contact.findMany({

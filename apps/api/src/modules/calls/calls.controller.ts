@@ -11,7 +11,6 @@ import { AuditService } from '../audit/audit.service';
 import { CallLinkDto, ListCallsQueryDto, ReplyCallDto, UpdateCallDto } from './dto';
 import { CallCountDto, CallDto, CallLinkResultDto, CallListDto, CallReplyResultDto, CallsMediaStatusDto, DeletedCallRecordingDto } from './dto/responses';
 import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
-import { ApiKeyScopeGuard } from '../auth/guards/api-key-scope.guard';
 import { RequireScope } from '../auth/decorators/require-scope.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { AGENT_ROLES } from '../auth/roles';
@@ -27,7 +26,7 @@ const readerOf = (req: any): RecordingReader => ({ ...AuditService.fromRequest(r
 // Like MessagesController: the scope check sits between authentication and the tenant lookup. The two routes that send
 // a message to the caller ask an API key for a scope, and so do the recording's two (a recording is personal data);
 // reject and the other reads, like the conversations routes, do not.
-@UseGuards(JwtOrApiKeyGuard, ApiKeyScopeGuard, TenantGuard)
+@UseGuards(JwtOrApiKeyGuard, TenantGuard)
 @ApiBearerAuth()
 @ApiSecurity('api-key')
 @ApiAuthErrors()

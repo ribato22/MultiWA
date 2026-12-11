@@ -1,6 +1,7 @@
 ---
 sidebar_position: 5
 title: "Customers"
+custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/24-customers.md
 ---
 
 # Customers

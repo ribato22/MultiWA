@@ -1,7 +1,7 @@
 name: Deploy Docs
 
 # Publishes a combined GitHub Pages site:
-#   /        -> the custom landing page (index.html + style.css from repo root)
+#   /        -> the landing page (landing/)
 #   /docs/   -> the Docusaurus documentation site (built from docs-site/)
 # Requires the repository Pages source to be set to "GitHub Actions".
 
@@ -11,8 +11,8 @@ on:
     paths:
       - 'docs-site/**'
       - 'docs/**'
-      - 'index.html'
-      - 'style.css'
+      - 'landing/**'
+      - 'scripts/sync-docsite.mjs'
       - '.github/workflows/docs-deploy.yml'
   workflow_dispatch:
 
@@ -29,9 +29,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
@@ -56,13 +56,15 @@ jobs:
           set -e
           rm -rf _site
           mkdir -p _site/docs
-          # Landing page at the site root
-          cp index.html style.css _site/
+          # Landing page at the site root, with landing/social-card.png, the card both the landing and
+          # the docs pages point at. scripts/landing-images.sh makes the landing/assets/*.webp images
+          # from docs/screenshots/; run it when the screenshots change.
+          cp -r landing/. _site/
           # Docusaurus build under /docs
           cp -r docs-site/build/. _site/docs/
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site
 
@@ -75,4 +77,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

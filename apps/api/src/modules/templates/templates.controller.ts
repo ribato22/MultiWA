@@ -9,7 +9,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { ADMIN_ROLES, ANY_ROLES } from '../auth/roles';
 import { TenantGuard } from '../../common/tenant/tenant.guard';
 import { RequireTenant } from '../../common/tenant/require-tenant.decorator';
-import { CreateTemplateDto, UpdateTemplateDto, PreviewTemplateDto } from './dto';
+import { CreateTemplateDto, UpdateTemplateDto, PreviewTemplateDto, DuplicateTemplateDto } from './dto';
 import { ApiAuthErrors, ApiValidationError, ApiNotFound } from '../../common/decorators/api-responses';
 
 @ApiTags('Templates')
@@ -99,7 +99,7 @@ export class TemplatesController {
   })
   @ApiValidationError()
   @ApiNotFound('Template')
-  async duplicate(@Param('id') id: string, @Body('name') newName: string) {
+  async duplicate(@Param('id') id: string, @Body() { name: newName }: DuplicateTemplateDto) {
     return this.service.duplicate(id, newName);
   }
 }

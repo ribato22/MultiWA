@@ -1,211 +1,486 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MultiWA — Self-hosted WhatsApp API gateway with a built-in team inbox</title>
-  <meta name="description" content="Self-hosted WhatsApp API gateway with a built-in team inbox. Open source, MIT licensed. Send messages, run broadcasts, and automate workflows.">
-  <meta name="keywords" content="whatsapp api, whatsapp gateway, open source, self-hosted, whatsapp business, bulk messaging">
-  <meta property="og:title" content="MultiWA — Self-hosted WhatsApp API gateway with a built-in team inbox">
-  <meta property="og:description" content="Self-hosted WhatsApp API gateway with a built-in team inbox. Docker one-click setup.">
-  <meta property="og:image" content="https://raw.githubusercontent.com/ribato22/MultiWA/main/docs/social-preview.png">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MultiWA: self-hosted WhatsApp API gateway with a team inbox</title>
+  <meta name="description" content="Connect your WhatsApp numbers to your apps through one REST API, and answer every chat and call with your team from one dashboard. Self-hosted, open source, MIT.">
+  <link rel="canonical" href="https://ribato22.github.io/MultiWA/">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#090e1a">
+  <link rel="icon" href="assets/logo-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="assets/logo-192.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="MultiWA">
+  <meta property="og:title" content="MultiWA: one API for your WhatsApp numbers, one inbox for your team">
+  <meta property="og:description" content="A self-hosted WhatsApp API gateway with a built-in team inbox. Open source, MIT.">
   <meta property="og:url" content="https://ribato22.github.io/MultiWA/">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <meta property="og:image" content="https://ribato22.github.io/MultiWA/social-card.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" href="assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <!-- Nav -->
-  <nav id="navbar">
-    <div class="nav-inner">
-      <a href="#" class="logo">
-        <img src="https://raw.githubusercontent.com/ribato22/MultiWA/main/apps/admin/public/logo.png" alt="MultiWA" width="36" height="36">
-        <span>MultiWA</span>
-      </a>
-      <div class="nav-links">
-        <a href="#features">Features</a>
-        <a href="#screenshots">Screenshots</a>
-        <a href="#quickstart">Quick Start</a>
-        <a href="https://ribato22.github.io/MultiWA/docs/" target="_blank">Docs</a>
-        <a href="https://github.com/ribato22/MultiWA" class="btn btn-nav" target="_blank">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
-          Star on GitHub
-        </a>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <svg width="0" height="0" class="sprite" aria-hidden="true">
+    <symbol id="i-github" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></g></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-checks" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></g></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-7-7 7 7-7 7"/></symbol>
+    <symbol id="i-in" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 7 7 17"/><path d="M17 17H7V7"/></g></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></g></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></g></symbol>
+    <symbol id="i-braces" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></g></symbol>
+    <symbol id="i-webhook" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2"/><path d="m6 17 3.13-5.78c.53-.97.1-2.18-.5-3.1a4 4 0 1 1 6.89-4.06"/><path d="m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8"/></g></symbol>
+    <symbol id="i-radio" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></g></symbol>
+    <symbol id="i-package" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7"/><path d="m7.5 4.27 9 5.15"/></g></symbol>
+  </svg>
+
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="./" aria-label="MultiWA home"><img src="assets/logo-96.webp" width="28" height="28" alt="">MultiWA</a>
+      <nav aria-label="Main">
+        <ul>
+          <li class="nav-wide"><a href="#features">Features</a></li>
+          <li class="nav-wide"><a href="#api">API</a></li>
+          <li class="nav-wide"><a href="#self-host">Self-hosting</a></li>
+          <li><a href="docs/">Docs</a></li>
+        </ul>
+      </nav>
+      <div class="nav-end">
+        <a class="nav-gh" href="https://github.com/ribato22/MultiWA"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg><span>GitHub</span></a>
+        <a class="btn btn-primary btn-sm" href="docs/getting-started/quick-start">Get started</a>
       </div>
     </div>
-  </nav>
+  </header>
 
-  <!-- Hero -->
-  <section id="hero">
-    <div class="hero-glow"></div>
-    <div class="container">
-      <div class="badge">Open Source · Self-Hosted · Team Inbox</div>
-      <h1>WhatsApp Gateway<br><span class="gradient-text">for Everyone</span></h1>
-      <p class="subtitle">Self-hosted WhatsApp API gateway with a built-in team inbox.<br>Broadcast, automation, webhooks, and SDKs.</p>
-      <div class="hero-actions">
-        <a href="#quickstart" class="btn btn-primary btn-lg">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-          Quick Start
-        </a>
-        <a href="https://github.com/ribato22/MultiWA" class="btn btn-outline btn-lg" target="_blank">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
-          View on GitHub
-        </a>
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap">
+        <h1 id="hero-title"><span>One API for your WhatsApp numbers.</span> <span class="dim">One inbox for your team.</span></h1>
+        <p class="lead">MultiWA links your numbers as WhatsApp Web devices, puts them behind a REST API, and gives your team one dashboard for every chat and call. Self-hosted, open source, MIT.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="docs/getting-started/quick-start">Get started<svg class="icon icon-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <a class="btn btn-secondary" href="https://github.com/ribato22/MultiWA"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg>View on GitHub</a>
+        </div>
+        <p class="fine">MultiWA is not affiliated with WhatsApp or Meta. WhatsApp can block or log out numbers that break its terms.</p>
+
+        <div class="stage">
+          <figure class="window">
+            <picture>
+              <source media="(max-width: 720px)" srcset="assets/hero-chat-640.webp" width="640" height="537">
+              <img src="assets/hero-1600.webp" srcset="assets/hero-800.webp 800w, assets/hero-1600.webp 1600w, assets/hero-2142.webp 2142w" sizes="(min-width: 1248px) 1000px, (min-width: 1081px) calc((100vw - 48px) * 10 / 12), calc(100vw - 48px)" width="2142" height="1416" fetchpriority="high" alt="The MultiWA team inbox: Maya Patel asks to change her order to size M, and the team replies that it is done">
+            </picture>
+          </figure>
+          <div class="log" role="group" aria-labelledby="log-title">
+            <div class="log-head">
+              <p id="log-title" class="log-title"><span class="log-dot" aria-hidden="true"></span>What your app sees</p>
+              <p class="log-tag">Example</p>
+            </div>
+            <ol class="log-rows">
+              <li class="ev">
+                <span class="ev-icon" aria-hidden="true"><svg class="icon"><use href="#i-in"/></svg></span>
+                <div class="ev-body">
+                  <p class="ev-line"><code>message.received</code><span class="ev-meta ok"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>signed</span></p>
+                  <p class="ev-text">“Hi! I ordered the linen shirt yesterday, order #4821. Can I still change the size to M?”</p>
+                </div>
+              </li>
+              <li class="ev ev-out">
+                <span class="ev-icon" aria-hidden="true"><svg class="icon"><use href="#i-out"/></svg></span>
+                <div class="ev-body">
+                  <p class="ev-line"><code>POST /messages/text</code><span class="ev-meta">201 · queued</span></p>
+                  <p class="ev-text">“It hasn’t shipped yet, so I’ve changed it to size M for you.”</p>
+                </div>
+              </li>
+              <li class="ev">
+                <span class="ev-icon" aria-hidden="true"><svg class="icon"><use href="#i-in"/></svg></span>
+                <div class="ev-body"><p class="ev-line"><code>message.sent</code><span class="ev-meta"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><span class="visually-hidden">sent</span></span></p></div>
+              </li>
+              <li class="ev">
+                <span class="ev-icon" aria-hidden="true"><svg class="icon"><use href="#i-in"/></svg></span>
+                <div class="ev-body"><p class="ev-line"><code>message.delivered</code><span class="ev-meta"><svg class="icon" aria-hidden="true"><use href="#i-checks"/></svg><span class="visually-hidden">delivered</span></span></p></div>
+              </li>
+              <li class="ev">
+                <span class="ev-icon" aria-hidden="true"><svg class="icon"><use href="#i-in"/></svg></span>
+                <div class="ev-body"><p class="ev-line"><code>message.read</code><span class="ev-meta ok"><svg class="icon" aria-hidden="true"><use href="#i-checks"/></svg><span class="visually-hidden">read</span></span></p></div>
+              </li>
+            </ol>
+          </div>
+        </div>
       </div>
-      <div class="hero-stats">
-        <div class="stat"><strong>19+</strong><span>GitHub Stars</span></div>
-        <div class="stat-divider"></div>
-        <div class="stat"><strong>MIT</strong><span>License</span></div>
-        <div class="stat-divider"></div>
-        <div class="stat"><strong>3</strong><span>SDKs</span></div>
-        <div class="stat-divider"></div>
-        <div class="stat"><strong>Calls</strong><span>in the browser</span></div>
+    </section>
+
+    <section id="api" class="section" aria-labelledby="api-title">
+      <div class="wrap">
+        <header class="section-head">
+          <h2 id="api-title">Send from your app. Answer from the inbox.</h2>
+          <p>Every linked number sits behind the same REST API. Your services send with a scoped API key; replies and delivery updates come back as signed webhooks and realtime events.</p>
+        </header>
+
+        <div class="console">
+          <div class="console-bar">
+            <div class="tablist" role="tablist" aria-label="Example request">
+              <button type="button" role="tab" id="tab-curl" aria-controls="panel-curl" aria-selected="true">cURL</button>
+              <button type="button" role="tab" id="tab-ts" aria-controls="panel-ts" aria-selected="false" tabindex="-1">TypeScript</button>
+              <button type="button" role="tab" id="tab-py" aria-controls="panel-py" aria-selected="false" tabindex="-1">Python</button>
+              <button type="button" role="tab" id="tab-php" aria-controls="panel-php" aria-selected="false" tabindex="-1">PHP</button>
+            </div>
+            <button class="copy" type="button" data-copy-panel><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button>
+          </div>
+          <div class="console-body">
+            <div class="console-req">
+              <div class="panel" role="tabpanel" id="panel-curl" aria-labelledby="tab-curl" tabindex="0"><pre><code>curl -X POST http://localhost:3333/api/v1/messages/text \
+  -H <span class="s">"x-api-key: YOUR_API_KEY"</span> \
+  -H <span class="s">"Content-Type: application/json"</span> \
+  -d <span class="s">'{
+    "profileId": "YOUR_PROFILE_ID",
+    "to": "6281234567890",
+    "text": "Hello from MultiWA!"
+  }'</span></code></pre></div>
+              <div class="panel" role="tabpanel" id="panel-ts" aria-labelledby="tab-ts" tabindex="0" hidden><pre><code><span class="k">import</span> { MultiWAClient } <span class="k">from</span> <span class="s">'@multiwa/sdk'</span>;
+
+<span class="k">const</span> client = <span class="k">new</span> MultiWAClient({
+  baseUrl: <span class="s">'http://localhost:3333/api/v1'</span>,
+  apiKey: <span class="s">'your-api-key'</span>,
+});
+
+<span class="k">await</span> client.messages.sendText({
+  profileId: <span class="s">'your-profile-id'</span>,
+  to: <span class="s">'6281234567890'</span>,
+  text: <span class="s">'Hello from MultiWA!'</span>,
+});</code></pre></div>
+              <div class="panel" role="tabpanel" id="panel-py" aria-labelledby="tab-py" tabindex="0" hidden><pre><code><span class="k">from</span> multiwa <span class="k">import</span> MultiWA
+
+client = MultiWA(
+    base_url=<span class="s">"http://localhost:3333/api/v1"</span>,
+    api_key=<span class="s">"your-api-key"</span>,
+)
+
+result = client.messages.send_text(
+    profile_id=<span class="s">"your-profile-id"</span>,
+    to=<span class="s">"6281234567890"</span>,
+    text=<span class="s">"Hello from MultiWA!"</span>,
+)
+print(result.status, result.message_id)</code></pre></div>
+              <div class="panel" role="tabpanel" id="panel-php" aria-labelledby="tab-php" tabindex="0" hidden><pre><code><span class="k">use</span> MultiWA\MultiWA;
+
+$client = <span class="k">new</span> MultiWA(
+    baseUrl: <span class="s">'http://localhost:3333/api/v1'</span>,
+    apiKey: <span class="s">'your-api-key'</span>,
+);
+
+$result = $client-&gt;messages()-&gt;sendText(
+    profileId: <span class="s">'your-profile-id'</span>,
+    to: <span class="s">'6281234567890'</span>,
+    text: <span class="s">'Hello from MultiWA!'</span>,
+);
+
+<span class="k">echo</span> $result-&gt;messageId;</code></pre></div>
+            </div>
+            <div class="console-res">
+              <p class="res-head">Response <span class="res-status">201 Created</span></p>
+              <pre><code>{
+  <span class="p">"success"</span>: <span class="k">true</span>,
+  <span class="p">"messageId"</span>: <span class="s">"8f14e45f-ceea-4c6b-9a3d-2f1c7b0e5a91"</span>,
+  <span class="p">"conversationId"</span>: <span class="s">"c9f0f895-fb98-4b5e-8f3e-6d2c1a7b9e40"</span>,
+  <span class="p">"status"</span>: <span class="s">"queued"</span>
+}</code></pre>
+              <p class="res-note">Then <code>message.sent</code>, <code>message.delivered</code> and <code>message.read</code> arrive as webhooks.</p>
+            </div>
+          </div>
+          <p class="console-note"><code>GET /api/v1/profiles</code> lists your numbers and their IDs. Install: <code>npm install @multiwa/sdk</code> · <code>pip install multiwa</code> · <code>composer require multiwa/multiwa-php</code></p>
+        </div>
+
+        <ul class="facts">
+          <li><h3><svg class="icon" aria-hidden="true"><use href="#i-braces"/></svg>REST with OpenAPI</h3><p>Text, images, video, audio, documents, locations, contacts, polls, reactions and replies, sent now or scheduled.</p></li>
+          <li><h3><svg class="icon" aria-hidden="true"><use href="#i-webhook"/></svg>Webhooks you can verify</h3><p>Signed with HMAC-SHA256 and retried from a durable queue.</p></li>
+          <li><h3><svg class="icon" aria-hidden="true"><use href="#i-radio"/></svg>Realtime events</h3><p>Messages and status changes over Socket.IO.</p></li>
+          <li><h3><svg class="icon" aria-hidden="true"><use href="#i-package"/></svg>SDKs</h3><p>TypeScript, Python and PHP, and a community node for n8n.</p></li>
+        </ul>
+        <p class="section-more"><a class="more" href="docs/api/api-specification">Read the API reference<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></p>
       </div>
+    </section>
+
+    <section id="features" class="section" aria-labelledby="features-title">
+      <div class="wrap">
+        <header class="section-head">
+          <h2 id="features-title">Every chat and call, answered by your team.</h2>
+          <p>The same server runs a dashboard where your team reads and answers every conversation, on every number, with the customer beside the chat.</p>
+        </header>
+
+        <div class="cards">
+          <article class="card">
+            <div class="card-copy">
+              <h3>Pick up WhatsApp calls in the browser</h3>
+              <p>Voice and video calls ring in the dashboard when you switch them on. Recording is optional, the caller is told about it, and playback is audited. Missed calls land in a follow-up queue.</p>
+              <a class="more" href="docs/features/calls">How calls work<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            </div>
+            <div class="card-shot card-shot-wide">
+              <img src="assets/calls-1052.webp" srcset="assets/calls-526.webp 526w, assets/calls-1052.webp 1052w" sizes="(min-width: 1248px) 526px, (min-width: 901px) calc(50vw - 98px), calc(100vw - 98px)" width="1052" height="680" loading="lazy" decoding="async" alt="The Calls page: an answered call with its recording, two missed calls waiting for follow-up and an answered call">
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-copy">
+              <h3>Automate the routine replies</h3>
+              <p>A visual flow builder with triggers, conditions, webhook calls, replies and tags. AI replies answer from your knowledge base through any OpenAI-compatible API.</p>
+              <a class="more" href="docs/features/automation">Build a flow<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            </div>
+            <div class="card-shot">
+              <img src="assets/automation-1052.webp" srcset="assets/automation-526.webp 526w, assets/automation-1052.webp 1052w" sizes="(min-width: 1248px) 526px, (min-width: 901px) calc(50vw - 98px), calc(100vw - 98px)" width="1052" height="680" loading="lazy" decoding="async" alt="The flow builder: a Message Received trigger, a condition that asks about an order, then a webhook call or an AI reply">
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-copy">
+              <h3>Every number in one place</h3>
+              <p>Link a number by scanning a QR code and see each number's status at a glance. Broadcasts go to a list of numbers, paced between messages.</p>
+              <a class="more" href="docs/getting-started/quick-start#first-steps">Link your first number<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            </div>
+            <div class="card-shot">
+              <img src="assets/numbers-1052.webp" srcset="assets/numbers-526.webp 526w, assets/numbers-1052.webp 1052w" sizes="(min-width: 1248px) 526px, (min-width: 901px) calc(50vw - 98px), calc(100vw - 98px)" width="1052" height="680" loading="lazy" decoding="async" alt="The Profiles page with four WhatsApp numbers: two connected, one connecting and one disconnected">
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-copy">
+              <h3>Every teammate in the right role</h3>
+              <p>People get one of four roles, owner, admin, member or viewer, and sign in with two-factor authentication.</p>
+              <a class="more" href="docs/api/api-specification#roles">What each role can do<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            </div>
+            <div class="card-shot">
+              <img src="assets/team-1052.webp" srcset="assets/team-526.webp 526w, assets/team-1052.webp 1052w" sizes="(min-width: 1248px) 526px, (min-width: 901px) calc(50vw - 98px), calc(100vw - 98px)" width="1052" height="680" loading="lazy" decoding="async" alt="Team members in the settings: Alex Morgan is the owner, Jamie Chen an admin, Noor Rahman a member">
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="self-host" class="section band" aria-labelledby="ops-title">
+      <div class="wrap split">
+        <header class="section-head">
+          <h2 id="ops-title">Your server, your data.</h2>
+          <p>Messages, contacts and media stay in your own PostgreSQL and storage. There are no per-message fees.</p>
+        </header>
+        <dl class="spec">
+          <div><dt>One Compose stack</dt><dd>API, dashboard, worker, PostgreSQL and Redis, with health checks. An install path covers servers without internet access.</dd></div>
+          <div><dt>Pacing per number</dt><dd>Send pacing and daily limits for each number, and an alarm when a connected number stops receiving messages.</dd></div>
+          <div><dt>Accountable</dt><dd>An audit log, and GDPR export and deletion.</dd></div>
+          <div><dt>Observable</dt><dd>Prometheus metrics, and optional Sentry error reports with personal data removed.</dd></div>
+          <div><dt>Secrets encrypted</dt><dd>Secrets in the settings are encrypted at rest with AES-256-GCM.</dd></div>
+          <div><dt>Signed images</dt><dd>Container images signed with cosign, with an SBOM and build provenance.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section id="quick-start" class="section" aria-labelledby="qs-title">
+      <div class="wrap">
+        <header class="section-head">
+          <h2 id="qs-title">Running in four commands.</h2>
+          <p>You need Docker with Docker Compose. When the containers are up, create your account in the dashboard: the first account becomes the owner. Then link a number and send your first message.</p>
+        </header>
+        <div class="qs">
+          <div class="term">
+            <div class="term-bar">
+              <p>Terminal</p>
+              <button class="copy" type="button" data-copy="qs"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button>
+            </div>
+            <pre><code id="qs"><span class="ln">git clone https://github.com/ribato22/MultiWA.git</span>
+<span class="ln">cd MultiWA</span>
+<span class="ln">cp .env.docker .env</span>
+<span class="ln">docker compose up -d</span></code></pre>
+            <p class="term-note">For production, start from <code>.env.production.example</code> and read the <a href="docs/operations/deployment-docker">Docker deployment guide</a>.</p>
+          </div>
+          <div class="qs-side">
+            <h3>When the stack is up</h3>
+            <table class="urls">
+              <caption class="visually-hidden">Where to find each part after the stack starts</caption>
+              <tbody>
+                <tr><th scope="row">Dashboard</th><td><code>http://localhost:3001</code></td></tr>
+                <tr><th scope="row">REST API</th><td><code>http://localhost:3333/api/v1</code></td></tr>
+                <tr><th scope="row">API reference</th><td><code>http://localhost:3333/api/docs</code></td></tr>
+              </tbody>
+            </table>
+            <a class="more" href="docs/getting-started/quick-start">Read the quick start<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-fit" aria-labelledby="fit-title">
+      <div class="wrap">
+        <header class="section-head">
+          <h2 id="fit-title">Is MultiWA right for you?</h2>
+        </header>
+        <div class="fit">
+          <div class="fit-card fit-yes">
+            <h3>It fits when</h3>
+            <p>You want your own server, your own numbers and a shared inbox, without per-message fees.</p>
+          </div>
+          <div class="fit-card">
+            <h3>Choose Meta's platform when</h3>
+            <p>You need verified business messaging at scale, approved message templates or support from Meta. MultiWA connects the way a linked device does, so WhatsApp can log out or block a number that breaks its rules. Use the official <a href="https://business.whatsapp.com/products/business-platform">WhatsApp Business Platform</a> instead.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="close" aria-labelledby="close-title">
+      <div class="wrap">
+        <div class="close-panel">
+          <div class="close-copy">
+            <h2 id="close-title">Run MultiWA on your own server.</h2>
+            <p>Open source under the MIT License. Docker images for the API, dashboard and worker.</p>
+          </div>
+          <div class="actions">
+            <a class="btn btn-ink" href="docs/getting-started/quick-start">Get started<svg class="icon icon-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            <a class="btn btn-line" href="https://github.com/ribato22/MultiWA"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg>Star on GitHub</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="./"><img src="assets/logo-96.webp" width="28" height="28" alt="">MultiWA</a>
+        <p>Self-hosted WhatsApp API gateway with a built-in team inbox.</p>
+      </div>
+      <nav aria-label="Product">
+        <h2>Product</h2>
+        <ul>
+          <li><a href="docs/">Documentation</a></li>
+          <li><a href="docs/api/api-specification">API reference</a></li>
+          <li><a href="https://github.com/ribato22/MultiWA/blob/main/CHANGELOG.md">Changelog</a></li>
+          <li><a href="https://github.com/ribato22/MultiWA/releases">Releases</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="Community">
+        <h2>Community</h2>
+        <ul>
+          <li><a href="https://github.com/ribato22/MultiWA">GitHub</a></li>
+          <li><a href="https://github.com/ribato22/MultiWA/discussions">Discussions</a></li>
+          <li><a href="https://github.com/ribato22/MultiWA/issues/new?template=bug_report.yml">Report a bug</a></li>
+          <li><a href="https://github.com/sponsors/ribato22">Sponsor</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="Project">
+        <h2>Project</h2>
+        <ul>
+          <li><a href="https://github.com/ribato22/MultiWA/blob/main/LICENSE">MIT License</a></li>
+          <li><a href="https://github.com/ribato22/MultiWA/blob/main/SECURITY.md">Security</a></li>
+          <li><a href="https://github.com/ribato22/MultiWA/blob/main/PRIVACY.md">Privacy</a></li>
+          <li><a href="https://github.com/ribato22/MultiWA/blob/main/CODE_OF_CONDUCT.md">Code of Conduct</a></li>
+        </ul>
+      </nav>
     </div>
-  </section>
-
-  <!-- Features -->
-  <section id="features">
-    <div class="container">
-      <h2 class="section-title">Everything You Need</h2>
-      <p class="section-sub">Enterprise-grade WhatsApp integration, without the enterprise price tag.</p>
-      <div class="features-grid">
-        <div class="feature-card">
-          <div class="feature-icon">📱</div>
-          <h3>Multi-Session</h3>
-          <p>Connect unlimited WhatsApp accounts through a single unified API.</p>
-        </div>
-        <div class="feature-card">
-          <div class="feature-icon">🔌</div>
-          <h3>Pluggable Engines</h3>
-          <p>Per-profile engine selection — whatsapp-web.js by default, with an experimental Baileys adapter.</p>
-        </div>
-        <div class="feature-card">
-          <div class="feature-icon">📢</div>
-          <h3>Broadcast</h3>
-          <p>Bulk messaging with templates, variables, and delivery tracking.</p>
-        </div>
-        <div class="feature-card">
-          <div class="feature-icon">🤖</div>
-          <h3>AI Automation</h3>
-          <p>Visual flow builder with OpenAI and Google AI knowledge base.</p>
-        </div>
-        <div class="feature-card">
-          <div class="feature-icon">📊</div>
-          <h3>Analytics</h3>
-          <p>Real-time dashboards with message volume, delivery rates, and more.</p>
-        </div>
-        <div class="feature-card">
-          <div class="feature-icon">🔗</div>
-          <h3>Webhooks & SDKs</h3>
-          <p>Official TypeScript, Python, and PHP SDKs. Real-time webhooks.</p>
-        </div>
-        <div class="feature-card">
-          <div class="feature-icon">🐳</div>
-          <h3>Docker Ready</h3>
-          <p>One-command setup. Production-ready containers with health checks.</p>
-        </div>
-        <div class="feature-card">
-          <div class="feature-icon">🛡️</div>
-          <h3>Enterprise Security</h3>
-          <p>JWT auth, rate limiting, encryption at rest, GDPR compliance.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Screenshots -->
-  <section id="screenshots">
-    <div class="container">
-      <h2 class="section-title">Beautiful Admin Dashboard</h2>
-      <p class="section-sub">Manage everything from a modern, intuitive interface.</p>
-      <div class="screenshots-grid">
-        <div class="screenshot-card">
-          <img src="https://raw.githubusercontent.com/ribato22/MultiWA/main/docs/screenshots/contacts.png" alt="Contacts" loading="lazy">
-          <span>Contacts</span>
-        </div>
-        <div class="screenshot-card">
-          <img src="https://raw.githubusercontent.com/ribato22/MultiWA/main/docs/screenshots/automation.png" alt="Automation" loading="lazy">
-          <span>Automation</span>
-        </div>
-        <div class="screenshot-card">
-          <img src="https://raw.githubusercontent.com/ribato22/MultiWA/main/docs/screenshots/profiles.png" alt="Profiles" loading="lazy">
-          <span>Profiles</span>
-        </div>
-        <div class="screenshot-card">
-          <img src="https://raw.githubusercontent.com/ribato22/MultiWA/main/docs/screenshots/settings.png" alt="Settings" loading="lazy">
-          <span>Settings</span>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Comparison -->
-  <section id="comparison">
-    <div class="container">
-      <h2 class="section-title">Why MultiWA?</h2>
-      <p class="section-sub">See how we compare to alternatives.</p>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr><th>Feature</th><th class="highlight">MultiWA</th><th>WhatsApp Cloud API</th><th>Evolution API</th></tr>
-          </thead>
-          <tbody>
-            <tr><td>Self-hosted</td><td class="highlight">✅ Full control</td><td>❌ Meta-hosted</td><td>✅</td></tr>
-            <tr><td>WhatsApp connection</td><td class="highlight">WhatsApp Web via whatsapp-web.js (a Baileys adapter is experimental)</td><td>Meta's official Cloud API</td><td>Baileys or the official Cloud API</td></tr>
-            <tr><td>Admin Dashboard</td><td class="highlight">✅ Full-featured</td><td>❌ None</td><td>⚠️ Basic</td></tr>
-            <tr><td>Visual Automation</td><td class="highlight">✅ Flow builder</td><td>❌</td><td>❌</td></tr>
-            <tr><td>AI Knowledge Base</td><td class="highlight">✅ OpenAI + Google</td><td>❌</td><td>❌</td></tr>
-            <tr><td>Official SDKs</td><td class="highlight">✅ TS, Python, PHP</td><td>✅ Multiple</td><td>⚠️ Community</td></tr>
-            <tr><td>Free</td><td class="highlight">✅ MIT License</td><td>⚠️ Per-message</td><td>✅</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </section>
-
-  <!-- Quick Start -->
-  <section id="quickstart">
-    <div class="container">
-      <h2 class="section-title">Get Started in Seconds</h2>
-      <p class="section-sub">Four commands. That's all it takes.</p>
-      <div class="code-block">
-        <div class="code-header">
-          <div class="dots"><span></span><span></span><span></span></div>
-          <span>Terminal</span>
-        </div>
-        <pre><code><span class="c"># Clone the repository</span>
-git clone https://github.com/ribato22/MultiWA.git
-cd MultiWA
-
-<span class="c"># Configure and run</span>
-cp .env.docker .env
-docker compose up -d
-
-<span class="c"># 🎉 Done! Access:</span>
-<span class="c"># Admin Dashboard → http://localhost:3001</span>
-<span class="c"># API Swagger     → http://localhost:3333/api/docs</span></code></pre>
-      </div>
-    </div>
-  </section>
-
-  <!-- Footer -->
-  <footer>
-    <div class="container">
-      <div class="footer-inner">
-        <div class="footer-brand">
-          <img src="https://raw.githubusercontent.com/ribato22/MultiWA/main/apps/admin/public/logo.png" alt="MultiWA" width="32" height="32">
-          <span>MultiWA</span>
-        </div>
-        <div class="footer-links">
-          <a href="https://github.com/ribato22/MultiWA" target="_blank">GitHub</a>
-          <a href="https://ribato22.github.io/MultiWA/docs/" target="_blank">Documentation</a>
-          <a href="https://github.com/ribato22/MultiWA/issues" target="_blank">Issues</a>
-          <a href="https://github.com/ribato22/MultiWA/blob/main/LICENSE" target="_blank">MIT License</a>
-        </div>
-      </div>
-      <p class="copyright">Made with ❤️ by the MultiWA team</p>
+    <div class="wrap footer-base">
+      <p>MultiWA contributors · MIT License · Not affiliated with WhatsApp or Meta.</p>
     </div>
   </footer>
+
+  <p class="visually-hidden" aria-live="polite" id="announce"></p>
+  <script>
+    (() => {
+      const still = matchMedia('(prefers-reduced-motion: reduce)');
+      const announce = document.getElementById('announce');
+      const confirm = (button) => {
+        const label = button.querySelector('span');
+        const use = button.querySelector('use');
+        label.textContent = 'Copied';
+        use.setAttribute('href', '#i-check');
+        button.classList.add('done');
+        announce.textContent = 'Copied to the clipboard';
+        clearTimeout(button._t);
+        button._t = setTimeout(() => {
+          label.textContent = 'Copy';
+          use.setAttribute('href', '#i-copy');
+          button.classList.remove('done');
+          announce.textContent = '';
+        }, 1800);
+      };
+      const copy = async (button, text) => {
+        try {
+          await navigator.clipboard.writeText(text);
+          confirm(button);
+        } catch {
+          announce.textContent = 'Copy failed: select the text and copy it yourself';
+        }
+      };
+      document.querySelectorAll('[data-copy]').forEach((button) => {
+        button.addEventListener('click', () => copy(button, document.getElementById(button.dataset.copy).textContent));
+      });
+      document.querySelectorAll('[data-copy-panel]').forEach((button) => {
+        const panel = () => button.closest('.console').querySelector('[role="tabpanel"]:not([hidden]) code');
+        button.addEventListener('click', () => copy(button, panel().textContent));
+      });
+
+      document.querySelectorAll('[role="tablist"]').forEach((list) => {
+        const tabs = [...list.querySelectorAll('[role="tab"]')];
+        const select = (tab) => {
+          tabs.forEach((t) => {
+            const on = t === tab;
+            const panel = document.getElementById(t.getAttribute('aria-controls'));
+            t.setAttribute('aria-selected', String(on));
+            t.tabIndex = on ? 0 : -1;
+            if (on && panel.hidden && !still.matches) {
+              panel.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
+            }
+            panel.hidden = !on;
+          });
+          tab.focus();
+        };
+        tabs.forEach((tab, i) => {
+          tab.addEventListener('click', () => select(tab));
+          tab.addEventListener('keydown', (e) => {
+            const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+            if (next === undefined) return;
+            e.preventDefault();
+            select(tabs[(next + tabs.length) % tabs.length]);
+          });
+        });
+      });
+
+      // The hero log plays one conversation's round trip, row by row, three times.
+      // It waits while it is off screen or the tab is hidden, and with reduced motion
+      // it stays as written: every row shown.
+      const log = document.querySelector('.log');
+      if (log && !still.matches) {
+        const rows = [...log.querySelectorAll('.ev')];
+        const gaps = [1000, 1500, 1100, 1300, 1700];
+        let next = 0, loops = 0, timer = 0, inView = false, running = false;
+        const stop = () => { running = false; clearTimeout(timer); };
+        const tick = () => {
+          if (next < rows.length) {
+            rows[next].classList.add('on');
+            next += 1;
+            timer = setTimeout(tick, next < rows.length ? gaps[next] : 3800);
+            return;
+          }
+          loops += 1;
+          if (loops === 3) { stop(); return; }
+          log.classList.add('replay');
+          rows.forEach((row) => row.classList.remove('on'));
+          next = 0;
+          timer = setTimeout(tick, 900);
+        };
+        const play = () => {
+          if (running || loops === 3 || !inView || document.hidden) return;
+          running = true;
+          // The first row waits for the hero to settle; seen later (after a scroll), it starts at once.
+          timer = setTimeout(tick, next === 0 && loops === 0 ? Math.max(300, gaps[0] - performance.now()) : 500);
+        };
+        log.classList.add('playing');
+        new IntersectionObserver(([entry]) => {
+          inView = entry.isIntersecting;
+          if (inView) play(); else stop();
+        }).observe(log);
+        document.addEventListener('visibilitychange', () => (document.hidden ? stop() : play()));
+      }
+    })();
+  </script>
 </body>
 </html>

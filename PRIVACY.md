@@ -31,7 +31,7 @@
 
 ### 4. Data Processing
 
-- **All data is processed on your self-hosted infrastructure.** MultiWA does not transmit any data to external servers unless you configure third-party integrations (n8n, Typebot, Chatwoot).
+- **All data is processed on your self-hosted infrastructure.** MultiWA does not transmit any data to external servers unless you configure third-party integrations (n8n, Chatwoot).
 - **WhatsApp messages** are routed through WhatsApp's servers per their terms of service.
 - **Passwords** are stored as bcrypt hashes (never in plaintext).
 - **Sensitive settings** (API keys, SMTP credentials) are encrypted at rest using AES-256-GCM.
@@ -77,7 +77,6 @@ If you configure third-party integrations, data may be shared with:
 | Integration | Data Shared | Purpose |
 |-------------|-------------|---------|
 | n8n | Webhook events | Workflow automation |
-| Typebot | Message content | Chatbot conversations |
 | Chatwoot | Messages + contacts | Customer support |
 | MinIO/S3 | Media files | File storage |
 

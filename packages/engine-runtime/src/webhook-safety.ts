@@ -99,8 +99,11 @@ function rewriteLocalhostForDocker(url: URL): void {
  * Validate a tenant-controlled URL and return the URL string to fetch. Throws
  * {@link WebhookUrlError} if the scheme is unsupported or the target resolves to
  * a blocked address. Callers should fetch with `redirect: 'error'`.
+ *
+ * `allowPrivate: false` blocks private targets even when WEBHOOK_ALLOW_PRIVATE_TARGETS is set, for URLs that are
+ * never internal (a browser's push service).
  */
-export async function assertWebhookUrlSafe(rawUrl: string): Promise<string> {
+export async function assertWebhookUrlSafe(rawUrl: string, opts: { allowPrivate?: boolean } = {}): Promise<string> {
   let url: URL;
   try {
     url = new URL(rawUrl);
@@ -112,7 +115,7 @@ export async function assertWebhookUrlSafe(rawUrl: string): Promise<string> {
     throw new WebhookUrlError(`Unsupported webhook URL scheme "${url.protocol}"`);
   }
 
-  const allowPrivate = allowPrivateTargets();
+  const allowPrivate = opts.allowPrivate ?? allowPrivateTargets();
   if (allowPrivate) {
     rewriteLocalhostForDocker(url);
   }

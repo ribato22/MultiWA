@@ -4,10 +4,17 @@ import { reportFinalFailure } from './instrument'; // Sentry next, before the re
 import { Worker, Queue } from 'bullmq';
 import Redis from 'ioredis';
 import http from 'node:http';
-import { collectDefaultMetrics, Gauge, Registry } from 'prom-client';
+import { collectDefaultMetrics, Counter, Gauge, Registry } from 'prom-client';
 import pino from 'pino';
 import { createPrismaClient } from '@multiwa/database';
-import { installBrowserRejectionGuard } from '@multiwa/engine-runtime';
+import {
+  installBrowserRejectionGuard,
+  logAsJson,
+  logLevel,
+  useAppLogger,
+  SEND_GATE_REJECTIONS,
+  sendGateRejections,
+} from '@multiwa/engine-runtime';
 import { NestFactory } from '@nestjs/core';
 import type { INestApplicationContext } from '@nestjs/common';
 import { WorkerEngineModule } from './engine/worker-engine.module';
@@ -16,7 +23,7 @@ import { WorkerMessagesService } from './engine/messages.service';
 import { EngineCommandProcessor } from './engine/engine-command-processor';
 import { MessageProcessor } from './processors/message.processor';
 import { AutomationProcessor } from './processors/automation.processor';
-import { WebhookProcessor } from './processors/webhook.processor';
+import { WebhookProcessor, webhookDeliveriesTotal } from './processors/webhook.processor';
 import { ScheduledProcessor } from './processors/scheduled.processor';
 
 // Nest application context + workers hosting the engine runtime (ENGINE_HOST=worker).
@@ -24,10 +31,14 @@ let nestApp: INestApplicationContext | undefined;
 let engineCommandWorker: Worker | undefined;
 let outboundSendWorker: Worker | undefined;
 
+// LOG_LEVEL and LOG_FORMAT, for Nest's loggers and console.* alike (docs/18, "Logging").
+useAppLogger();
+
 const logger = pino(
-  process.env.NODE_ENV === 'production'
-    ? { level: 'info' }
+  process.env.NODE_ENV === 'production' || logAsJson()
+    ? { level: logLevel() }
     : {
+        level: logLevel(),
         transport: {
           target: 'pino-pretty',
           options: { colorize: true },
@@ -87,6 +98,16 @@ const scheduledWorker = new Worker(
 const metricsRegistry = new Registry();
 metricsRegistry.setDefaultLabels({ app: 'multiwa-worker' });
 collectDefaultMetrics({ register: metricsRegistry });
+metricsRegistry.registerMetric(webhookDeliveriesTotal);
+// The send gate runs here when the worker hosts the engine (ENGINE_HOST=worker); the API counts it otherwise.
+const sendGateRejectionsTotal = new Counter({
+  name: 'multiwa_send_gate_rejections_total',
+  help: 'Sends the send gate stopped, by error code: a daily cap, the cold circuit, a repeated reply, or SEND_TIMEOUT',
+  labelNames: ['reason'],
+  registers: [metricsRegistry],
+});
+for (const reason of SEND_GATE_REJECTIONS) sendGateRejectionsTotal.inc({ reason }, 0);
+sendGateRejections.on('rejected', (reason: string) => sendGateRejectionsTotal.inc({ reason }));
 
 // Lightweight Queue handles used only to read job counts on scrape (share the
 // worker's Redis connection; getJobCounts is read-only).
@@ -256,9 +277,7 @@ const start = async () => {
   // provides the engine runtime (RealtimeEmitter, send gate, and — as they
   // relocate — EngineManager/RuleEngine/Messages/etc.). Inert when ENGINE_HOST=api.
   if (process.env.ENGINE_HOST === 'worker') {
-    nestApp = await NestFactory.createApplicationContext(WorkerEngineModule, {
-      logger: ['warn', 'error', 'log'],
-    });
+    nestApp = await NestFactory.createApplicationContext(WorkerEngineModule);
     await nestApp.init();
     logger.info('🧩 Worker engine Nest context initialized (ENGINE_HOST=worker)');
 

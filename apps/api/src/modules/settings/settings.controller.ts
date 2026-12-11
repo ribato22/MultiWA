@@ -4,7 +4,8 @@ import { ApiAuthErrors, ApiValidationError } from '../../common/decorators/api-r
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { ServerOwnerOnly } from '../auth/decorators/server-owner.decorator';
-import { SettingsService, StorageConfig, SmtpConfig } from './settings.service';
+import { SettingsService } from './settings.service';
+import { SmtpConfigDto, StorageConfigDto } from './dto';
 import { EmailService } from '@multiwa/engine-runtime';
 
 // Storage and SMTP are the server's, shared by every organization on it: only the server's owner (the owner of the
@@ -36,7 +37,7 @@ export class SettingsController {
   @ApiOperation({ summary: 'Update storage configuration' })
   @ApiValidationError()
   @ApiResponse({ status: 200, description: 'Storage config updated' })
-  async updateStorageConfig(@Body() body: StorageConfig) {
+  async updateStorageConfig(@Body() body: StorageConfigDto) {
     await this.settingsService.updateStorageConfig(body);
     return { success: true, message: 'Storage configuration updated' };
   }
@@ -46,7 +47,7 @@ export class SettingsController {
   @ApiQuery({ name: 'createBucket', required: false, description: 'Auto-create bucket if missing' })
   @ApiValidationError()
   @ApiResponse({ status: 200, description: 'Connection test result' })
-  async testStorageConnection(@Body() body: StorageConfig, @Query('createBucket') createBucket?: string) {
+  async testStorageConnection(@Body() body: StorageConfigDto, @Query('createBucket') createBucket?: string) {
     // If testing with masked keys, use saved config instead
     const hasRealKeys = body.s3AccessKey && !body.s3AccessKey.includes('••••');
     const config = hasRealKeys ? body : undefined;
@@ -69,7 +70,7 @@ export class SettingsController {
   @ApiOperation({ summary: 'Update SMTP configuration' })
   @ApiValidationError()
   @ApiResponse({ status: 200, description: 'SMTP config updated' })
-  async updateSmtpConfig(@Body() body: SmtpConfig) {
+  async updateSmtpConfig(@Body() body: SmtpConfigDto) {
     await this.settingsService.updateSmtpConfig(body);
     // Hot-reload the email transporter with new config
     const reloadResult = await this.emailService.reconfigure();
@@ -81,7 +82,7 @@ export class SettingsController {
   @ApiQuery({ name: 'sendTo', required: false, description: 'Send test email to this address' })
   @ApiValidationError()
   @ApiResponse({ status: 200, description: 'SMTP test result' })
-  async testSmtpConnection(@Body() body: SmtpConfig, @Query('sendTo') sendTo?: string) {
+  async testSmtpConnection(@Body() body: SmtpConfigDto, @Query('sendTo') sendTo?: string) {
     // If testing with masked password, use saved config
     const hasRealPass = body.pass && !body.pass.includes('••••');
     const config = hasRealPass ? body : undefined;

@@ -2,7 +2,7 @@
 
 Production deployment with Docker and Docker Compose.
 
-The repository ships with a working `docker-compose.yml` at the project root that defines five services — `postgres`, `redis`, `api`, `admin`, and an optional `minio` plus `nginx` for the full stack. Use that file as the source of truth for ports, environment variables, and healthchecks; the snippets in this guide are illustrations only.
+The repository ships with a working `docker-compose.yml` at the project root that defines the services `postgres`, `redis`, `api`, `worker` and `admin`, plus `nginx` for the full stack (`--profile full`). Use that file as the source of truth for ports, environment variables, and healthchecks; the snippets in this guide are illustrations only.
 
 > **Host with no registry access?** This guide assumes the host can pull images.
 > If yours cannot and you carry image tarballs across instead, see
@@ -51,8 +51,7 @@ services:
   api:
     build:
       context: .
-      dockerfile: Dockerfile
-      target: api
+      dockerfile: docker/Dockerfile.api
     container_name: multiwa-api
     environment:
       NODE_ENV: production
@@ -66,10 +65,12 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3001,http://localhost:3333}
       WHATSAPP_ENGINE: ${DEFAULT_ENGINE:-whatsapp-web-js}
       SESSIONS_DIR: /data/sessions
+      STORAGE_PATH: /data/media
     ports:
       - "${API_PORT:-3333}:3333"
     volumes:
       - sessions_data:/data/sessions
+      - media_data:/data/media
     depends_on:
       postgres: { condition: service_healthy }
       redis:    { condition: service_healthy }
@@ -79,8 +80,7 @@ services:
   admin:
     build:
       context: .
-      dockerfile: Dockerfile
-      target: admin
+      dockerfile: docker/Dockerfile.admin
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3333}
     container_name: multiwa-admin
@@ -103,6 +103,17 @@ services:
 
 ---
 
+## The user the containers run as
+
+The api, the worker and the admin run as the `node` user (uid 1000), not root. The api and the worker start as root
+for one step: each directory they write (`/data/*`, and wherever `SESSIONS_DIR`, `STORAGE_PATH`, `CALL_RECORDINGS_PATH`
+and `CALL_RECORDINGS_TMP` point) that is not `node`'s yet is given to `node`, and then they run as `node`. Volumes made
+by an older image, which ran as root, are handed over at the first start of the new one, so that start takes longer on
+a large sessions or media volume. A later start only reads the tree, and hands over what an older image wrote there
+after a rollback. A bind mount's files belong to uid 1000 on the host afterwards.
+
+---
+
 ## Required Environment Variables
 
 | Variable | Description | Notes |
@@ -115,12 +126,13 @@ services:
 | `CORS_ORIGINS` | Comma-separated allowed origins | Include the admin origin (e.g., `https://admin.example.com`) |
 | `DEFAULT_ENGINE` | `whatsapp-web-js` or `baileys` | Defaults to `whatsapp-web-js` |
 
-Optional S3-compatible media storage (MinIO or external):
+Uploaded media stays on the `media_data` volume unless you set `STORAGE_TYPE=s3` and point MultiWA at an S3-compatible store of your own (AWS S3, Cloudflare R2, Backblaze B2, a MinIO you run). The compose files bundle no object store.
 
 | Variable | Description |
 |----------|-------------|
-| `S3_ENDPOINT` | e.g., `http://minio:9000` or `https://s3.amazonaws.com` |
-| `S3_ACCESS_KEY` / `S3_SECRET_KEY` | Storage credentials |
+| `STORAGE_TYPE` | `local` (default) or `s3` |
+| `S3_ENDPOINT` | Required with `s3`, e.g. `https://s3.amazonaws.com` |
+| `S3_ACCESS_KEY` / `S3_SECRET_KEY` | Required with `s3` |
 | `S3_BUCKET` | Defaults to `multiwa-media` |
 
 The full reference is in [18-configuration-reference.md](./18-configuration-reference.md).
@@ -198,7 +210,7 @@ Agents can answer WhatsApp calls in the dashboard through a media server in the 
 
    ```bash
    docker compose -f docker-compose.yml -f docker-compose.calls-media.yml up -d
-   # the full stack (MinIO and Nginx too)
+   # with Nginx too
    docker compose --profile full -f docker-compose.yml -f docker-compose.calls-media.yml up -d
    ```
 
@@ -237,14 +249,11 @@ The compose file ships container-level healthchecks for the API (`/api/docs`), P
 ## Backup and Restore
 
 ```bash
-# Dump the database from inside the container
-docker exec -t multiwa-postgres pg_dump -U multiwa multiwa > multiwa-backup-$(date -u +%Y%m%d).sql
-
-# Restore (assumes an empty target database)
-cat multiwa-backup-YYYYMMDD.sql | docker exec -i multiwa-postgres psql -U multiwa -d multiwa
+scripts/backup.sh                                  # the database, the api's /data and .env, into backups/
+scripts/restore.sh backups/db-<stamp>.dump         # puts a set back
 ```
 
-WhatsApp session files live in the `sessions_data` named volume and should be backed up alongside the database. They contain device authentication material and must be protected like a secret.
+The api's `/data` holds the WhatsApp sessions, the secrets it generated, uploads and call recordings. A backup lets anyone sign in as your WhatsApp numbers and your server, so protect it like a password. [Backup and Restore](19-database-backup.md) explains what the scripts do and how to run them every night.
 
 ---
 
@@ -258,8 +267,8 @@ Before exposing the deployment to real users, confirm:
 - [ ] `NEXT_PUBLIC_API_URL` matches the URL the browser will use, and the admin image has been rebuilt after any change.
 - [ ] TLS is terminated in front of the stack (Nginx, Traefik, Caddy, or a managed load balancer).
 - [ ] Database and Redis are not exposed to the public internet.
-- [ ] Daily database backups are scheduled and tested (restore at least once).
-- [ ] `sessions_data` volume is backed up and access-controlled.
+- [ ] `scripts/backup.sh` runs every night, and its sets are copied off the server ([Backup and Restore](19-database-backup.md)).
+- [ ] A restore has been tried at least once.
 - [ ] Webhook delivery uses HTTPS endpoints and HMAC secrets where applicable.
 - [ ] Logs and metrics are shipped somewhere persistent (Loki, ELK, CloudWatch, etc.).
 - [ ] If agents answer calls in the dashboard: the admin is on HTTPS, the media port is open to the agents only, and recording is turned on only once the recordings storage passed its privacy check.

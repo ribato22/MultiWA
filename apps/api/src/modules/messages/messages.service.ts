@@ -20,6 +20,7 @@ import {
 import { EngineManagerService } from '../profiles/engine-manager.service';
 import {
   SendGateService,
+  reportSendGateRejection,
   classifyColdSend,
   effectiveCapForLane,
   isColdCircuitBlocking,
@@ -257,24 +258,28 @@ export class MessagesService {
       // Cold circuit breaker: reject synchronously while open.
       if (isCold && isColdCircuitBlocking((profile as any).coldCircuitState, (profile as any).coldCircuitOpenedAt, now)) {
         await prisma.message.update({ where: { id: message.id }, data: { status: 'failed' } });
-        throw new HttpException(
-          { error: 'COLD_CIRCUIT_OPEN', lane: 'cold', retryAt: new Date(((profile as any).coldCircuitOpenedAt?.getTime() ?? now.getTime()) + COLD_CIRCUIT_COOLDOWN_MS) },
-          HttpStatus.TOO_MANY_REQUESTS,
+        throw reportSendGateRejection(
+          new HttpException(
+            { error: 'COLD_CIRCUIT_OPEN', lane: 'cold', retryAt: new Date(((profile as any).coldCircuitOpenedAt?.getTime() ?? now.getTime()) + COLD_CIRCUIT_COOLDOWN_MS) },
+            HttpStatus.TOO_MANY_REQUESTS,
+          ),
         );
       }
       const laneCap = effectiveCapForLane(profile, isCold, now);
       const laneCount = isCold ? (profile.coldMessageCount ?? 0) : (profile.dailyMessageCount ?? 0);
       if (laneCap != null && !resetDue && laneCount >= laneCap) {
         await prisma.message.update({ where: { id: message.id }, data: { status: 'failed' } });
-        throw new HttpException(
-          {
-            error: isCold ? 'COLD_DAILY_LIMIT_REACHED' : 'DAILY_LIMIT_REACHED',
-            lane: isCold ? 'cold' : 'service',
-            limit: laneCap,
-            count: laneCount,
-            resetAt: profile.dailyResetAt,
-          },
-          HttpStatus.TOO_MANY_REQUESTS,
+        throw reportSendGateRejection(
+          new HttpException(
+            {
+              error: isCold ? 'COLD_DAILY_LIMIT_REACHED' : 'DAILY_LIMIT_REACHED',
+              lane: isCold ? 'cold' : 'service',
+              limit: laneCap,
+              count: laneCount,
+              resetAt: profile.dailyResetAt,
+            },
+            HttpStatus.TOO_MANY_REQUESTS,
+          ),
         );
       }
 
@@ -826,15 +831,15 @@ export class MessagesService {
 
   // Cancel scheduled message
   async cancelScheduledMessage(id: string) {
-    const scheduled = await prisma.scheduledMessage.findUnique({ where: { id } });
-    if (!scheduled) throw new NotFoundException('Scheduled message not found');
-    if (scheduled.status !== 'pending') {
-      throw new BadRequestException('Only pending messages can be cancelled');
-    }
-
-    return prisma.scheduledMessage.update({
-      where: { id },
+    // In one statement: the cron may claim the row between a read and a write, and a message it is sending
+    // must not read as cancelled.
+    const { count } = await prisma.scheduledMessage.updateMany({
+      where: { id, status: 'pending' },
       data: { status: 'cancelled' },
     });
+    const scheduled = await prisma.scheduledMessage.findUnique({ where: { id } });
+    if (!scheduled) throw new NotFoundException('Scheduled message not found');
+    if (count === 0) throw new BadRequestException('Only pending messages can be cancelled');
+    return scheduled;
   }
 }

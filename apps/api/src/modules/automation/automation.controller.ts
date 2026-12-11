@@ -9,7 +9,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { ADMIN_ROLES, ANY_ROLES } from '../auth/roles';
 import { TenantGuard } from '../../common/tenant/tenant.guard';
 import { RequireTenant } from '../../common/tenant/require-tenant.decorator';
-import { CreateAutomationDto, UpdateAutomationDto, TestAutomationDto } from './dto';
+import { CreateAutomationDto, UpdateAutomationDto, TestAutomationDto, ReorderAutomationsDto } from './dto';
 import { ApiAuthErrors, ApiValidationError, ApiNotFound } from '../../common/decorators/api-responses';
 
 @ApiTags('Automation')
@@ -104,7 +104,7 @@ export class AutomationController {
   @ApiOperation({ summary: 'Reorder automation priorities' })
   @ApiValidationError()
   @ApiNotFound('Automation')
-  async reorder(@Body() body: { profileId: string; order: string[] }) {
+  async reorder(@Body() body: ReorderAutomationsDto) {
     return this.service.reorder(body.profileId, body.order);
   }
 }

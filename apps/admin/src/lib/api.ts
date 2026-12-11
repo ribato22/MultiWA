@@ -1025,22 +1025,24 @@ class ApiClient {
     });
   }
 
-  async disable2FA() {
+  async disable2FA(password: string) {
     return this.request<{ success: boolean; message: string }>('/auth/2fa/disable', {
       method: 'POST',
+      body: JSON.stringify({ password }),
     });
   }
 
-  async verify2FA(userId: string, token: string) {
+  async verify2FA(twoFactorToken: string, token: string) {
     return this.request<{ accessToken: string; refreshToken: string; user: User }>('/auth/2fa/verify', {
       method: 'POST',
-      body: JSON.stringify({ userId, token }),
+      body: JSON.stringify({ twoFactorToken, token }),
     });
   }
 
-  async regenerateBackupCodes() {
+  async regenerateBackupCodes(password: string) {
     return this.request<{ backupCodes: string[] }>('/auth/2fa/backup-codes', {
       method: 'POST',
+      body: JSON.stringify({ password }),
     });
   }
 
@@ -1129,31 +1131,6 @@ class ApiClient {
     }>>(`/ai/knowledge/${profileId}/search`, {
       method: 'POST',
       body: JSON.stringify({ query, maxResults }),
-    });
-  }
-
-  // ─── Integrations Config ─────────────────────────────────
-  async getIntegrationConfig() {
-    return this.request<{
-      typebot?: { apiUrl: string; defaultBotId: string; enabled: boolean };
-      chatwoot?: { url: string; apiToken: string; accountId: string; inboxId: string; enabled: boolean };
-    }>('/integrations/config');
-  }
-
-  async saveIntegrationConfig(config: {
-    typebot?: { apiUrl: string; defaultBotId: string; enabled: boolean };
-    chatwoot?: { url: string; apiToken: string; accountId: string; inboxId: string; enabled: boolean };
-  }) {
-    return this.request<{ success: boolean; message: string }>('/integrations/config', {
-      method: 'PUT',
-      body: JSON.stringify(config),
-    });
-  }
-
-  async testIntegration(type: 'typebot' | 'chatwoot') {
-    return this.request<{ success: boolean; message: string }>('/integrations/test', {
-      method: 'POST',
-      body: JSON.stringify({ type }),
     });
   }
 

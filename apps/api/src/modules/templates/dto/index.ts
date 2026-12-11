@@ -2,7 +2,7 @@
 // apps/api/src/modules/templates/dto/index.ts
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsOptional, IsNotEmpty, IsObject } from 'class-validator';
+import { IsString, IsOptional, IsNotEmpty, IsObject, MaxLength } from 'class-validator';
 
 export class CreateTemplateDto {
   @ApiProperty({ example: 'profile-uuid' })
@@ -70,3 +70,10 @@ export class PreviewTemplateDto {
   variables: Record<string, string>;
 }
 
+export class DuplicateTemplateDto {
+  @ApiProperty({ example: 'Welcome Message (copy)' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(255)
+  name: string;
+}

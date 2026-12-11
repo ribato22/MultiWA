@@ -4,7 +4,11 @@
 import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { prisma } from '@multiwa/database';
+import { SEND_TIMEOUT_MS } from '@multiwa/engine-runtime';
 import { MessagesService } from './messages.service';
+
+/** A row still `sending` after this long was left by a server that stopped in the middle of its send. */
+const STALE_SENDING_MS = Math.max(10 * 60_000, 2 * SEND_TIMEOUT_MS);
 
 @Injectable()
 export class ScheduledMessageCron {
@@ -17,11 +21,19 @@ export class ScheduledMessageCron {
 
   /**
    * Runs every 30 seconds to check for scheduled messages that need to be sent.
+   *
+   * Each row is claimed (`pending` → `sending`) before it is sent, so it goes out once: a tick can outlast the 30
+   * seconds, a server can run more than one API, and a cancel can come in between.
    */
   @Cron(CronExpression.EVERY_30_SECONDS)
   async processScheduledMessages() {
     try {
       const now = new Date();
+      // Sending it again could send it twice, so a row a stopped server left `sending` fails, saying so.
+      await prisma.scheduledMessage.updateMany({
+        where: { status: 'sending', updatedAt: { lt: new Date(now.getTime() - STALE_SENDING_MS) } },
+        data: { status: 'failed', error: 'The server stopped while sending it: it may or may not have gone out' },
+      });
       const pendingMessages = await prisma.scheduledMessage.findMany({
         where: {
           status: 'pending',
@@ -36,6 +48,11 @@ export class ScheduledMessageCron {
       this.logger.log(`Processing ${pendingMessages.length} scheduled message(s)...`);
 
       for (const scheduled of pendingMessages) {
+        const { count } = await prisma.scheduledMessage.updateMany({
+          where: { id: scheduled.id, status: 'pending' },
+          data: { status: 'sending' },
+        });
+        if (count === 0) continue; // another tick or server took it, or it was cancelled since it was read
         try {
           // Send the message using the appropriate method
           const content = scheduled.content as any;

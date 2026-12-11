@@ -1,13 +1,14 @@
 // Unit tests for MetricsEventsListener — event → metric wiring + DB resync,
 // with MetricsService and prisma mocked (no database).
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('@multiwa/database', () => ({
   prisma: { profile: { count: vi.fn(), findMany: vi.fn() } },
 }));
 
 import { prisma } from '@multiwa/database';
+import { sendGateRejections } from '@multiwa/engine-runtime';
 import { MetricsEventsListener } from './metrics-events.listener';
 import { MetricsService } from './metrics.service';
 
@@ -17,6 +18,7 @@ function makeMetrics() {
     messagesFailedTotal: { inc: vi.fn() },
     connectedProfiles: { inc: vi.fn(), dec: vi.fn(), set: vi.fn() },
     callsMediaWorkerDeathsTotal: { inc: vi.fn() },
+    sendGateRejectionsTotal: { inc: vi.fn() },
   } as any;
 }
 
@@ -29,6 +31,18 @@ describe('MetricsEventsListener', () => {
     vi.mocked(prisma.profile.findMany).mockReset();
     metrics = makeMetrics();
     listener = new MetricsEventsListener(metrics);
+  });
+
+  afterEach(() => listener.onModuleDestroy());
+
+  it('counts the sends the send gate stops, by code, until the module is destroyed', async () => {
+    vi.mocked(prisma.profile.findMany).mockResolvedValueOnce([] as any);
+    await listener.onModuleInit();
+    sendGateRejections.emit('rejected', 'COLD_CIRCUIT_OPEN');
+    expect(metrics.sendGateRejectionsTotal.inc).toHaveBeenCalledWith({ reason: 'COLD_CIRCUIT_OPEN' });
+    listener.onModuleDestroy();
+    sendGateRejections.emit('rejected', 'SEND_TIMEOUT');
+    expect(metrics.sendGateRejectionsTotal.inc).toHaveBeenCalledTimes(1);
   });
 
   it('resyncs the connected-profiles gauge from the DB on init', async () => {
@@ -118,6 +132,17 @@ describe('MetricsEventsListener: the dashboard call counters', () => {
     const text = await metrics.registry.metrics();
     expect(text).toMatch(/multiwa_calls_recordings_privacy_checks_total\{result="ok",app="multiwa-api"\} 1/);
     expect(text).toMatch(/multiwa_calls_recordings_privacy_checks_total\{result="not_private",app="multiwa-api"\} 1/);
+  });
+
+  it('exposes every send-gate rejection at 0, then counts the ones the gate reports', async () => {
+    vi.mocked(prisma.profile.findMany).mockResolvedValueOnce([] as any);
+    await listener.onModuleInit();
+    for (const reason of ['DAILY_LIMIT_REACHED', 'COLD_DAILY_LIMIT_REACHED', 'COLD_CIRCUIT_OPEN', 'REPEAT_SUPPRESSED', 'SEND_TIMEOUT']) {
+      expect(await metrics.registry.metrics()).toMatch(new RegExp(`^multiwa_send_gate_rejections_total\\{reason="${reason}",app="multiwa-api"\\} 0$`, 'm'));
+    }
+    sendGateRejections.emit('rejected', 'DAILY_LIMIT_REACHED');
+    listener.onModuleDestroy();
+    expect(await metrics.registry.metrics()).toMatch(/^multiwa_send_gate_rejections_total\{reason="DAILY_LIMIT_REACHED",app="multiwa-api"\} 1$/m);
   });
 
   it('exposes every recording upload result and recorder failure at 0 before the first', async () => {

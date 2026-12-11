@@ -4,7 +4,8 @@
 # that are not secrets. Real secrets anywhere else are still detected.
 # - The `curl-auth-header` rule is customized: documentation curl examples use
 #   placeholder tokens (e.g. `YOUR_TOKEN`), which the stock rule flags. Its
-#   allowlist is scoped by path to the two documentation trees.
+#   allowlist covers the two documentation trees, and anywhere else only
+#   placeholder values such as `YOUR_API_KEY` (the README's quick start).
 # - The global allowlist below covers the admin e2e's fake backend.
 
 [extend]
@@ -15,13 +16,14 @@ useDefault = true
 # so no real key can match. Its mediasoup file replays the transport parameters
 # of a local test call, whose ICE credentials were good for that call only.
 # The tests' ENCRYPTION_KEY is `0123456789abcdef` four times, the same key CI
-# runs with: the unit specs pin ciphertexts under it. The public-boundary scan's
-# self-test writes secret-shaped lines into a throwaway repo on purpose: they are
-# what that scan must catch.
+# runs with: the unit specs pin ciphertexts under it. The 2FA spec's second key,
+# the wrong key a server could be started with, is the same digits reversed.
+# The public-boundary scan's self-test writes secret-shaped lines into a
+# throwaway repo on purpose: they are what that scan must catch.
 [allowlist]
-description = "Test fixtures: made-up API keys, the tests' fixed ENCRYPTION_KEY, the boundary scan's self-test, and a replayed test call's mediasoup parameters"
+description = "Test fixtures: made-up API keys, the tests' fixed ENCRYPTION_KEYs, the boundary scan's self-test, and a replayed test call's mediasoup parameters"
 paths = ['''^apps/admin/e2e/support/mediasoup\.json$''', '''^scripts/check-public-boundary\.test\.sh$''']
-regexes = ['''^mwa_live_\d{4}$''', '''^(?:0123456789abcdef){4}$''']
+regexes = ['''^mwa_live_\d{4}$''', '''^(?:0123456789abcdef){4}$''', '''^(?:fedcba9876543210){4}$''']
 
 [[rules]]
 id = "curl-auth-header"
@@ -33,3 +35,4 @@ keywords = ["curl"]
 [rules.allowlist]
 description = "Documentation curl examples with placeholder tokens"
 paths = ["^docs/.*\\.(md|markdown|mdx|rst|txt)$", "^docs-site/.*\\.(md|markdown|mdx|rst|txt)$"]
+regexes = ['''^YOUR_[A-Z_]+$''']
