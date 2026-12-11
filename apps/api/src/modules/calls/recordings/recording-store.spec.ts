@@ -212,7 +212,7 @@ describe('createRecordingStore: local', () => {
     expect(createRecordingStore(envOf(dir())).problem).toMatch(/a directory of its own/);
   });
 
-  // Without SESSIONS_DIR the engines keep their sessions in /data/sessions or ./sessions (EngineManagerService).
+  // Without SESSIONS_DIR the engines keep their sessions in ./sessions (sessionsDir), and the images in /data/sessions.
   it.each([
     ['inside /data/sessions', () => '/data/sessions/rec'],
     ['around /data/sessions', () => '/data'],

@@ -11,7 +11,7 @@ import { Injectable } from '@nestjs/common';
 import type { StatsFs } from 'fs';
 import { statfs } from 'fs/promises';
 import { collectDefaultMetrics, Registry, Counter, Histogram, Gauge, Metric } from 'prom-client';
-import { SEND_GATE_REJECTIONS } from '@multiwa/engine-runtime';
+import { SEND_GATE_REJECTIONS, sessionsDir } from '@multiwa/engine-runtime';
 
 /**
  * The directories the API writes to, by name, with the defaults their writers use: the WhatsApp sessions (a Chrome
@@ -21,7 +21,7 @@ import { SEND_GATE_REJECTIONS } from '@multiwa/engine-runtime';
 const diskDirs = () =>
   (
     [
-      ['sessions', process.env.SESSIONS_DIR || './sessions'],
+      ['sessions', sessionsDir()],
       ['media', process.env.STORAGE_PATH || './media'],
       ['call_recordings', process.env.CALL_RECORDINGS_PATH],
       ['call_recordings_tmp', process.env.CALL_RECORDINGS_TMP],
