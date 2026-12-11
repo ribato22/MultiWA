@@ -104,3 +104,96 @@ tests:
       - eval_time: 25m
         alertname: WebhookDeliveriesFailing
         exp_alerts: []
+
+  # WhatsAppSendingStalled. The series carry the job and instance labels a scrape adds: a rule that matches the
+  # label-less sums with the gauge without on() passes a test without them, and never fires in production.
+  - name: sends keep failing while a profile is connected
+    interval: 1m
+    input_series:
+      - series: 'multiwa_connected_profiles{job="multiwa-api", instance="api:3333"}'
+        values: '1x40'
+      - series: 'multiwa_messages_sent_total{type="text", job="multiwa-api", instance="api:3333"}'
+        values: '5x40'
+      - series: 'multiwa_messages_failed_total{type="text", job="multiwa-api", instance="api:3333"}'
+        values: '0+1x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: WhatsAppSendingStalled
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: "Outgoing WhatsApp messages have stalled"
+              description: "A profile is connected, but for 15 minutes every send tried has failed or timed out and none has gone out: the engine send path may be wedged (e.g. a stale pinned WhatsApp Web version). Sends fail while receives keep working."
+
+  - name: sends keep timing out after a restart, before any was sent
+    interval: 1m
+    input_series:
+      - series: 'multiwa_connected_profiles{job="multiwa-api", instance="api:3333"}'
+        values: '1x40'
+      - series: 'multiwa_send_gate_rejections_total{reason="SEND_TIMEOUT", job="multiwa-api", instance="api:3333"}'
+        values: '0+1x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: WhatsAppSendingStalled
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: "Outgoing WhatsApp messages have stalled"
+              description: "A profile is connected, but for 15 minutes every send tried has failed or timed out and none has gone out: the engine send path may be wedged (e.g. a stale pinned WhatsApp Web version). Sends fail while receives keep working."
+
+  - name: a quiet night, with nothing to send
+    interval: 1m
+    input_series:
+      - series: 'multiwa_connected_profiles{job="multiwa-api", instance="api:3333"}'
+        values: '1x40'
+      - series: 'multiwa_messages_sent_total{type="text", job="multiwa-api", instance="api:3333"}'
+        values: '5x40'
+      - series: 'multiwa_messages_failed_total{type="text", job="multiwa-api", instance="api:3333"}'
+        values: '2x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: WhatsAppSendingStalled
+        exp_alerts: []
+
+  - name: a few sends to bad numbers fail, then nothing is sent
+    interval: 1m
+    input_series:
+      - series: 'multiwa_connected_profiles{job="multiwa-api", instance="api:3333"}'
+        values: '1x40'
+      - series: 'multiwa_messages_sent_total{type="text", job="multiwa-api", instance="api:3333"}'
+        values: '5x40'
+      - series: 'multiwa_messages_failed_total{type="text", job="multiwa-api", instance="api:3333"}'
+        values: '0x5 3x35'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: WhatsAppSendingStalled
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: WhatsAppSendingStalled
+        exp_alerts: []
+
+  - name: some sends fail while others go out
+    interval: 1m
+    input_series:
+      - series: 'multiwa_connected_profiles{job="multiwa-api", instance="api:3333"}'
+        values: '1x40'
+      - series: 'multiwa_messages_sent_total{type="text", job="multiwa-api", instance="api:3333"}'
+        values: '0+1x40'
+      - series: 'multiwa_messages_failed_total{type="text", job="multiwa-api", instance="api:3333"}'
+        values: '0+1x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: WhatsAppSendingStalled
+        exp_alerts: []
+
+  - name: sends fail with no profile connected
+    interval: 1m
+    input_series:
+      - series: 'multiwa_connected_profiles{job="multiwa-api", instance="api:3333"}'
+        values: '0x40'
+      - series: 'multiwa_messages_failed_total{type="text", job="multiwa-api", instance="api:3333"}'
+        values: '0+1x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: WhatsAppSendingStalled
+        exp_alerts: []
