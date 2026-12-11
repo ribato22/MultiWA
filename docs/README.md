@@ -41,6 +41,7 @@ Welcome to the MultiWA documentation. MultiWA is a free, open-source, self-hoste
 ### Operations
 - [18 - Configuration Reference](./18-configuration-reference.md) - Environment variables
 - [19 - Database Backup](./19-database-backup.md) - Backup & restore guide
+- [25 - Upgrading](./25-upgrading.md) - Moving to a newer release, checking it, and rolling back
 
 ### Guides & Examples
 - [20 - Examples](./20-examples.md) - End-to-end usage examples
