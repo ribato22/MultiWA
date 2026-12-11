@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **An upgrade guide.** [25 - Upgrading](docs/25-upgrading.md) covers moving a Docker Compose install to a newer release: back up, check out the release, rebuild, and check the schema sync in the API's log (`prisma db push` refuses a change that would drop data, and the API then starts on the old schema). It also covers checking that the install works, and rolling back to the old release with its backup.
 - **`DEFAULT_COUNTRY_CODE` sets the country code of a local number.** A leading `0` was always read as Indonesia's `62` (`0812…` became `62812…`) by the API, the worker, both engines and the dashboard, so a server elsewhere had to be given every number with its country code. The new setting names the country code a local `0` stands for, `62` unless set; a number written with its own country code keeps it, as before. The dashboard now sends a number as typed and leaves this to the server.
 
 ### Changed
