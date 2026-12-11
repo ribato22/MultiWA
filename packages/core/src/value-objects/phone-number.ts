@@ -1,51 +1,21 @@
-// MultiWA Gateway Core - Phone Number Value Object
+// MultiWA Gateway Core - phone numbers
 // packages/core/src/value-objects/phone-number.ts
 
-export class PhoneNumber {
-  private readonly value: string;
+declare const process: { env: Record<string, string | undefined> };
 
-  constructor(phone: string) {
-    this.value = this.normalize(phone);
-    if (!this.isValid()) {
-      throw new Error(`Invalid phone number: ${phone}`);
-    }
-  }
+/**
+ * The country code a number's leading 0 (a local trunk prefix) stands for: the digits of DEFAULT_COUNTRY_CODE, else
+ * Indonesia's 62. Read on every call.
+ */
+export function defaultCountryCode(): string {
+  return (process.env.DEFAULT_COUNTRY_CODE ?? '').replace(/\D/g, '') || '62';
+}
 
-  private normalize(phone: string): string {
-    // Remove all non-numeric characters
-    let normalized = phone.replace(/\D/g, '');
-    
-    // Handle Indonesian numbers
-    if (normalized.startsWith('0')) {
-      normalized = '62' + normalized.slice(1);
-    }
-    
-    // Ensure it has country code
-    if (!normalized.startsWith('62') && normalized.length <= 12) {
-      normalized = '62' + normalized;
-    }
-    
-    return normalized;
-  }
-
-  private isValid(): boolean {
-    // Basic validation: must be between 10 and 15 digits
-    return this.value.length >= 10 && this.value.length <= 15;
-  }
-
-  toString(): string {
-    return this.value;
-  }
-
-  toJid(): string {
-    return `${this.value}@s.whatsapp.net`;
-  }
-
-  toFormatted(): string {
-    return `+${this.value}`;
-  }
-
-  equals(other: PhoneNumber): boolean {
-    return this.value === other.value;
-  }
+/**
+ * A phone number as it is sent to and stored: its digits only, a leading 0 read as the default country code. Any other
+ * number keeps the country code it was typed with.
+ */
+export function normalizePhone(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  return digits.startsWith('0') ? defaultCountryCode() + digits.slice(1) : digits;
 }

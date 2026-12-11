@@ -20,6 +20,7 @@ Complete documentation of environment variables for MultiWA Gateway.
 | `TRUST_PROXY` | ❌ | - (`172.16.0.0/12` in `docker-compose.production.yml`) | Address of the reverse proxy in front of the API, so rate limits and logins see the client's address |
 | `NEXT_PUBLIC_API_URL` | ❌ | `http://localhost:3333` (Docker) | URL the browser uses to reach the API. **Build-time** in the admin image. |
 | `DEFAULT_ENGINE` | ❌ | `whatsapp-web-js` | WhatsApp engine (`whatsapp-web-js` or `baileys`) |
+| `DEFAULT_COUNTRY_CODE` | ❌ | `62` | Country code a phone number's local `0` prefix stands for |
 | `ENGINE_HOST` | ❌ | `api` | Where the engine runs: `api` or `worker` |
 | `DURABLE_SEND` | ❌ | `false` | Enqueue outbound sends in Redis (BullMQ) with retry |
 | `OUTBOUND_SEND_CONCURRENCY` | ❌ | `10` | Max concurrent durable send deliveries |
@@ -177,6 +178,23 @@ SESSIONS_DIR=/data/sessions
 ```
 
 > ⚠️ **Important**: This path must be persistent (a named Docker volume or a host bind mount) so sessions are not lost when the container restarts. Treat session files like a credential: anyone with the files can impersonate the connected WhatsApp number.
+
+---
+
+## Phone Numbers
+
+### `DEFAULT_COUNTRY_CODE`
+**Optional** | Digits | Default: `62`
+
+The country code a phone number's leading `0`, its local trunk prefix, stands for.
+With `62`, `0812-3456-7890` is sent to and stored as `6281234567890`. A number
+written with its country code (`+44 7700 900123`, `447700900123`) keeps it. A send,
+a contact, a customer link and a call filter all read numbers this way. Set it on
+the API and the worker; a `+` is ignored.
+
+```env
+DEFAULT_COUNTRY_CODE=62
+```
 
 ---
 

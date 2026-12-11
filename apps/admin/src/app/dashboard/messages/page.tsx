@@ -145,11 +145,8 @@ export default function MessagesPage() {
       setStatus('Please enter message text');
       return;
     }
-    // Format recipient
-    let formattedRecipient = recipient.replace(/\s+/g, '').replace(/-/g, '');
-    if (!formattedRecipient.includes('@')) {
-      formattedRecipient = formattedRecipient.replace(/^0/, '62') + '@s.whatsapp.net';
-    }
+    // A number goes as typed: the server reads a local 0 as its default country code.
+    const formattedRecipient = recipient.replace(/[\s-]/g, '');
     setScheduling(true);
     setStatus('Scheduling message...');
     try {
@@ -318,9 +315,7 @@ export default function MessagesPage() {
   };
 
   const selectContact = (contact: Contact) => {
-    const phone = contact.phone.replace(/\D/g, '');
-    const formattedPhone = phone.startsWith('0') ? '62' + phone.slice(1) : phone;
-    setRecipient(formattedPhone);
+    setRecipient(contact.phone.replace(/\D/g, ''));
     setSelectedRecipientName(contact.name);
   };
 
@@ -421,11 +416,8 @@ export default function MessagesPage() {
       }
     }
 
-    // Format recipient
-    let formattedRecipient = recipient.replace(/\s+/g, '').replace(/-/g, '');
-    if (!formattedRecipient.includes('@')) {
-      formattedRecipient = formattedRecipient.replace(/^0/, '62') + '@s.whatsapp.net';
-    }
+    // A number goes as typed: the server reads a local 0 as its default country code.
+    const formattedRecipient = recipient.replace(/[\s-]/g, '');
 
     setSending(true);
     setStatus('Sending...');

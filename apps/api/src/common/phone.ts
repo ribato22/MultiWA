@@ -1,14 +1,10 @@
 // MultiWA Gateway API - phone numbers
 // apps/api/src/common/phone.ts
 
-/**
- * A phone number as contacts and customers store it: its digits only, a leading 0 read as Indonesia's 62. Any other
- * country code stays as it was typed.
- */
-export function normalizePhone(phone: string): string {
-  const digits = phone.replace(/\D/g, '');
-  return digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
-}
+import { normalizePhone } from '@multiwa/core';
+
+/** A phone number as contacts and customers store it, and a send reads it: see @multiwa/core. */
+export { normalizePhone };
 
 /** The JIDs of a one-to-one chat: their user part is a phone number. */
 const PHONE_JID = /^(s\.whatsapp\.net|c\.us)$/;

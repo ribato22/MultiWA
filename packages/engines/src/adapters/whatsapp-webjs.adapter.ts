@@ -3,7 +3,7 @@
 
 import { Client, LocalAuth, MessageMedia, Location, Poll } from 'whatsapp-web.js';
 import * as qrcode from 'qrcode-terminal';
-import { resolveWaMessageId } from '@multiwa/core';
+import { normalizePhone, resolveWaMessageId } from '@multiwa/core';
 import { readCallLog, isCallLogWithoutOutcome, toJidString, remember, MAX_REMEMBERED_IDS } from '../call-events';
 import { WebJsCallMedia, CALL_MEDIA_CHROME_ARGS, CALL_MEDIA_INIT_SCRIPT } from './webjs-call-media';
 import { processTreeRssAnonMb } from './process-memory';
@@ -961,16 +961,8 @@ export class WhatsAppWebJsAdapter implements IWhatsAppEngine {
       return phone;
     }
     
-    // Remove all non-numeric characters for plain phone numbers
-    let normalized = phone.replace(/\D/g, '');
-    
-    // Handle Indonesian numbers (0xxx -> 62xxx)
-    if (normalized.startsWith('0')) {
-      normalized = '62' + normalized.slice(1);
-    }
-    
     // Append @c.us for individual chats
-    return `${normalized}@c.us`;
+    return `${normalizePhone(phone)}@c.us`;
   }
 
   // Resolve a recipient to its canonical WhatsApp id via getNumberId. With WhatsApp's
