@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - **A socket gets only the events its API key may read.** A key with a scope list got every event of a profile it joined on `/ws`, each incoming message's content included, so a send-only key could read every chat as it came in. Each event now needs the scope its REST read needs: `message` and `message:ack` need `messages:read`, `connection:status` needs `profiles:read`, and `call:update` needs a key with no scope list or `*`, as `GET /calls` does. A dashboard sign-in, and a key with no scope list or `*`, get every event as before. An integration that reads messages from the socket with a scoped key needs `messages:read` on that key.
+- **A contacts CSV export can no longer run a formula in a spreadsheet.** `GET /api/v1/contacts/export/csv` wrote names as they were, and a contact's WhatsApp name is whatever the sender set, so a name such as `=HYPERLINK(...)` ran as a formula when the file was opened in a spreadsheet. A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return now starts with `'`, and a cell with a carriage return is quoted too.
 
 ## [2.2.1] - 2026-12-11
 

@@ -313,7 +313,7 @@ export class ContactsService {
     // Build CSV
     const header = 'phone,name,whatsapp_name,tags,created_at';
     const rows = contacts.map(c => [
-      c.phone,
+      this.escapeCsv(c.phone),
       this.escapeCsv(c.name || ''),
       this.escapeCsv(c.whatsappName || ''),
       this.escapeCsv(c.tags.join(';')),
@@ -461,11 +461,13 @@ export class ContactsService {
     return result;
   }
 
-  // Escape CSV field
+  /**
+   * One CSV cell. A name comes from anyone who messages the line (their WhatsApp name), so a cell that starts like a
+   * formula (= + - @, a tab or a carriage return) gets a leading ' and a spreadsheet shows it as text instead of
+   * running it (OWASP, CSV injection). A cell with a comma, quote or line break is quoted.
+   */
   private escapeCsv(value: string): string {
-    if (value.includes(',') || value.includes('"') || value.includes('\n')) {
-      return `"${value.replace(/"/g, '""')}"`;
-    }
-    return value;
+    const text = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   }
 }
