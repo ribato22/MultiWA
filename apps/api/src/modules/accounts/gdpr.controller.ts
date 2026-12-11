@@ -3,6 +3,7 @@
 
 import { Body, Controller, Get, Delete, Req, UseGuards, Logger, UnauthorizedException, ForbiddenException } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { ADMIN_ROLES, ANY_ROLES } from '../auth/roles';
@@ -244,6 +245,7 @@ export class GdprController {
    * This action is IRREVERSIBLE. Cascade-deletes all user data.
    */
   @Delete('delete')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Roles(...ANY_ROLES)
   @ApiOperation({
     summary: 'Delete account and all data (GDPR Art. 17)',
