@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The chat shows a file sent from the dashboard.** The chat loaded it from its upload link, which names the API's own address (by default `http://localhost:<API_PORT>/api/v1`), often one only the server reaches, so the picture showed broken while the message went out. The chat now loads such a file through the dashboard's own `/api/v1`, as it calls the API. Links from before 2.2.1 show too.
 - **A higher rate limit on uploaded files, which are now streamed.** The route that serves them, `GET /api/v1/uploads/file/...`, counted toward the global 120 requests a minute per route and address. MultiWA fetches an upload from it when it sends one, from the API's own address, so sends past that limit answered `400`, and the chat's pictures load through it as well. The route now allows 1200 a minute per address. It streams each file instead of reading all of it first, so serving one no longer holds the whole file in memory or blocks the WhatsApp clients that share the API's process.
 
+### Security
+
+- **The Chatwoot bridge acts only on signed webhooks.** `packages/chatwoot-bridge` sent the text of any request to `/webhook/chatwoot` as a WhatsApp message from the business number, to the number named in that request, so anyone who could reach the bridge could send as you. Anyone could also post made-up incoming messages into Chatwoot through `/webhook/multiwa`, and an agent's private note went to the customer like a reply. The bridge now needs `MULTIWA_WEBHOOK_SECRET` and `CHATWOOT_WEBHOOK_SECRET`, does not start without them, and acts only on a webhook signed with them (`X-MultiWA-Signature`, `X-Chatwoot-Signature`) in the last 5 minutes. It never sends a private note, nor a reply in another inbox. Its default `MULTIWA_URL` is now `http://localhost:3333/api/v1`, where the API answers.
+
 ## [2.2.1] - 2026-12-11
 
 ### Changed
