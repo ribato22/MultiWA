@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **A photo in the chat opens over the chat, not in a new tab.** It shows large, with who sent it and when, its caption, and a Download button. Esc, the close button or a click outside closes it.
+
 ### Fixed
 
 - **The chat shows a file sent from the dashboard.** The chat loaded it from its upload link, which names the API's own address (by default `http://localhost:<API_PORT>/api/v1`), often one only the server reaches, so the picture showed broken while the message went out. The chat now loads such a file through the dashboard's own `/api/v1`, as it calls the API. Links from before 2.2.1 show too.

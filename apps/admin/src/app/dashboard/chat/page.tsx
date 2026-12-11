@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { fixMediaUrl } from '@/lib/media-url';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import {
   Check,
   CheckCheck,
@@ -47,6 +48,7 @@ import {
   Loader2,
   Send,
   X,
+  Download,
 } from 'lucide-react';
 
 // Message interface
@@ -83,6 +85,12 @@ const mediaSrc = (url: string | undefined, kind: 'image' | 'audio' | 'video'): s
   return m[1].toLowerCase() === kind && m[2].toLowerCase() !== 'svg+xml' ? (url as string) : '';
 };
 
+/** A blob: URL for the bytes of a data URL (`m` is its DATA_URL match). The caller revokes it. */
+const blobUrl = (url: string, m: RegExpMatchArray): string => {
+  const bytes = Uint8Array.from(atob(url.slice(m[0].length)), (c) => c.charCodeAt(0));
+  return URL.createObjectURL(new Blob([bytes], { type: `${m[1]}/${m[2]}`.toLowerCase() }));
+};
+
 // Open an image in a new tab, or download a file. Browsers block navigating to a data: URL, so
 // one goes through a blob: only a non-SVG image is opened, anything else is downloaded.
 const openMedia = (url?: string, filename?: string) => {
@@ -93,9 +101,8 @@ const openMedia = (url?: string, filename?: string) => {
     return;
   }
   const type = `${m[1]}/${m[2]}`.toLowerCase();
-  const bytes = Uint8Array.from(atob((url as string).slice(m[0].length)), (c) => c.charCodeAt(0));
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([bytes], { type }));
+  a.href = blobUrl(url as string, m);
   if (type.startsWith('image/') && type !== 'image/svg+xml') {
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
@@ -104,6 +111,27 @@ const openMedia = (url?: string, filename?: string) => {
   }
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+};
+
+// Save the photo open in the viewer: a data URL as a blob named by its type, a link under the server's own file name.
+// A link to another site cannot be downloaded from here, so it opens in a new tab rather than leaving the dashboard.
+const downloadMedia = (url?: string) => {
+  const m = url?.match(DATA_URL);
+  const a = document.createElement('a');
+  if (m) {
+    const sub = m[2].toLowerCase();
+    a.href = blobUrl(url as string, m);
+    a.download = `photo.${sub === 'jpeg' ? 'jpg' : sub}`;
+    setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+  } else {
+    const href = fixMediaUrl(url);
+    if (!href) return;
+    a.href = href;
+    a.download = '';
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+  }
+  a.click();
 };
 
 // Why a media message has nothing to show (engine-runtime sets mediaOmitted above the size cap).
@@ -195,6 +223,8 @@ export default function ChatPage() {
   const [showContactInfo, setShowContactInfo] = useState(false);
   const [deletingMessageId, setDeletingMessageId] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
+  // The photo open in the viewer: its URL, its caption, and who sent it when.
+  const [viewer, setViewer] = useState<{ url: string; caption?: string; title: string } | null>(null);
   const [showSchedulePicker, setShowSchedulePicker] = useState(false);
   const [scheduleDateTime, setScheduleDateTime] = useState('');
   const [scheduling, setScheduling] = useState(false);
@@ -1048,13 +1078,25 @@ export default function ChatPage() {
                       {msg.type === 'image' && (
                         <div>
                           {mediaSrc(msg.content?.url, 'image') ? (
-                            <img
-                              src={mediaSrc(msg.content?.url, 'image')}
-                              alt="Image"
-                              loading="lazy"
-                              className="rounded-lg max-w-full max-h-64 object-cover cursor-pointer"
-                              onClick={() => openMedia(msg.content?.url)}
-                            />
+                            <button
+                              type="button"
+                              aria-label="View photo"
+                              className="block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              onClick={() =>
+                                setViewer({
+                                  url: msg.content.url,
+                                  caption: msg.content?.caption,
+                                  title: `${msg.direction === 'outgoing' ? 'You' : msg.senderName || selectedConversation?.name || 'Photo'} · ${formatDateTime(msg.timestamp)}`,
+                                })
+                              }
+                            >
+                              <img
+                                src={mediaSrc(msg.content?.url, 'image')}
+                                alt="Image"
+                                loading="lazy"
+                                className="rounded-lg max-w-full max-h-64 object-cover"
+                              />
+                            </button>
                           ) : (
                             <MediaUnavailable icon="📷" label="Photo" content={msg.content} />
                           )}
@@ -1545,6 +1587,32 @@ export default function ChatPage() {
           </div>
         </div>
       )}
+
+      {/* A photo, large, over the chat: Esc, the close button or a click outside closes it. */}
+      <Dialog open={!!viewer} onOpenChange={(open) => { if (!open) setViewer(null); }}>
+        {viewer && (
+          <DialogContent
+            className="w-max min-w-[min(92vw,20rem)] max-w-[92vw] gap-0 overflow-hidden p-0"
+            {...(viewer.caption ? {} : { 'aria-describedby': undefined })}
+          >
+            <div className="flex items-center gap-3 border-b px-4 py-2 pr-12">
+              <DialogTitle className="min-w-0 flex-1 truncate text-sm font-medium">{viewer.title}</DialogTitle>
+              <Button variant="ghost" size="sm" className="gap-2" onClick={() => downloadMedia(viewer.url)}>
+                <Download className="h-4 w-4" aria-hidden="true" />
+                Download
+              </Button>
+            </div>
+            <img
+              src={mediaSrc(viewer.url, 'image')}
+              alt={viewer.caption || 'Photo'}
+              className="mx-auto block max-h-[78vh] max-w-full bg-muted object-contain"
+            />
+            {viewer.caption && (
+              <DialogDescription className="border-t px-4 py-3 text-sm text-foreground">{viewer.caption}</DialogDescription>
+            )}
+          </DialogContent>
+        )}
+      </Dialog>
     </div>
   );
 }
