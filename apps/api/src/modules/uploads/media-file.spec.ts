@@ -19,11 +19,16 @@ import { mkdtempSync, writeFileSync, mkdirSync, existsSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { NotFoundException } from '@nestjs/common';
+import { Controller, Get, NotFoundException } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
+import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 
 import { LocalStorageAdapter } from './local-storage.adapter';
 import { extensionForMime, UploadsService } from './uploads.service';
 import { MediaFileController } from './media-file.controller';
+import { STORAGE_ADAPTER } from './storage.interface';
 
 const UUID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 
@@ -252,5 +257,42 @@ describe('MediaFileController never serves a call recording or an announcement',
     const storage = { read: vi.fn() };
     await expect(new MediaFileController(storage as any).getFile(folder, name, makeReply())).rejects.toBeInstanceOf(NotFoundException);
     expect(storage.read).not.toHaveBeenCalled();
+  });
+});
+
+@Controller('other')
+class OtherController {
+  @Get()
+  ok() {
+    return 'ok';
+  }
+}
+
+describe('MediaFileController and the global rate limit', () => {
+  // A send of an upload fetches it from this API, from the API's own address, and the chat loads each picture through
+  // it. Under the global limit (120 a minute per route and address) sends past it answered 400.
+  it('serves past the limit, which the other routes still keep', async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: 2 }])],
+      controllers: [MediaFileController, OtherController],
+      providers: [
+        { provide: APP_GUARD, useClass: ThrottlerGuard },
+        { provide: STORAGE_ADAPTER, useValue: { read: async () => Buffer.from('PNGDATA') } },
+      ],
+    }).compile();
+    const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
+    await app.init();
+    await app.getHttpAdapter().getInstance().ready();
+    const statuses = async (url: string) => {
+      const codes: number[] = [];
+      for (let i = 0; i < 3; i++) codes.push((await app.inject({ method: 'GET', url })).statusCode);
+      return codes;
+    };
+    try {
+      expect(await statuses(`/uploads/file/media/${UUID}.png`)).toEqual([200, 200, 200]);
+      expect(await statuses('/other')).toEqual([200, 200, 429]);
+    } finally {
+      await app.close();
+    }
   });
 });

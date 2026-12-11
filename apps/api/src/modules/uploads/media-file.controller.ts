@@ -18,12 +18,20 @@
 //   It is a deliberate trade: media the operator is already sending out over
 //   WhatsApp, reachable by anyone holding an unguessable URL.
 //
+// WHY IT IS NOT RATE LIMITED
+//   A send of an upload fetches it here, from this API's own address (the
+//   worker's with ENGINE_HOST=worker), and the dashboard's chat loads each
+//   picture through here. Under the global 120 a minute per route and address,
+//   sends past that answered 400 and pictures failed to load. What a limit
+//   would stop here is guessing, and a v4 uuid already rules that out.
+//
 // It lives in its own controller because UploadsController carries a
 // class-level JwtOrApiKeyGuard and this repo has no @Public() escape hatch —
 // a second controller is a smaller change than introducing one.
 
 import { Controller, Get, Inject, NotFoundException, Param, Res } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
 import type { FastifyReply } from 'fastify';
 import { STORAGE_ADAPTER, type IStorageAdapter } from './storage.interface';
 
@@ -51,6 +59,7 @@ const SAFE_TYPES: Record<string, string> = {
 
 @ApiExcludeController()
 @Controller('uploads')
+@SkipThrottle()
 export class MediaFileController {
   constructor(
     @Inject(STORAGE_ADAPTER)

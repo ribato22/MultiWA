@@ -26,6 +26,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
+import { fixMediaUrl } from '@/lib/media-url';
 import {
   Check,
   CheckCheck,
@@ -69,24 +70,6 @@ const formatPhone = (phone: string) => {
     return `+${cleaned.slice(0, 2)} ${cleaned.slice(2, 5)}-${cleaned.slice(5, 9)}-${cleaned.slice(9)}`;
   }
   return cleaned;
-};
-
-// Fix media URLs that use Docker-internal hostname
-const fixMediaUrl = (url?: string): string => {
-  if (!url) return '';
-  // Replace Docker-internal minio hostname with localhost
-  const normalized = url.replace(/http:\/\/minio:9000/g, 'http://localhost:9000');
-  // Allowlist http/https only: message content.url is user-controlled, so a
-  // `javascript:`/`data:`/`vbscript:` URL rendered into an <a href> (document
-  // links / window.open) would be stored XSS in the admin origin. Reject anything
-  // else. A relative path resolves against the base and stays same-origin.
-  try {
-    const p = new URL(normalized, 'http://localhost');
-    if (p.protocol !== 'http:' && p.protocol !== 'https:') return '';
-  } catch {
-    return '';
-  }
-  return normalized;
 };
 
 // Inbound media is stored inline as a base64 data URL (engine-runtime applyInboundMedia), which
