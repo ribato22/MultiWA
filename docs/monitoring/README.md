@@ -116,7 +116,7 @@ actually took MultiWA down and were invisible until a human noticed:
 |---|---|---|
 | `MultiWAApiDown` / `MultiWAWorkerDown` | scrape target unreachable | critical |
 | `WhatsAppAllProfilesDisconnected` | `multiwa_connected_profiles == 0` for 3m | critical |
-| `WhatsAppSendingStalled` | a profile is connected but **0 sends for 20m** (the "sending dead" incident) | critical |
+| `WhatsAppSendingStalled` | a profile is connected, and for 15m every send tried **fails or times out** while none goes out (the "sending dead" incident); a quiet spell with nothing to send does not fire it | critical |
 | `WhatsAppHighSendFailureRate` | send failure ratio > 20% for 10m (3 failures, below 10 sends in 10m) | warning |
 | `WhatsAppSendsRefused` | the send gate refused a send for a daily cap or the cold circuit (any, in 15m) | warning |
 | `WhatsAppSendTimeouts` | more than 2 sends ran past `SEND_TIMEOUT_MS` in 15m | warning |

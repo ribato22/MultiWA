@@ -58,14 +58,25 @@ groups:
           description: "multiwa_connected_profiles has been 0 for over 3 minutes — the gateway can neither send nor receive. Check the engine/session state."
 
       # The exact 'sending dead' incident: a profile is connected (so we still
-      # receive) but nothing goes out — the engine send path is wedged.
+      # receive), sends keep being tried, and none goes out: each fails, or hangs
+      # until SEND_TIMEOUT. A quiet spell with nothing to send is not this, nor is
+      # a short run of failures (a few bad numbers): the tries must go on failing
+      # for 15 minutes. `on()` matches the sums, which have no labels, with the
+      # gauge, which carries the scrape's job and instance; `or vector(0)` stands
+      # in for a counter that has no series yet, as after a restart.
       - alert: WhatsAppSendingStalled
-        expr: (sum(rate(multiwa_messages_sent_total[10m])) == 0) and (multiwa_connected_profiles > 0)
-        for: 20m
+        expr: |
+          (
+            (sum(increase(multiwa_messages_failed_total[10m])) or vector(0))
+              + (sum(increase(multiwa_send_gate_rejections_total{reason="SEND_TIMEOUT"}[10m])) or vector(0))
+          ) > 0
+          and on() (sum(increase(multiwa_messages_sent_total[10m])) or vector(0)) == 0
+          and on() sum(multiwa_connected_profiles) > 0
+        for: 15m
         labels: { severity: critical }
         annotations:
           summary: "Outgoing WhatsApp messages have stalled"
-          description: "A profile is connected but no messages have been sent for 20 minutes — the engine send path may be wedged (e.g. a stale pinned WhatsApp Web version). Sends fail while receives keep working."
+          description: "A profile is connected, but for 15 minutes every send tried has failed or timed out and none has gone out: the engine send path may be wedged (e.g. a stale pinned WhatsApp Web version). Sends fail while receives keep working."
 
       - alert: WhatsAppHighSendFailureRate
         expr: |
