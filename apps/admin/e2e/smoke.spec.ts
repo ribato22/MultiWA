@@ -12,3 +12,10 @@ test('pages let this origin use the microphone and the camera, never a frame of 
   expect(res?.headers()['permissions-policy']).toContain('microphone=(self)');
   expect(res?.headers()['permissions-policy']).toContain('camera=(self)');
 });
+
+// next/image shows only the dashboard's own files. With any https host allowed, /_next/image fetched any URL for
+// anyone, signed in or not: a free proxy into the network the dashboard sits in.
+test("the image optimizer serves this dashboard's own files, and fetches from no other host", async ({ request }) => {
+  expect((await request.get('/_next/image?url=%2Flogo.png&w=64&q=75')).status()).toBe(200);
+  expect((await request.get('/_next/image?url=https%3A%2F%2Fexample.com%2Fphoto.png&w=64&q=75')).status()).toBe(400);
+});
