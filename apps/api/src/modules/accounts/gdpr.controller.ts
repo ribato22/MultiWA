@@ -1,13 +1,16 @@
 // MultiWA Gateway - GDPR Compliance Controller
 // apps/api/src/modules/accounts/gdpr.controller.ts
 
-import { Controller, Get, Delete, Req, UseGuards, Logger, UnauthorizedException, ForbiddenException } from '@nestjs/common';
+import { Body, Controller, Get, Delete, Req, UseGuards, Logger, UnauthorizedException, ForbiddenException } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { ADMIN_ROLES, ANY_ROLES } from '../auth/roles';
 import { ApiAuthErrors, ApiNotFound } from '../../common/decorators/api-responses';
 import { prisma } from '@multiwa/database';
+import { AuthService } from '../auth/auth.service';
+import { PasswordConfirmDto } from '../auth/dto';
+import { AuditAction, AuditService } from '../audit/audit.service';
 
 /**
  * GDPR-compliant data export and account deletion endpoints.
@@ -20,6 +23,11 @@ import { prisma } from '@multiwa/database';
 @Controller('account')
 export class GdprController {
   private readonly logger = new Logger(GdprController.name);
+
+  constructor(
+    private readonly auth: AuthService,
+    private readonly audit: AuditService,
+  ) {}
 
   /**
    * Right to Access — Export all personal data as JSON.
@@ -240,17 +248,18 @@ export class GdprController {
   @ApiOperation({
     summary: 'Delete account and all data (GDPR Art. 17)',
     description:
-      'Irreversibly erases the authenticated user and their push subscriptions, notifications, audit logs, sessions, API keys, and role assignments. Remaining data cascades via FK constraints.',
+      "Irreversibly erases the authenticated user and their push subscriptions, notifications, sessions, API keys, and role assignments; remaining data cascades via FK constraints. Asks for the user's password, as DELETE /auth/account does. The organization's audit log keeps its rows, which no longer name the user, and records the erasure.",
   })
   @ApiResponse({ status: 200, description: 'Account and all data permanently deleted' })
+  @ApiResponse({ status: 400, description: 'Password incorrect' })
   @ApiResponse({ status: 403, description: 'An owner: owners delete their account with DELETE /auth/account' })
   @ApiResponse({ status: 404, description: 'User not found' })
   @ApiNotFound('User')
-  async deleteAccount(@Req() req: any) {
+  async deleteAccount(@Req() req: any, @Body() body: PasswordConfirmDto) {
     const userId = req.user?.id;
     // Fail closed: every deleteMany below filters by { userId }. With an undefined
     // userId, Prisma drops the filter (WHERE 1=1) and would erase EVERY user's push
-    // subscriptions/notifications/audit logs/sessions/API keys. The auth guard already
+    // subscriptions/notifications/sessions/API keys. The auth guard already
     // guarantees a user id, but this operation is IRREVERSIBLE, so we double-check.
     if (!userId) {
       throw new UnauthorizedException('Authenticated user id is required');
@@ -260,7 +269,20 @@ export class GdprController {
     if (req.user.role === 'owner') {
       throw new ForbiddenException('An owner deletes their account with DELETE /auth/account, which deletes the organization too');
     }
+    // As DELETE /auth/account: the password again, so a stolen token or an unattended session cannot erase the account.
+    await this.auth.confirmPassword(userId, body?.password ?? '');
     this.logger.warn(`GDPR account deletion requested by user ${userId}`);
+
+    // The audit log is the organization's record, and keeps its rows: deleting the user sets their userId to null
+    // (onDelete: SetNull), so none names them. The erasure is recorded before anything goes: no record, no erasure.
+    await this.audit.log({
+      ...AuditService.fromRequest(req),
+      action: AuditAction.ACCOUNT_DELETE,
+      organizationId: req.user.organizationId,
+      resourceType: 'user',
+      resourceId: userId,
+      metadata: { role: req.user.role },
+    });
 
     const deletionLog: Record<string, number> = {};
 
@@ -272,23 +294,19 @@ export class GdprController {
     const notifResult = await prisma.notification.deleteMany({ where: { userId } });
     deletionLog.notifications = notifResult.count;
 
-    // 3. Audit logs
-    const auditResult = await prisma.auditLog.deleteMany({ where: { userId } });
-    deletionLog.auditLogs = auditResult.count;
-
-    // 4. Sessions
+    // 3. Sessions
     const sessionResult = await prisma.session.deleteMany({ where: { userId } });
     deletionLog.sessions = sessionResult.count;
 
-    // 5. API keys
+    // 4. API keys
     const apiKeyResult = await prisma.apiKey.deleteMany({ where: { userId } });
     deletionLog.apiKeys = apiKeyResult.count;
 
-    // 6. User roles
+    // 5. User roles
     const roleResult = await prisma.userRole.deleteMany({ where: { userId } });
     deletionLog.userRoles = roleResult.count;
 
-    // 7. Delete user record (other data cascades via FK constraints)
+    // 6. Delete user record (other data cascades via FK constraints)
     await prisma.user.delete({ where: { id: userId } });
     deletionLog.user = 1;
 

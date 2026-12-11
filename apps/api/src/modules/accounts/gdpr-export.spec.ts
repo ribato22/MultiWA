@@ -20,7 +20,7 @@ describe('GdprController.exportData', () => {
       links: [{ id: 'l-1', phone: '6281100000001' }], notes: [{ id: 'n-1', body: 'Prefers a call after 16:00' }],
     }];
     customerFindMany.mockResolvedValue(customers);
-    const exported: any = await new GdprController().exportData({ user: { id: 'u1', organizationId: 'org-1' } });
+    const exported: any = await new GdprController({} as any, {} as any).exportData({ user: { id: 'u1', organizationId: 'org-1' } });
     expect(customerFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: { organizationId: 'org-1' } }));
     expect(customerFindMany.mock.calls[0][0].select).toMatchObject({
       externalId: true, displayName: true, tags: true, manualFields: true,

@@ -105,7 +105,7 @@ export class UpdatePreferencesDto {
   @ApiPropertyOptional() @IsOptional() @IsBoolean() pushNotifications?: boolean;
 }
 
-/** The account's password, asked again before a step that weakens the sign-in (turning 2FA off, new backup codes). */
+/** The account's password, asked again before a step that weakens the sign-in or erases the account (turning 2FA off, new backup codes, GDPR erasure). */
 export class PasswordConfirmDto {
   @ApiProperty({ description: "The signed-in user's current password" })
   @IsString()

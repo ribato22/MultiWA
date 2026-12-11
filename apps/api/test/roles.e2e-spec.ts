@@ -280,6 +280,30 @@ describe('Roles (e2e)', () => {
     });
   });
 
+  it('a member erases their account only with their password, and the audit log keeps their trail', async () => {
+    const email = `${tag}-leaver@test.local`;
+    const added = await send('POST', '/organizations/members', owner, { email, name: 'leaver', role: 'member' });
+    expect(added.statusCode).toBe(201);
+    const password = added.json().temporaryPassword;
+    const leaver = await session('/auth/login', { email, password });
+    expect((await send('POST', '/api-keys', leaver, { name: `${tag} leaver key` })).statusCode).toBe(201);
+    const trail = await vi.waitFor(async () => {
+      const rows = await prisma.auditLog.findMany({ where: { userId: leaver.user.id }, select: { id: true } });
+      expect(rows.length).toBeGreaterThan(0); // the audit interceptor writes after the answer
+      return rows.map((row) => row.id);
+    });
+
+    expect((await send('DELETE', '/account/delete', leaver)).statusCode).toBe(400);
+    expect((await send('DELETE', '/account/delete', leaver, { password: 'not-the-password' })).statusCode).toBe(400);
+    expect(await prisma.user.count({ where: { id: leaver.user.id } })).toBe(1);
+
+    expect((await send('DELETE', '/account/delete', leaver, { password })).statusCode).toBe(200);
+    expect(await prisma.user.count({ where: { id: leaver.user.id } })).toBe(0);
+    expect(await prisma.auditLog.count({ where: { id: { in: trail }, userId: null } })).toBe(trail.length);
+    const erasure = await prisma.auditLog.findFirstOrThrow({ where: { action: 'auth.account_delete', resourceId: leaver.user.id } });
+    expect(erasure).toMatchObject({ userId: null, organizationId: owner.user.organizationId });
+  });
+
   it('registration closes unless ALLOW_REGISTRATION=true', async () => {
     const before = process.env.ALLOW_REGISTRATION;
     process.env.ALLOW_REGISTRATION = 'false';
