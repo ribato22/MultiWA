@@ -277,7 +277,7 @@ An API key needs `messages:read` for the reads and `messages:write` for the chan
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/conversations` | List conversations |
+| `GET` | `/conversations` | List a profile's conversations, the latest first (`?profileId=`; `limit` up to 100, `offset`; `search` keeps those whose name, contact or number holds the text) |
 | `GET` | `/conversations/unread-count` | Total unread message count across the org |
 | `GET` | `/conversations/:id` | Get conversation |
 | `GET` | `/conversations/:id/messages` | List messages in conversation |

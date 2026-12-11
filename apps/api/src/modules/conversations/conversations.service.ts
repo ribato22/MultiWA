@@ -5,6 +5,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
 import { GroupsService } from '../groups/groups.service';
 import { clampMessagePage, pageSize } from '../../common/page-size';
+import { likeLiteral } from '../../common/like-literal';
 
 @Injectable()
 export class ConversationsService {
@@ -41,11 +42,25 @@ export class ConversationsService {
     type?: string;
     limit?: number;
     offset?: number;
+    search?: string;
   }) {
     const where: any = { profileId };
     
     if (options.type) {
       where.type = options.type;
+    }
+
+    // The chats whose name, contact or number holds the text typed: a list stops at 100, a search finds an older chat.
+    const search = typeof options.search === 'string' ? options.search.trim() : '';
+    if (search) {
+      const text = likeLiteral(search);
+      where.OR = [
+        { name: { contains: text, mode: 'insensitive' } },
+        { jid: { contains: text } },
+        { contact: { name: { contains: text, mode: 'insensitive' } } },
+        { contact: { whatsappName: { contains: text, mode: 'insensitive' } } },
+        { contact: { phone: { contains: text } } },
+      ];
     }
 
     const [conversations, total] = await Promise.all([

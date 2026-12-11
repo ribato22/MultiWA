@@ -32,13 +32,15 @@ export class ConversationsController {
   @ApiQuery({ name: 'type', required: false, enum: ['user', 'group', 'broadcast'] })
   @ApiQuery({ name: 'limit', required: false })
   @ApiQuery({ name: 'offset', required: false })
+  @ApiQuery({ name: 'search', required: false, description: "Only the chats whose name, contact's name or number holds this text (case-insensitive)." })
   async findAll(
     @Query('profileId') profileId: string,
     @Query('type') type?: string,
     @Query('limit') limit?: number,
     @Query('offset') offset?: number,
+    @Query('search') search?: string,
   ) {
-    return this.service.findAll(profileId, { type, limit, offset });
+    return this.service.findAll(profileId, { type, limit, offset, search });
   }
 
   // NOTE: must be declared BEFORE @Get(':id') so the literal path isn't captured by :id.
