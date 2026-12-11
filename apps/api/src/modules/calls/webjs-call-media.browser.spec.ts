@@ -115,8 +115,19 @@ describe('call media in a real browser (fake WhatsApp Web)', () => {
       const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
       const buf = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(bytes.buffer);
       const rms = (x: Float32Array) => { let s = 0; for (const v of x) s += v * v; return Math.sqrt(s / x.length); };
-      // amplitude of one frequency (single-bin DFT), to tell WHICH tone sits in WHICH channel
-      const tone = (x: Float32Array, hz: number) => { const w = (2 * Math.PI * hz) / buf.sampleRate; let re = 0, im = 0; for (let i = 0; i < x.length; i++) { re += x[i] * Math.cos(w * i); im -= x[i] * Math.sin(w * i); } return Math.hypot(re, im) / x.length; };
+      // amplitude of one frequency (single-bin DFT), to tell WHICH tone sits in WHICH channel. It is the mean over 50 ms
+      // windows (whole cycles of 440, 660 and 880 Hz), not one DFT of the whole recording: a glitch of the capture on a
+      // loaded CI runner shifts the tone's phase, and a whole-recording DFT then cancels the tone against itself.
+      const tone = (x: Float32Array, hz: number) => {
+        const n = Math.round(buf.sampleRate / 20), w = (2 * Math.PI * hz) / buf.sampleRate;
+        let sum = 0, windows = 0;
+        for (let s = 0; s + n <= x.length; s += n, windows++) {
+          let re = 0, im = 0;
+          for (let i = 0; i < n; i++) { re += x[s + i] * Math.cos(w * i); im -= x[s + i] * Math.sin(w * i); }
+          sum += Math.hypot(re, im) / n;
+        }
+        return windows ? sum / windows : 0;
+      };
       const L = buf.getChannelData(0), R = buf.getChannelData(1);
       return {
         channels: buf.numberOfChannels, left: rms(L), right: rms(R),
@@ -844,7 +855,7 @@ describe('call media in a real browser (fake WhatsApp Web)', () => {
       expect(stop.durationMs).toBeGreaterThan(1200); // at least CALL1's announcement
       expect(stop.durationMs).toBeLessThan(ended + 1500); // up to the end, not up to this stop, about 2.5 s later
       const ch = await analyze(Buffer.concat(got));
-      expect(ch.l440).toBeGreaterThan(0.1); // CALL1's caller was recorded...
+      expect(ch.l440, JSON.stringify(ch)).toBeGreaterThan(0.1); // CALL1's caller was recorded...
       expect(ch.r660).toBeGreaterThan(0.05); // ...and its announcement
       expect(ch.l880).toBeLessThan(0.02); // nothing of the next call, on either channel
       expect(ch.r880).toBeLessThan(0.02);
