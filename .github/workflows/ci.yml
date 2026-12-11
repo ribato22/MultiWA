@@ -242,6 +242,11 @@ jobs:
       - name: Run SDK tests
         run: pnpm --filter @multiwa/sdk test
 
+      # Chatwoot bridge (pure — MultiWA and Chatwoot are a local fake server): it acts
+      # only on a webhook its sender signed, and never sends a private note.
+      - name: Run Chatwoot bridge tests
+        run: pnpm --filter @multiwa/chatwoot-bridge test
+
       # Worker unit tests (pure — prisma/engine deps mocked, no DB/Redis needed).
       - name: Run worker tests (with coverage gate)
         run: pnpm --filter @multiwa/worker run test:cov
