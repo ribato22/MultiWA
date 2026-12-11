@@ -14,8 +14,8 @@ export class MultiWAApi implements ICredentialType {
       name: 'apiUrl',
       type: 'string',
       default: '',
-      placeholder: 'https://multiwa.example.com/api',
-      description: 'The URL of your MultiWA API instance',
+      placeholder: 'https://multiwa.example.com/api/v1',
+      description: "Your MultiWA API's base URL, which ends with /api/v1",
       required: true,
     },
     {
@@ -26,7 +26,7 @@ export class MultiWAApi implements ICredentialType {
         password: true,
       },
       default: '',
-      description: 'Your MultiWA API key',
+      description: 'A MultiWA API key: messages:write to send, webhooks:read and webhooks:write for the trigger',
       required: true,
     },
     {
@@ -34,7 +34,7 @@ export class MultiWAApi implements ICredentialType {
       name: 'defaultProfileId',
       type: 'string',
       default: '',
-      description: 'Default WhatsApp profile ID to use (optional)',
+      description: "The trigger's profile when the trigger names none (optional)",
     },
   ];
 }

@@ -1,10 +1,12 @@
 import {
+  IDataObject,
   IExecuteFunctions,
   INodeExecutionData,
   INodeType,
   INodeTypeDescription,
   NodeOperationError,
 } from 'n8n-workflow';
+import { multiwaApiRequest } from './GenericFunctions';
 
 export class MultiWA implements INodeType {
   description: INodeTypeDescription = {
@@ -287,10 +289,6 @@ export class MultiWA implements INodeType {
     const items = this.getInputData();
     const returnData: INodeExecutionData[] = [];
 
-    const credentials = await this.getCredentials('multiWAApi');
-    const apiUrl = credentials.apiUrl as string;
-    const apiKey = credentials.apiKey as string;
-
     for (let i = 0; i < items.length; i++) {
       try {
         const operation = this.getNodeParameter('operation', i) as string;
@@ -350,16 +348,7 @@ export class MultiWA implements INodeType {
             throw new NodeOperationError(this.getNode(), `Unknown operation: ${operation}`);
         }
 
-        const response = await this.helpers.request({
-          method: 'POST',
-          uri: `${apiUrl}${endpoint}`,
-          headers: {
-            'X-API-Key': apiKey,
-            'Content-Type': 'application/json',
-          },
-          body,
-          json: true,
-        });
+        const response = await multiwaApiRequest.call(this, 'POST', endpoint, body as IDataObject);
 
         returnData.push({
           json: response,

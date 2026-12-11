@@ -578,6 +578,9 @@ importers:
       n8n-workflow:
         specifier: ^1.120.37
         version: 1.120.37
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
       typescript:
         specifier: ^5.0.0
         version: 5.9.3

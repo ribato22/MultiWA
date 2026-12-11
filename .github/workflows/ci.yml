@@ -247,6 +247,9 @@ jobs:
       - name: Run Chatwoot bridge tests
         run: pnpm --filter @multiwa/chatwoot-bridge test
 
+      - name: Run n8n node tests
+        run: pnpm --filter n8n-nodes-multiwa test
+
       # Worker unit tests (pure — prisma/engine deps mocked, no DB/Redis needed).
       - name: Run worker tests (with coverage gate)
         run: pnpm --filter @multiwa/worker run test:cov
