@@ -18,7 +18,7 @@ Credentials go in the handshake, as one of:
 - **JWT** — the `accessToken` from `POST /api/v1/auth/login`: `auth: { token }`, an `Authorization: Bearer <token>` header, or `?token=`.
 - **API key** — `auth: { apiKey }`, an `X-API-Key` header, or `?apiKey=`.
 
-The user must be active, a JWT's login session must still be live (as on the REST API, logging out or revoking the session ends it), and an API key must not have expired. API-key scopes are not checked here, except that a key with a scope list needs `profiles:write` for the pairing QR (8.3); any valid key of the organization can listen to the rest.
+The user must be active, a JWT's login session must still be live (as on the REST API, logging out or revoking the session ends it), and an API key must not have expired. An API key with a scope list gets only the events it could read over the REST API (8.2).
 
 A socket without valid credentials is accepted and then disconnected at once: the client sees `connect`, then `disconnect` with the reason `io server disconnect`. Socket.IO does not reconnect by itself after that reason; call `socket.connect()` once the credentials are fixed. The token itself is only checked in the handshake, so pass `auth` as a function when you use JWTs: every reconnect then sends the current token instead of an expired one.
 
@@ -43,7 +43,16 @@ Events are sent per profile, to the sockets that joined it. After every `connect
 | `join` (alias `subscribe:profile`) | `{ "profileId": "…" }` | `{ "success": true, "profileId": "…" }`, or `{ "success": false, "error": "Forbidden" }` when the profile is not in your organization, or `{ "success": false, "error": "Unavailable" }` when the server could not check the credentials (join again after the next `connect`) |
 | `unsubscribe:profile` | `{ "profileId": "…" }` | `{ "success": true, "profileId": "…" }` |
 
-A joined socket receives every event of that profile (you cannot pick events), except the pairing QR, which reaches owners and admins only. Socket.IO keeps the connection alive itself, so there is no application-level ping.
+A joined socket receives every event of that profile that its credentials may read; you cannot pick events. A dashboard sign-in, and an API key with no scope list or with `*`, get them all, except the pairing QR, which reaches owners and admins only. An API key with a scope list gets an event only with the scope its REST read needs. The join succeeds either way:
+
+| Events | Scope the API key needs |
+|--------|-------------------------|
+| `message`, `message:ack` | `messages:read` |
+| `connection:status` | `profiles:read` |
+| `qr:update` | `profiles:write`, and the key's user is an owner or admin |
+| `call:update` | No scope list, or `*`: `GET /calls` takes no scope either |
+
+Socket.IO keeps the connection alive itself, so there is no application-level ping.
 
 ---
 

@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **A socket gets only the events its API key may read.** A key with a scope list got every event of a profile it joined on `/ws`, each incoming message's content included, so a send-only key could read every chat as it came in. Each event now needs the scope its REST read needs: `message` and `message:ack` need `messages:read`, `connection:status` needs `profiles:read`, and `call:update` needs a key with no scope list or `*`, as `GET /calls` does. A dashboard sign-in, and a key with no scope list or `*`, get every event as before. An integration that reads messages from the socket with a scoped key needs `messages:read` on that key.
 - **The Chatwoot bridge acts only on signed webhooks.** `packages/chatwoot-bridge` sent the text of any request to `/webhook/chatwoot` as a WhatsApp message from the business number, to the number named in that request, so anyone who could reach the bridge could send as you. Anyone could also post made-up incoming messages into Chatwoot through `/webhook/multiwa`, and an agent's private note went to the customer like a reply. The bridge now needs `MULTIWA_WEBHOOK_SECRET` and `CHATWOOT_WEBHOOK_SECRET`, does not start without them, and acts only on a webhook signed with them (`X-MultiWA-Signature`, `X-Chatwoot-Signature`) in the last 5 minutes. It never sends a private note, nor a reply in another inbox. Its default `MULTIWA_URL` is now `http://localhost:3333/api/v1`, where the API answers.
 
 ## [2.2.1] - 2026-12-11
