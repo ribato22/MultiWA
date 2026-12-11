@@ -276,11 +276,11 @@ If you need verified business messaging at scale, approved message templates or 
 
 ## Deploy to production
 
-Start from the production template, set its secrets (`JWT_SECRET`, `JWT_REFRESH_SECRET`, `ENCRYPTION_KEY`, `DB_PASSWORD`), and start the full stack:
+Start from the production template and set its secrets (`JWT_SECRET`, `JWT_REFRESH_SECRET`, `ENCRYPTION_KEY`, `DB_PASSWORD`, `REDIS_PASSWORD`). Then start the production stack, where only the reverse proxy publishes ports and every container's logs are rotated:
 
 ```bash
 cp .env.production.example .env
-docker compose --profile full up -d --build
+docker compose -f docker-compose.production.yml up -d --build
 ```
 
 The [Docker deployment guide](docs/16-deployment-docker.md) covers HTTPS, the reverse proxy and updates. Before you go live, read the [hardening checklist](SECURITY.md#hardening-a-self-hosted-server).
