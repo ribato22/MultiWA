@@ -35,6 +35,9 @@
     <symbol id="i-braces" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></g></symbol>
     <symbol id="i-webhook" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2"/><path d="m6 17 3.13-5.78c.53-.97.1-2.18-.5-3.1a4 4 0 1 1 6.89-4.06"/><path d="m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8"/></g></symbol>
     <symbol id="i-radio" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></g></symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></g></symbol>
+    <symbol id="i-workflow" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></g></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M5 12h14M12 5v14"/></symbol>
     <symbol id="i-package" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7"/><path d="m7.5 4.27 9 5.15"/></g></symbol>
   </svg>
 
@@ -46,6 +49,7 @@
           <li class="nav-wide"><a href="#api">API</a></li>
           <li class="nav-wide"><a href="#features">Features</a></li>
           <li class="nav-wide"><a href="#self-host">Self-hosting</a></li>
+          <li class="nav-wide"><a href="#faq">FAQ</a></li>
           <li><a href="docs/">Docs</a></li>
         </ul>
       </nav>
@@ -59,7 +63,7 @@
   <main id="main">
     <section class="hero" aria-labelledby="hero-title">
       <div class="wrap">
-        <h1 id="hero-title"><span>One API for your WhatsApp numbers.</span> <span class="dim">One inbox for your team.</span></h1>
+        <h1 id="hero-title"><span>One API for your WhatsApp numbers.</span> <span class="accent">One inbox for your team.</span></h1>
         <p class="lead">MultiWA links your numbers as WhatsApp Web devices, puts them behind a REST API, and gives your team one dashboard for every chat and call. Self-hosted, open source, MIT.</p>
         <div class="actions">
           <a class="btn btn-primary" href="docs/getting-started/quick-start">Get started<svg class="icon icon-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></a>
@@ -191,15 +195,44 @@ $result = $client-&gt;messages()-&gt;sendText(
               <p class="res-note">Then <code>message.sent</code>, <code>message.delivered</code> and <code>message.read</code> arrive as webhooks.</p>
             </div>
           </div>
-          <p class="console-note"><code>GET /api/v1/profiles</code> lists your numbers and their IDs. Install: <code>npm install @multiwa/sdk</code> · <code>pip install multiwa</code> · <code>composer require multiwa/multiwa-php</code></p>
+          <p class="console-note"><code>GET /api/v1/profiles</code> lists your numbers and their IDs.</p>
         </div>
 
-        <ul class="facts">
-          <li><h3><svg class="icon" aria-hidden="true"><use href="#i-braces"/></svg>REST with OpenAPI</h3><p>Text, images, video, audio, documents, locations, contacts, polls, reactions and replies, sent now or scheduled.</p></li>
-          <li><h3><svg class="icon" aria-hidden="true"><use href="#i-webhook"/></svg>Webhooks you can verify</h3><p>Signed with HMAC-SHA256 and retried from a durable queue.</p></li>
-          <li><h3><svg class="icon" aria-hidden="true"><use href="#i-radio"/></svg>Realtime events</h3><p>Messages and status changes over Socket.IO.</p></li>
-          <li><h3><svg class="icon" aria-hidden="true"><use href="#i-package"/></svg>SDKs</h3><p>TypeScript, Python and PHP, and a community node for n8n.</p></li>
-        </ul>
+        <div class="kit">
+          <div class="kit-head">
+            <h3 id="kit-title">SDKs and integrations</h3>
+            <p>Signed webhooks and Socket.IO events reach anything else you run.</p>
+          </div>
+          <table class="kit-list" aria-labelledby="kit-title">
+            <tbody>
+              <tr>
+                <th scope="row"><a href="https://github.com/ribato22/MultiWA/tree/main/packages/sdk">TypeScript</a></th>
+                <td><code id="get-ts">npm install @multiwa/sdk</code></td>
+                <td><button class="copy" type="button" data-copy="get-ts" aria-label="Copy the TypeScript install command"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></td>
+              </tr>
+              <tr>
+                <th scope="row"><a href="docs/sdks/python-sdk">Python</a></th>
+                <td><code id="get-py">pip install multiwa</code></td>
+                <td><button class="copy" type="button" data-copy="get-py" aria-label="Copy the Python install command"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></td>
+              </tr>
+              <tr>
+                <th scope="row"><a href="docs/sdks/php-sdk">PHP</a></th>
+                <td><code id="get-php">composer require multiwa/multiwa-php</code></td>
+                <td><button class="copy" type="button" data-copy="get-php" aria-label="Copy the PHP install command"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></td>
+              </tr>
+              <tr>
+                <th scope="row"><a href="docs/sdks/n8n-integration">n8n</a></th>
+                <td><code id="get-n8n">n8n-nodes-multiwa</code><span class="kit-note">In n8n: Settings, Community nodes</span></td>
+                <td><button class="copy" type="button" data-copy="get-n8n" aria-label="Copy the n8n package name"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button></td>
+              </tr>
+              <tr>
+                <th scope="row"><a href="https://github.com/ribato22/MultiWA/tree/main/packages/chatwoot-bridge">Chatwoot</a></th>
+                <td><span class="kit-note">A bridge that carries chats to Chatwoot and the agents' replies back</span></td>
+                <td></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <p class="section-more"><a class="more" href="docs/api/api-specification">Read the API reference<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></p>
       </div>
     </section>
@@ -259,7 +292,50 @@ $result = $client-&gt;messages()-&gt;sendText(
       </div>
     </section>
 
-    <section id="self-host" class="section band" aria-labelledby="ops-title">
+    <section class="section band" aria-labelledby="caps-title">
+      <div class="wrap">
+        <header class="section-head">
+          <h2 id="caps-title">Everything ships in the open-source release.</h2>
+          <p>There is no paid edition: the API, the team inbox and the automation are all MIT licensed.</p>
+        </header>
+        <div class="caps">
+          <div class="caps-col">
+            <h3><svg class="icon" aria-hidden="true"><use href="#i-braces"/></svg>API gateway</h3>
+            <ul class="checks">
+              <li>Many numbers behind one REST API, with an OpenAPI reference</li>
+              <li>Text, media, documents, locations, contacts, polls, reactions and replies, sent now or scheduled</li>
+              <li>Webhooks signed with HMAC-SHA256 and retried from a durable queue</li>
+              <li>Realtime events over Socket.IO</li>
+              <li>Scoped API keys for your services, JWT sign-in for people</li>
+              <li>SDKs for TypeScript, Python and PHP, and an n8n node</li>
+            </ul>
+          </div>
+          <div class="caps-col">
+            <h3><svg class="icon" aria-hidden="true"><use href="#i-inbox"/></svg>Team inbox</h3>
+            <ul class="checks">
+              <li>Live chat for every number, with history, media and unread counts</li>
+              <li>A customer profile beside each chat: live data from your own system, notes and tags</li>
+              <li>Voice and video calls answered in the browser, when you switch them on</li>
+              <li>Optional call recording the caller is told about, with audited playback</li>
+              <li>Call history with a follow-up queue and missed-call alerts</li>
+              <li>Contacts with tags</li>
+            </ul>
+          </div>
+          <div class="caps-col">
+            <h3><svg class="icon" aria-hidden="true"><use href="#i-workflow"/></svg>Automation and AI</h3>
+            <ul class="checks">
+              <li>A visual flow builder with triggers, conditions, webhooks, replies and tags</li>
+              <li>AI replies from your knowledge base, through any OpenAI-compatible API</li>
+              <li>Auto-replies and message templates</li>
+              <li>Broadcasts to a list of numbers, paced between messages</li>
+              <li>Scheduled messages</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="self-host" class="section" aria-labelledby="ops-title">
       <div class="wrap split">
         <header class="section-head">
           <h2 id="ops-title">Your server, your data.</h2>
@@ -276,7 +352,7 @@ $result = $client-&gt;messages()-&gt;sendText(
       </div>
     </section>
 
-    <section id="quick-start" class="section" aria-labelledby="qs-title">
+    <section id="quick-start" class="section band" aria-labelledby="qs-title">
       <div class="wrap">
         <header class="section-head">
           <h2 id="qs-title">Running in four commands.</h2>
@@ -310,7 +386,7 @@ $result = $client-&gt;messages()-&gt;sendText(
       </div>
     </section>
 
-    <section class="section section-fit" aria-labelledby="fit-title">
+    <section class="section" aria-labelledby="fit-title">
       <div class="wrap">
         <header class="section-head">
           <h2 id="fit-title">Is MultiWA right for you?</h2>
@@ -324,6 +400,41 @@ $result = $client-&gt;messages()-&gt;sendText(
             <h3>Choose Meta's platform when</h3>
             <p>You need verified business messaging at scale, approved message templates or support from Meta. MultiWA connects the way a linked device does, so WhatsApp can log out or block a number that breaks its rules. Use the official <a href="https://business.whatsapp.com/products/business-platform">WhatsApp Business Platform</a> instead.</p>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="section band" aria-labelledby="faq-title">
+      <div class="wrap split">
+        <header class="section-head">
+          <h2 id="faq-title">Questions, answered.</h2>
+          <p>Something else? Ask in <a href="https://github.com/ribato22/MultiWA/discussions">GitHub Discussions</a>.</p>
+        </header>
+        <div class="faq">
+          <details>
+            <summary>Can WhatsApp block a number I connect?<svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary>
+            <p>Yes. MultiWA links each number the way WhatsApp Web does, so WhatsApp can log out or block a number that breaks its terms, for example by sending unsolicited bulk messages. MultiWA paces sends and caps them per day for each number, and raises an alarm when a connected number stops receiving messages, but nothing can promise that a number stays connected.</p>
+          </details>
+          <details>
+            <summary>What does MultiWA cost?<svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary>
+            <p>Nothing. It is open source under the MIT License, every feature is in the same release, and there are no per-message fees. You pay for the server it runs on.</p>
+          </details>
+          <details>
+            <summary>What do I need to run it?<svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary>
+            <p>Docker with Docker Compose, on a server with at least 2 CPU cores, 2 GB of RAM and 10 GB of disk; for production, plan on 4 cores, 4 GB and 50 GB or more. Each number on the default engine runs its own browser, so memory grows with the number of linked numbers. See the <a href="docs/getting-started/requirements">requirements</a>.</p>
+          </details>
+          <details>
+            <summary>Which WhatsApp engines does it use?<svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary>
+            <p>whatsapp-web.js by default: it drives WhatsApp Web in a headless browser, and it is the engine MultiWA runs in production. Baileys, which needs no browser, can be picked for each number, but it is experimental.</p>
+          </details>
+          <details>
+            <summary>Where do messages and media live?<svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary>
+            <p>In your own PostgreSQL database, and media on the server's disk or in S3-compatible storage. There is no MultiWA cloud in between: your server talks to WhatsApp directly.</p>
+          </details>
+          <details>
+            <summary>How do I connect it to my own systems?<svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary>
+            <p>Call the REST API with a scoped API key, and receive signed webhooks or Socket.IO events. There are SDKs for TypeScript, Python and PHP, a community node for n8n, and a bridge that carries chats to and from Chatwoot.</p>
+          </details>
         </div>
       </div>
     </section>
@@ -511,7 +622,7 @@ $result = $client-&gt;messages()-&gt;sendText(
 
         // The parts below the hero arrive as they scroll in, each in its own way ("Arrivals" in style.css).
         // A part already on screen is left as it is, so nothing visible ever disappears.
-        const steps = { '.facts li': 70, '.spec div': 50, '.fit-card': 90, '.term .ln': 120 };
+        const steps = { '.caps-col': 90, '.kit-list tr': 60, '.spec div': 50, '.fit-card': 90, '.term .ln': 120 };
         Object.entries(steps).forEach(([selector, ms]) => {
           document.querySelectorAll(selector).forEach((el, i) => el.style.setProperty('--d', `${i * ms}ms`));
         });
@@ -520,7 +631,7 @@ $result = $client-&gt;messages()-&gt;sendText(
           entry.target.classList.add('in');
           seen.unobserve(entry.target);
         }), { rootMargin: '0px 0px -10% 0px' });
-        document.querySelectorAll('.console, .facts, .card, .spec, .term, .qs-side, .fit, .close-panel').forEach((el) => {
+        document.querySelectorAll('.console, .kit, .card, .caps, .spec, .term, .qs-side, .fit, .close-panel').forEach((el) => {
           if (el.getBoundingClientRect().top < innerHeight * 0.9) el.classList.add('in'); else seen.observe(el);
         });
         document.documentElement.classList.add('arrive');

@@ -169,7 +169,13 @@ const config: Config = {
       options: {
         fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif",
         themeCSS: readFileSync(new URL('./src/css/mermaid.css', import.meta.url), 'utf8'),
-        flowchart: {padding: 14, nodeSpacing: 36, rankSpacing: 52},
+        // ELK (@mermaid-js/layout-elk) routes every line in straight runs with rounded corners, where the default
+        // layout draws long curves that cross. Only this site uses it: GitHub draws the same docs/ sources with its own.
+        layout: 'elk',
+        elk: {nodePlacementStrategy: 'NETWORK_SIMPLEX', considerModelOrder: 'NODES_AND_EDGES'},
+        flowchart: {padding: 14, nodeSpacing: 36, rankSpacing: 52, curve: 'rounded'},
+        // Wider entities give the lines that meet one box room to land apart.
+        er: {minEntityWidth: 170},
         sequence: {mirrorActors: false, actorMargin: 48, messageMargin: 38, noteMargin: 12},
       },
     },

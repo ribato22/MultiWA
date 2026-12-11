@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Tidier lines in the docs' diagrams.** The docs site lays out its Mermaid diagrams with ELK, so each line runs straight with rounded corners where it used to curve across others. GitHub still draws the same `docs/` sources with its own layout. In the architecture overview, the API and the worker each draw one line to the data group, and the database diagram leaves out the line from a profile to its messages, since each message sits in one of that profile's conversations.
+- **More of MultiWA on the website.** A panel lists what the open-source release includes, in three columns: the API gateway, the team inbox, and automation and AI. A table gives the install command for each SDK and the n8n node, with Chatwoot beside them, and six questions are answered: whether WhatsApp can block a number, the cost, what it needs to run, the engines, where the data lives, and how to connect your own systems. The hero's window tilts into place as the page opens, and the docs home has the same faint grid and green light behind its title. Nothing moves for a visitor who asks for reduced motion.
+
+### Fixed
+
+- **The database page shows the schema as it is.** Its Message excerpt named fields that don't exist (`waMessageId`, `fromMe`, `contactId`), and its "Enums" section listed Prisma enums the schema doesn't have. The excerpts are now trimmed from `schema.prisma`, and a table lists the values of the profile status and engine and of the message direction and status.
+
 ## [2.2.0] - 2026-12-11
 
 ### Added

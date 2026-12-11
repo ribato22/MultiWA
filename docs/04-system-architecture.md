@@ -17,10 +17,10 @@ flowchart TB
         _Next.js + shadcn/ui_`"]
         api["`API
         _NestJS + Fastify, REST and Socket.IO_`"]
-        engines["`WhatsApp engines
-        _whatsapp-web.js, Baileys_`"]
         worker["`Worker
         _BullMQ: webhooks, queued sends, schedules_`"]
+        engines["`WhatsApp engines
+        _whatsapp-web.js, Baileys_`"]
     end
 
     subgraph data["Data"]
@@ -36,14 +36,11 @@ flowchart TB
 
     apps -->|REST, API key| api
     dashboard -->|REST, WebSocket| api
-    api --> engines
     api -->|queues jobs| worker
+    api --> engines
     engines <-->|linked device| whatsapp
-    api --- postgres
-    api --- redis
-    api --- storage
-    worker --- redis
-    worker --- postgres
+    api --- data
+    worker --- data
     worker -.->|signed webhooks| apps
 ```
 

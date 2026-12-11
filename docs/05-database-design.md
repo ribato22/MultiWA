@@ -11,21 +11,20 @@ MultiWA uses PostgreSQL with Prisma ORM for type-safe database access.
 ```mermaid
 erDiagram
     accTitle: The main models and how they relate
-    accDescr: An organization has workspaces and users. A workspace has accounts and profiles. A profile has contacts, conversations, messages, broadcasts and automations. A conversation holds messages, may belong to a contact and may be assigned to a user.
+    accDescr: An organization has workspaces and users. A workspace has accounts and profiles. A profile has contacts, conversations, broadcasts and automations, and each of its messages sits in a conversation. A conversation holds messages, may belong to a contact and may be assigned to a user.
 
     Organization ||--o{ Workspace : has
     Organization ||--o{ User : has
     Workspace ||--o{ Account : has
     Workspace |o--o{ Profile : groups
     Account |o--o{ Profile : owns
-    Profile ||--o{ Contact : has
-    Profile ||--o{ Conversation : has
-    Profile ||--o{ Message : has
     Profile ||--o{ Broadcast : sends
     Profile ||--o{ Automation : runs
+    Profile ||--o{ Contact : has
+    Profile ||--o{ Conversation : has
     Contact |o--o{ Conversation : "talks in"
-    Conversation ||--o{ Message : holds
     User |o--o{ Conversation : "is assigned"
+    Conversation ||--o{ Message : holds
 ```
 
 On each line, two bars mean exactly one, a bar and a circle mean at most one, and a fork means many. So a profile can exist without a workspace or an account.
@@ -34,91 +33,76 @@ On each line, two bars mean exactly one, a bar and a circle mean at most one, an
 
 ## Core Models
 
-### Profile (WhatsApp Session)
+Trimmed from [`packages/database/prisma/schema.prisma`](../packages/database/prisma/schema.prisma), which is the source of truth and holds every field.
+
+### Profile (one linked WhatsApp number)
 ```prisma
 model Profile {
-  id          String    @id @default(cuid())
-  name        String
-  phone       String?
-  status      String        @default("disconnected")
-  engine      String        @default("whatsapp-web-js") // whatsapp-web-js | baileys | mock
-  webhookUrl  String?
-  createdAt   DateTime  @default(now())
-  
-  contacts    Contact[]
-  messages    Message[]
-  broadcasts  Broadcast[]
+  id                String   @id @default(uuid())
+  workspaceId       String?
+  accountId         String?
+  displayName       String?
+  phoneNumber       String?
+  status            String   @default("disconnected")
+  engine            String   @default("whatsapp-web-js")
+  webhookUrl        String?
+  messageDelayMs    Int      @default(1500)
+  dailyMessageLimit Int?
+  createdAt         DateTime @default(now())
+
+  contacts      Contact[]
+  conversations Conversation[]
+  messages      Message[]
+  broadcasts    Broadcast[]
+  automations   Automation[]
 }
 ```
 
 ### Contact
 ```prisma
 model Contact {
-  id        String   @id @default(cuid())
-  phone     String
-  name      String?
-  email     String?
-  tags      String[] @default([])
-  metadata  Json?
-  
-  profileId String
-  profile   Profile  @relation(...)
+  id            String    @id @default(uuid())
+  profileId     String
+  phone         String
+  name          String?
+  tags          String[]  @default([])
+  metadata      Json      @default("{}")
+  lastMessageAt DateTime?
+
+  @@unique([profileId, phone])
 }
 ```
 
 ### Message
 ```prisma
 model Message {
-  id          String      @id @default(cuid())
-  waMessageId String?     @unique
-  fromMe      Boolean
-  type        MessageType
-  content     String
-  status      MessageStatus
-  timestamp   DateTime    @default(now())
-  
-  profileId   String
-  contactId   String?
+  id             String   @id @default(uuid())
+  profileId      String
+  conversationId String
+  messageId      String   // WhatsApp message ID
+  direction      String
+  type           String   // text, image, video, audio, document, location, contact
+  content        Json
+  status         String   @default("pending")
+  timestamp      DateTime
+
+  @@index([profileId, timestamp])
+  @@index([conversationId, timestamp])
 }
 ```
 
 ---
 
-## Enums
+## Status and type values
 
-```prisma
-enum SessionStatus {
-  DISCONNECTED
-  CONNECTING
-  QR_READY
-  CONNECTED
-}
+The schema has no Prisma enums. Statuses, types and the engine are plain strings, and the application checks their values.
 
-// Engine is stored as a plain String on Profile (not a DB enum). Valid values are
-// validated at the application layer: whatsapp-web-js (default) | baileys | mock.
-
-enum MessageType {
-  TEXT
-  IMAGE
-  VIDEO
-  AUDIO
-  DOCUMENT
-  LOCATION
-  CONTACT
-  POLL
-}
-```
-
----
-
-## Indexes
-
-```prisma
-@@index([profileId])
-@@index([phone])
-@@index([createdAt])
-@@index([status])
-```
+| Field | Values |
+|---|---|
+| `Profile.status` | `disconnected` (default), `connecting`, `connected`, `failed` |
+| `Profile.engine` | `whatsapp-web-js` (default), `baileys` (experimental), `mock` (tests) |
+| `Message.direction` | `incoming`, `outgoing` |
+| `Message.status` | `pending` (default), `sent`, `delivered`, `read`, `failed`, `unknown` |
 
 ---
 
