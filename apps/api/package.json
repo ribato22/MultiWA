@@ -1,6 +1,6 @@
 {
   "name": "@multiwa/api",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "private": true,
   "description": "MultiWA Gateway REST API (NestJS + Fastify)",
   "scripts": {
