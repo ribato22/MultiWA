@@ -197,3 +197,34 @@ tests:
       - eval_time: 30m
         alertname: WhatsAppSendingStalled
         exp_alerts: []
+
+  - name: the disk of the sessions is almost full
+    interval: 1m
+    input_series:
+      - series: 'multiwa_disk_available_bytes{dir="sessions", job="multiwa-api", instance="api:3333"}'
+        values: '5x20'
+      - series: 'multiwa_disk_size_bytes{dir="sessions", job="multiwa-api", instance="api:3333"}'
+        values: '100x20'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: MultiWADiskAlmostFull
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: MultiWADiskAlmostFull
+        exp_alerts:
+          - exp_labels: { severity: warning, dir: sessions, job: multiwa-api, instance: "api:3333" }
+            exp_annotations:
+              summary: "The disk of the api's sessions directory is almost full"
+              description: "5% of its filesystem is free. With none, the WhatsApp sessions, uploads and call recordings fail, and the database too when it shares the disk. Look for Chrome caches in the sessions, old backups, and call recordings."
+
+  - name: the disk has room
+    interval: 1m
+    input_series:
+      - series: 'multiwa_disk_available_bytes{dir="sessions", job="multiwa-api", instance="api:3333"}'
+        values: '20x20'
+      - series: 'multiwa_disk_size_bytes{dir="sessions", job="multiwa-api", instance="api:3333"}'
+        values: '100x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: MultiWADiskAlmostFull
+        exp_alerts: []

@@ -8,8 +8,25 @@
 // added by injecting this service and registering on `registry` via getOrCreate.
 
 import { Injectable } from '@nestjs/common';
+import type { StatsFs } from 'fs';
+import { statfs } from 'fs/promises';
 import { collectDefaultMetrics, Registry, Counter, Histogram, Gauge, Metric } from 'prom-client';
 import { SEND_GATE_REJECTIONS } from '@multiwa/engine-runtime';
+
+/**
+ * The directories the API writes to, by name, with the defaults their writers use: the WhatsApp sessions (a Chrome
+ * profile each, the largest), the local media storage, and the call recordings with the recordings in progress.
+ * Unset ones are left out; a directory that is not there (S3 storage, recording off) is skipped at each scrape.
+ */
+const diskDirs = () =>
+  (
+    [
+      ['sessions', process.env.SESSIONS_DIR || './sessions'],
+      ['media', process.env.STORAGE_PATH || './media'],
+      ['call_recordings', process.env.CALL_RECORDINGS_PATH],
+      ['call_recordings_tmp', process.env.CALL_RECORDINGS_TMP],
+    ] as Array<[string, string | undefined]>
+  ).filter((d): d is [string, string] => !!d[1]);
 
 @Injectable()
 export class MetricsService {
@@ -232,6 +249,25 @@ export class MetricsService {
     for (const result of ['ok', 'failed'] as const) this.callsRecordingUploadsTotal.inc({ result }, 0);
     for (const stage of ['start', 'announcement'] as const) this.callsRecorderFailuresTotal.inc({ stage }, 0);
     for (const reason of SEND_GATE_REJECTIONS) this.sendGateRejectionsTotal.inc({ reason }, 0);
+    // The free space and the size of the filesystem of each directory the API writes to, read at each scrape: a full
+    // disk stops the sessions, the uploads and the recordings at once, and the database too when it shares the disk.
+    const disk = (name: string, help: string, bytes: (s: StatsFs) => number) =>
+      this.getOrCreate(name, () =>
+        new Gauge({
+          name,
+          help,
+          labelNames: ['dir'] as const,
+          registers: [this.registry],
+          async collect() {
+            this.reset(); // a directory gone since the last scrape leaves no stale series
+            for (const [dir, path] of diskDirs()) {
+              try { this.set({ dir }, bytes(await statfs(path))); } catch { /* not there: no series */ }
+            }
+          },
+        }),
+      );
+    disk('multiwa_disk_available_bytes', 'Bytes free to the API on the filesystem of each directory it writes to.', (s) => s.bavail * s.bsize);
+    disk('multiwa_disk_size_bytes', 'Size in bytes of the filesystem of each directory the API writes to.', (s) => s.blocks * s.bsize);
   }
 
   metrics(): Promise<string> {

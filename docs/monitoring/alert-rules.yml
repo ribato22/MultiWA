@@ -24,6 +24,8 @@
 #   multiwa_calls_recorder_failures_total{stage}      counter
 #   multiwa_send_gate_rejections_total{reason}        counter (api, or the worker with ENGINE_HOST=worker)
 #   multiwa_webhook_deliveries_total{outcome}         counter (worker)
+#   multiwa_disk_available_bytes{dir}                 gauge (api)
+#   multiwa_disk_size_bytes{dir}                      gauge (api)
 #   up{job}                              Prometheus target health
 
 groups:
@@ -44,6 +46,16 @@ groups:
         annotations:
           summary: "MultiWA worker is down"
           description: "The multiwa-worker scrape target has been unreachable for over 2 minutes; queued jobs (webhooks, broadcasts, automations) are not being processed."
+
+      # A full disk stopped MultiWA more than once: the sessions, the uploads and the database stopped writing, and the
+      # profiles looked disconnected. One alert per directory the API writes to, while there is still room to act.
+      - alert: MultiWADiskAlmostFull
+        expr: multiwa_disk_available_bytes / multiwa_disk_size_bytes < 0.1
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "The disk of the api's {{ $labels.dir }} directory is almost full"
+          description: "{{ $value | humanizePercentage }} of its filesystem is free. With none, the WhatsApp sessions, uploads and call recordings fail, and the database too when it shares the disk. Look for Chrome caches in the sessions, old backups, and call recordings."
 
   - name: multiwa-whatsapp
     rules:

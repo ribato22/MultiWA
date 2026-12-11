@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **`DEFAULT_COUNTRY_CODE` sets the country code of a local number.** A leading `0` was always read as Indonesia's `62` (`0812…` became `62812…`) by the API, the worker, both engines and the dashboard, so a server elsewhere had to be given every number with its country code. The new setting names the country code a local `0` stands for, `62` unless set; a number written with its own country code keeps it, as before. The dashboard now sends a number as typed and leaves this to the server.
+- **The API reports the free space of its disks, and an alert fires before one is full.** A full disk stopped MultiWA more than once, and nothing watched it. `/metrics` on the API now has `multiwa_disk_available_bytes{dir}` and `multiwa_disk_size_bytes{dir}`, read at each scrape, for the filesystem of each directory the API writes to: `sessions` (`SESSIONS_DIR`), `media` (`STORAGE_PATH`), `call_recordings` and `call_recordings_tmp`. `MultiWADiskAlmostFull` in `docs/monitoring/alert-rules.yml` fires when one has under 10% free for 5 minutes. See [Monitoring](docs/monitoring/README.md#disk-metrics-api).
 
 ### Changed
 
