@@ -160,6 +160,35 @@ describe('Roles (e2e)', () => {
     }
   });
 
+  it('an API key gets over the socket only the events it may read over HTTP', async () => {
+    const keyWith = async (permissions: string[]) => {
+      const created = await send('POST', '/api-keys', owner, { name: `${tag} ${permissions.join(' ')}`, permissions });
+      expect(created.statusCode).toBe(201);
+      return { apiKey: created.json().key as string };
+    };
+    const [dashboard, sender, reader] = await Promise.all([
+      connectSocket(owner.token),
+      connectSocket(await keyWith(['messages:write', 'profiles:read'])),
+      connectSocket(await keyWith(['messages:read', 'profiles:read'])),
+    ]);
+    try {
+      for (const { socket } of [dashboard, sender, reader]) expect(await socket.emitWithAck('join', { profileId })).toEqual({ success: true, profileId });
+
+      const gateway = app.get(EventsGateway);
+      gateway.emitMessage(profileId, { id: 'm1', body: 'hello' });
+      gateway.emitCallUpdate(profileId, { id: 'c1' });
+      // Last, and to all three: a socket keeps its events in order, so one that has this has had any before it.
+      gateway.emitConnectionStatus(profileId, 'connected', '628111000999');
+      for (const { got } of [dashboard, sender, reader]) await vi.waitFor(() => expect(got).toContain('connection:status'), { timeout: 5000 });
+
+      expect(dashboard.got.filter((e) => ['message', 'call:update', 'connection:status'].includes(e))).toEqual(['message', 'call:update', 'connection:status']);
+      expect(sender.got).toEqual(['connection:status']); // sends, but reads no message
+      expect(reader.got).toEqual(['message', 'connection:status']); // no call: GET /calls is the dashboard's
+    } finally {
+      for (const { socket } of [dashboard, sender, reader]) socket.close();
+    }
+  });
+
   describe('a socket ends with its credential', () => {
     /** A new member of the owner's organization, signed in; `login()` signs them in again, as a second session. */
     async function newMember(label: string) {

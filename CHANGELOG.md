@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The chat shows a file sent from the dashboard.** The chat loaded it from its upload link, which names the API's own address (by default `http://localhost:<API_PORT>/api/v1`), often one only the server reaches, so the picture showed broken while the message went out. The chat now loads such a file through the dashboard's own `/api/v1`, as it calls the API. Links from before 2.2.1 show too.
 - **A higher rate limit on uploaded files, which are now streamed.** The route that serves them, `GET /api/v1/uploads/file/...`, counted toward the global 120 requests a minute per route and address. MultiWA fetches an upload from it when it sends one, from the API's own address, so sends past that limit answered `400`, and the chat's pictures load through it as well. The route now allows 1200 a minute per address. It streams each file instead of reading all of it first, so serving one no longer holds the whole file in memory or blocks the WhatsApp clients that share the API's process.
 
+### Security
+
+- **A socket gets only the events its API key may read.** A key with a scope list got every event of a profile it joined on `/ws`, each incoming message's content included, so a send-only key could read every chat as it came in. Each event now needs the scope its REST read needs: `message` and `message:ack` need `messages:read`, `connection:status` needs `profiles:read`, and `call:update` needs a key with no scope list or `*`, as `GET /calls` does. A dashboard sign-in, and a key with no scope list or `*`, get every event as before. An integration that reads messages from the socket with a scoped key needs `messages:read` on that key.
+
 ## [2.2.1] - 2026-12-11
 
 ### Changed
