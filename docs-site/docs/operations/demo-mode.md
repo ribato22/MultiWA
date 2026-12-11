@@ -91,12 +91,14 @@ async myEndpoint() {
 
 ## Architecture
 
-```
-Request → DemoGuard → Route Handler
-              │
-              ├─ GET/HEAD/OPTIONS → ✅ Pass through
-              ├─ @AllowInDemo()   → ✅ Pass through
-              └─ POST/PUT/PATCH/DELETE → ❌ 403 Forbidden
+```mermaid
+flowchart LR
+    accTitle: How DemoGuard handles a request
+    accDescr: With DEMO_MODE on, every GET, HEAD or OPTIONS request and every route marked @AllowInDemo() reach the route handler. Any other request gets 403 Forbidden.
+
+    request["Request"] --> guard{"DemoGuard"}
+    guard -->|"GET, HEAD or OPTIONS,<br/>or an @AllowInDemo() route"| handler["Route handler"]
+    guard -->|"any other request"| forbidden["403 Forbidden"]
 ```
 
 The guard is registered globally in `AppModule` using NestJS `APP_GUARD` provider, so it applies to **all** routes automatically without needing `@UseGuards()` on each controller.

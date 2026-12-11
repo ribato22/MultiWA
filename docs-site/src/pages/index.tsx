@@ -102,7 +102,20 @@ const slug = (title: string) => `group-${title.toLowerCase().replace(/[^a-z0-9]+
 function EntryLink({to, title, text}: Entry) {
   return (
     <Link className={styles.entry} to={to}>
-      <span className={styles.entryTitle}>{title}</span>
+      <span className={styles.entryTitle}>
+        {title}
+        <svg
+          className={styles.entryArrow}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true">
+          <path d="M5 12h14m-7-7 7 7-7 7" />
+        </svg>
+      </span>
       <span className={styles.entryText}>{text}</span>
     </Link>
   );
