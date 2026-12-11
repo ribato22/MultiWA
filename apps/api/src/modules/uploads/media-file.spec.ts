@@ -143,12 +143,12 @@ describe('LocalStorageAdapter', () => {
 
   beforeEach(() => {
     base = mkdtempSync(join(tmpdir(), 'multiwa-storage-'));
-    adapter = new LocalStorageAdapter(base, 'https://gw.example.com/');
+    adapter = new LocalStorageAdapter(base, 'https://gw.example.com/api/v1/');
   });
 
   it('hands out a URL this API actually serves, with the folder exactly once', () => {
     const url = adapter.getUrl(`media/${UUID}.png`);
-    expect(url).toBe(`https://gw.example.com/uploads/file/media/${UUID}.png`);
+    expect(url).toBe(`https://gw.example.com/api/v1/uploads/file/media/${UUID}.png`);
     expect(url).not.toMatch(/media\/media/); // the original bug
   });
 

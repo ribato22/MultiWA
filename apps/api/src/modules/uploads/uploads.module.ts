@@ -9,6 +9,7 @@ import { UploadsService } from './uploads.service';
 import { STORAGE_ADAPTER } from './storage.interface';
 import { LocalStorageAdapter } from './local-storage.adapter';
 import { S3StorageAdapter } from './s3-storage.adapter';
+import { apiBaseUrl } from '@multiwa/engine-runtime';
 
 /**
  * Factory provider for storage adapter.
@@ -45,13 +46,10 @@ const StorageAdapterProvider = {
       });
     }
 
-    // Default: local filesystem storage
+    // Default: local filesystem storage. Its links sit under this API's own base URL, /api/v1 included, where
+    // MediaFileController serves them, and where a send of one fetches it (outbound-media.ts reads the same base).
     const storagePath = config.get('STORAGE_PATH', './media') || './media';
-    const apiPort = config.get('API_PORT', '3333');
-    const apiHost = config.get('API_HOST', 'localhost');
-    const baseUrl = config.get('API_BASE_URL', `http://${apiHost}:${apiPort}`);
-
-    return new LocalStorageAdapter(storagePath, baseUrl);
+    return new LocalStorageAdapter(storagePath, apiBaseUrl());
   },
 };
 

@@ -36,13 +36,23 @@ export async function readCapped(res: Response, max: number): Promise<Buffer | n
   }
 }
 
+/**
+ * This API's own base URL, `/api/v1` included: API_BASE_URL, else where main.ts listens (API_PORT, else PORT, else
+ * 3000), on localhost when it binds every address. Local uploads are linked, and served, under it at `/uploads/file/`.
+ */
+export function apiBaseUrl(env: NodeJS.ProcessEnv = process.env): string {
+  if (env.API_BASE_URL) return env.API_BASE_URL.replace(/\/+$/, '');
+  const bound = env.API_HOST;
+  const host = !bound || bound === '0.0.0.0' || bound === '::' ? 'localhost' : bound.includes(':') ? `[${bound}]` : bound;
+  return `http://${host}:${env.API_PORT || env.PORT || '3000'}/api/v1`;
+}
+
 /** The URL prefixes of this server's own uploads, from the env the storage adapters read. */
 function ownUploadPrefixes(env: NodeJS.ProcessEnv = process.env): string[] {
   const trim = (base: string) => base.replace(/\/+$/, '');
   const bucket = env.S3_BUCKET || 'multiwa-media';
   const s3 = [env.S3_PUBLIC_URL, env.S3_ENDPOINT].filter((b): b is string => !!b).map((b) => `${trim(b)}/${bucket}/`);
-  const api = env.API_BASE_URL || `http://${env.API_HOST || 'localhost'}:${env.API_PORT || '3333'}`;
-  return [...s3, `${trim(api)}/uploads/file/`];
+  return [...s3, `${apiBaseUrl(env)}/uploads/file/`];
 }
 
 const refused = (message: string) => new HttpException({ error: 'MEDIA_URL_REFUSED', message }, HttpStatus.BAD_REQUEST);

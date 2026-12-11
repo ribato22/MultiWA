@@ -20,6 +20,7 @@ Complete documentation of environment variables for MultiWA Gateway.
 | `SESSIONS_DIR` | ❌ | `/data/sessions` (Docker) | WhatsApp session storage path (env name in compose is `SESSIONS_DIR`) |
 | `API_PORT` | ❌ | `3000` (code) / `3333` (Docker compose) | API server port |
 | `API_HOST` | ❌ | `0.0.0.0` | API bind address |
+| `API_BASE_URL` | ❌ | `http://localhost:<API_PORT>/api/v1` | This API's own base URL, `/api/v1` included. Uploaded files are linked under it, and MultiWA fetches such a link itself when it is sent, so it must reach the API from the server. With `ENGINE_HOST=worker`, give the api and the worker one both reach, such as `http://api:3333/api/v1` |
 | `NODE_ENV` | ❌ | `development` | Environment mode |
 | `CORS_ORIGINS` | ❌ | `http://localhost:3001,http://localhost:3333` (Docker) | Comma-separated allowed origins |
 | `TRUST_PROXY` | ❌ | - (`172.16.0.0/12` in `docker-compose.production.yml`) | Address of the reverse proxy in front of the API, so rate limits and logins see the client's address |

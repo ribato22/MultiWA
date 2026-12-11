@@ -10,7 +10,7 @@ import { validate } from 'class-validator';
 
 vi.mock('@multiwa/database', () => ({ prisma: {} }));
 
-import { resolveOutboundMedia, readCapped, MAX_MEDIA_BYTES } from '@multiwa/engine-runtime';
+import { resolveOutboundMedia, readCapped, MAX_MEDIA_BYTES, apiBaseUrl } from '@multiwa/engine-runtime';
 import { MessagesService } from './messages.service';
 import { SendDocumentDto, SendImageDto } from './dto';
 
@@ -48,7 +48,18 @@ async function refusal(content: Parameters<typeof resolveOutboundMedia>[0]): Pro
   throw new Error('expected the media URL to be refused');
 }
 
-const ENV = ['WEBHOOK_ALLOW_PRIVATE_TARGETS', 'API_BASE_URL', 'S3_PUBLIC_URL', 'S3_ENDPOINT'] as const;
+const ENV = ['WEBHOOK_ALLOW_PRIVATE_TARGETS', 'API_BASE_URL', 'API_HOST', 'API_PORT', 'S3_PUBLIC_URL', 'S3_ENDPOINT'] as const;
+
+describe("this API's own base URL", () => {
+  it('is API_BASE_URL, else where main.ts listens, with /api/v1 where the routes are', () => {
+    expect(apiBaseUrl({})).toBe('http://localhost:3000/api/v1');
+    expect(apiBaseUrl({ API_HOST: '0.0.0.0', API_PORT: '3333' })).toBe('http://localhost:3333/api/v1');
+    expect(apiBaseUrl({ API_HOST: '::', PORT: '8080' })).toBe('http://localhost:8080/api/v1');
+    expect(apiBaseUrl({ API_HOST: '192.0.2.10', API_PORT: '3333' })).toBe('http://192.0.2.10:3333/api/v1');
+    expect(apiBaseUrl({ API_HOST: '::1', API_PORT: '3333' })).toBe('http://[::1]:3333/api/v1');
+    expect(apiBaseUrl({ API_BASE_URL: 'https://wa.example.com/api/v1/', API_PORT: '3333' })).toBe('https://wa.example.com/api/v1');
+  });
+});
 
 describe('a media URL in a send', () => {
   let v4: { server: Server; base: string };
@@ -90,6 +101,16 @@ describe('a media URL in a send', () => {
     expect(out).not.toHaveProperty('url');
     expect(await refusal({ url: `${v4.base}/api/v1/metrics` })).toMatchObject({ status: 400 });
     expect(await refusal({ url: `${v4.base}/uploads/file/../../api/v1/metrics` })).toMatchObject({ status: 400 });
+  });
+
+  it('without API_BASE_URL, finds its own uploads under /api/v1 where the API listens', async () => {
+    const { hostname, port } = new URL(v4.base);
+    process.env.API_HOST = hostname;
+    process.env.API_PORT = port;
+    const out = await resolveOutboundMedia({ url: `${v4.base}/api/v1/uploads/file/media/x.png` });
+    expect(out.base64).toBe(PNG.toString('base64'));
+    // The old default linked them outside /api/v1, where the API serves nothing: not its own, so not fetched.
+    expect(await refusal({ url: `${v4.base}/uploads/file/media/x.png` })).toMatchObject({ status: 400 });
   });
 
   it('does not follow a redirect; a missing file is a 400, a failing server a 502', async () => {
