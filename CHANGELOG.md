@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-11
+
 ### Added
 
 - **Images for arm64.** The next release publishes the api, worker and admin images for `linux/arm64` as well as `linux/amd64`, so they run natively on Apple Silicon, a Raspberry Pi 4 or 5 on a 64-bit OS, and ARM servers. CI builds the three images on an arm64 runner for every pull request.
