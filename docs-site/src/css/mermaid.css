@@ -1,0 +1,178 @@
+/*
+ * The diagrams' look. docusaurus.config.ts passes this file to Mermaid as themeCSS, and Mermaid scopes every rule
+ * to the diagram's own <svg>. Not loaded as a page stylesheet. The colours are the page's --mw-dg-* variables
+ * (src/css/custom.css), so a diagram follows the light or dark mode without being drawn again.
+ * Mermaid puts the <svg>'s id in front of every selector, so "&" does not work here: write plain selectors.
+ */
+
+/* Boxes: flowchart nodes, ER entities, sequence participants */
+.node rect,
+.node polygon,
+.node circle,
+.node ellipse,
+.node path,
+rect.actor {
+  fill: var(--mw-dg-node);
+  stroke: var(--mw-dg-border);
+  stroke-width: 1px;
+  transition: fill 0.15s ease, stroke 0.15s ease;
+}
+
+.node rect:not([rx]),
+rect.actor {
+  rx: 8px;
+  ry: 8px;
+}
+
+.node:hover rect,
+.node:hover polygon,
+.node:hover circle,
+.node:hover ellipse,
+.node:hover path {
+  fill: var(--mw-dg-accent-soft);
+  stroke: var(--mw-dg-accent);
+}
+
+/* A box's name, then a note in lighter type, written "`Name\n_note_`" in the diagram source */
+.node .label,
+.nodeLabel,
+.nodeLabel p,
+.node text,
+text.actor,
+text.actor > tspan {
+  color: var(--mw-dg-text);
+  fill: var(--mw-dg-text);
+  font-weight: 600;
+}
+
+.nodeLabel em {
+  color: var(--mw-dg-muted);
+  font-size: 0.875em;
+  font-style: normal;
+  font-weight: 400;
+}
+
+/* Groups (flowchart subgraphs) */
+.cluster rect {
+  fill: var(--mw-dg-group);
+  stroke: var(--mw-dg-border);
+  stroke-dasharray: 4 4;
+  rx: 12px;
+  ry: 12px;
+}
+
+.cluster-label .nodeLabel,
+.cluster-label span,
+.cluster-label p,
+.cluster text {
+  color: var(--mw-dg-muted);
+  fill: var(--mw-dg-muted);
+  font-weight: 600;
+}
+
+/* Lines and their arrowheads */
+.flowchart-link,
+.edgePath .path,
+.relationshipLine,
+.messageLine0,
+.messageLine1 {
+  stroke: var(--mw-dg-edge);
+  stroke-width: 1.5px;
+  transition: opacity 0.2s ease, stroke 0.2s ease;
+}
+
+/* An arrowhead takes its line's colour where the browser knows context-stroke, and the line colour elsewhere. */
+marker[id] path,
+marker[id] circle,
+.arrowheadPath {
+  fill: var(--mw-dg-edge);
+  fill: context-stroke;
+  stroke: var(--mw-dg-edge);
+  stroke: context-stroke;
+}
+
+/* ER cardinality marks are open shapes */
+marker[id*='er-'] path,
+marker[id*='er-'] circle {
+  fill: var(--mw-dg-panel);
+}
+
+.edgeLabel,
+.edgeLabel p,
+.edgeLabel span,
+.labelBkg {
+  background-color: var(--mw-dg-panel);
+  color: var(--mw-dg-muted);
+}
+
+.edgeLabel rect,
+.relationshipLabelBox {
+  fill: var(--mw-dg-panel);
+  opacity: 1;
+}
+
+.relationshipLabel,
+.edgeLabel text {
+  fill: var(--mw-dg-muted);
+}
+
+.edgeLabel .label {
+  transition: opacity 0.2s ease;
+}
+
+/* Sequence diagrams */
+.actor-line {
+  stroke: var(--mw-dg-border);
+  stroke-dasharray: 3 4;
+}
+
+.messageText {
+  fill: var(--mw-dg-text-2);
+  stroke: none;
+}
+
+/* Step numbers: the accent disc behind each one */
+marker[id$='-sequencenumber'] circle {
+  fill: var(--mw-dg-accent);
+  stroke: none;
+}
+
+.sequenceNumber {
+  fill: var(--mw-dg-accent-ink);
+  font-weight: 600;
+}
+
+.note {
+  fill: var(--mw-dg-node);
+  stroke: var(--mw-dg-border);
+}
+
+.noteText,
+.noteText > tspan {
+  fill: var(--mw-dg-muted);
+}
+
+/*
+ * Pointing at a box picks out its lines (src/diagrams.ts sets these classes): they take the accent, the
+ * one-way ones move the way they point, and every other line fades.
+ */
+.mw-faded {
+  opacity: 0.25;
+}
+
+.flowchart-link.mw-linked,
+.relationshipLine.mw-linked {
+  stroke: var(--mw-dg-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .flowchart-link.mw-linked[marker-end]:not([marker-start]) {
+    stroke-dasharray: 6 5;
+    animation: mw-dg-flow 0.9s linear infinite;
+  }
+
+  /* A dotted line stays dotted while it moves: one 5.5px step, twice per loop. */
+  .flowchart-link.mw-linked.edge-pattern-dotted[marker-end]:not([marker-start]) {
+    stroke-dasharray: 2 3.5;
+  }
+}

@@ -43,8 +43,8 @@
       <a class="brand" href="./" aria-label="MultiWA home"><img src="assets/logo-96.webp" width="28" height="28" alt="">MultiWA</a>
       <nav aria-label="Main">
         <ul>
-          <li class="nav-wide"><a href="#features">Features</a></li>
           <li class="nav-wide"><a href="#api">API</a></li>
+          <li class="nav-wide"><a href="#features">Features</a></li>
           <li class="nav-wide"><a href="#self-host">Self-hosting</a></li>
           <li><a href="docs/">Docs</a></li>
         </ul>
@@ -73,6 +73,7 @@
               <source media="(max-width: 720px)" srcset="assets/hero-chat-640.webp" width="640" height="537">
               <img src="assets/hero-1600.webp" srcset="assets/hero-800.webp 800w, assets/hero-1600.webp 1600w, assets/hero-2142.webp 2142w" sizes="(min-width: 1248px) 1000px, (min-width: 1081px) calc((100vw - 48px) * 10 / 12), calc(100vw - 48px)" width="2142" height="1416" fetchpriority="high" alt="The MultiWA team inbox: Maya Patel asks to change her order to size M, and the team replies that it is done">
             </picture>
+            <span class="spot" aria-hidden="true"></span>
           </figure>
           <div class="log" role="group" aria-labelledby="log-title">
             <div class="log-head">
@@ -80,29 +81,29 @@
               <p class="log-tag">Example</p>
             </div>
             <ol class="log-rows">
-              <li class="ev">
+              <li data-spot="msg" class="ev">
                 <span class="ev-icon" aria-hidden="true"><svg class="icon"><use href="#i-in"/></svg></span>
                 <div class="ev-body">
                   <p class="ev-line"><code>message.received</code><span class="ev-meta ok"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>signed</span></p>
                   <p class="ev-text">“Hi! I ordered the linen shirt yesterday, order #4821. Can I still change the size to M?”</p>
                 </div>
               </li>
-              <li class="ev ev-out">
+              <li data-spot="reply" class="ev ev-out">
                 <span class="ev-icon" aria-hidden="true"><svg class="icon"><use href="#i-out"/></svg></span>
                 <div class="ev-body">
                   <p class="ev-line"><code>POST /messages/text</code><span class="ev-meta">201 · queued</span></p>
                   <p class="ev-text">“It hasn’t shipped yet, so I’ve changed it to size M for you.”</p>
                 </div>
               </li>
-              <li class="ev">
+              <li data-spot="ticks" class="ev">
                 <span class="ev-icon" aria-hidden="true"><svg class="icon"><use href="#i-in"/></svg></span>
                 <div class="ev-body"><p class="ev-line"><code>message.sent</code><span class="ev-meta"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><span class="visually-hidden">sent</span></span></p></div>
               </li>
-              <li class="ev">
+              <li data-spot="ticks" class="ev">
                 <span class="ev-icon" aria-hidden="true"><svg class="icon"><use href="#i-in"/></svg></span>
                 <div class="ev-body"><p class="ev-line"><code>message.delivered</code><span class="ev-meta"><svg class="icon" aria-hidden="true"><use href="#i-checks"/></svg><span class="visually-hidden">delivered</span></span></p></div>
               </li>
-              <li class="ev">
+              <li data-spot="ticks" class="ev">
                 <span class="ev-icon" aria-hidden="true"><svg class="icon"><use href="#i-in"/></svg></span>
                 <div class="ev-body"><p class="ev-line"><code>message.read</code><span class="ev-meta ok"><svg class="icon" aria-hidden="true"><use href="#i-checks"/></svg><span class="visually-hidden">read</span></span></p></div>
               </li>
@@ -420,6 +421,16 @@ $result = $client-&gt;messages()-&gt;sendText(
 
       document.querySelectorAll('[role="tablist"]').forEach((list) => {
         const tabs = [...list.querySelectorAll('[role="tab"]')];
+        // One highlight slides to the selected tab; it is measured again once the fonts load and on resize.
+        const mark = () => {
+          const tab = tabs.find((t) => t.getAttribute('aria-selected') === 'true');
+          list.style.setProperty('--x', `${tab.offsetLeft}px`);
+          list.style.setProperty('--w', `${tab.offsetWidth}px`);
+        };
+        mark();
+        list.classList.add('has-ind');
+        document.fonts?.ready.then(mark);
+        addEventListener('resize', mark);
         const select = (tab) => {
           tabs.forEach((t) => {
             const on = t === tab;
@@ -431,6 +442,7 @@ $result = $client-&gt;messages()-&gt;sendText(
             }
             panel.hidden = !on;
           });
+          mark();
           tab.focus();
         };
         tabs.forEach((tab, i) => {
@@ -444,11 +456,24 @@ $result = $client-&gt;messages()-&gt;sendText(
         });
       });
 
+      // Each log row lights the part of the inbox it describes (the customer's message, the reply,
+      // its ticks): while the log plays, and while the pointer rests on a row.
+      const log = document.querySelector('.log');
+      const win = document.querySelector('.window');
+      let played = '', pointed = '';
+      const light = () => {
+        const name = pointed || played;
+        if (name) win.dataset.spot = name; else delete win.dataset.spot;
+      };
+      log.querySelectorAll('.ev').forEach((row) => {
+        row.addEventListener('pointerenter', () => { pointed = row.dataset.spot; light(); });
+        row.addEventListener('pointerleave', () => { pointed = ''; light(); });
+      });
+
       // The hero log plays one conversation's round trip, row by row, three times.
       // It waits while it is off screen or the tab is hidden, and with reduced motion
       // it stays as written: every row shown.
-      const log = document.querySelector('.log');
-      if (log && !still.matches) {
+      if (!still.matches) {
         const rows = [...log.querySelectorAll('.ev')];
         const gaps = [1000, 1500, 1100, 1300, 1700];
         let next = 0, loops = 0, timer = 0, inView = false, running = false;
@@ -456,11 +481,15 @@ $result = $client-&gt;messages()-&gt;sendText(
         const tick = () => {
           if (next < rows.length) {
             rows[next].classList.add('on');
+            played = rows[next].dataset.spot;
+            light();
             next += 1;
             timer = setTimeout(tick, next < rows.length ? gaps[next] : 3800);
             return;
           }
           loops += 1;
+          played = '';
+          light();
           if (loops === 3) { stop(); return; }
           log.classList.add('replay');
           rows.forEach((row) => row.classList.remove('on'));
@@ -479,7 +508,31 @@ $result = $client-&gt;messages()-&gt;sendText(
           if (inView) play(); else stop();
         }).observe(log);
         document.addEventListener('visibilitychange', () => (document.hidden ? stop() : play()));
+
+        // The parts below the hero arrive as they scroll in, each in its own way ("Arrivals" in style.css).
+        // A part already on screen is left as it is, so nothing visible ever disappears.
+        const steps = { '.facts li': 70, '.spec div': 50, '.fit-card': 90, '.term .ln': 120 };
+        Object.entries(steps).forEach(([selector, ms]) => {
+          document.querySelectorAll(selector).forEach((el, i) => el.style.setProperty('--d', `${i * ms}ms`));
+        });
+        const seen = new IntersectionObserver((entries) => entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add('in');
+          seen.unobserve(entry.target);
+        }), { rootMargin: '0px 0px -10% 0px' });
+        document.querySelectorAll('.console, .facts, .card, .spec, .term, .qs-side, .fit, .close-panel').forEach((el) => {
+          if (el.getBoundingClientRect().top < innerHeight * 0.9) el.classList.add('in'); else seen.observe(el);
+        });
+        document.documentElement.classList.add('arrive');
       }
+
+      // The nav marks the section that crosses the middle of the screen.
+      const sections = [...document.querySelectorAll('.nav a[href^="#"]')];
+      const spy = new IntersectionObserver((entries) => entries.forEach((entry) => {
+        const link = sections.find((a) => a.hash === `#${entry.target.id}`);
+        if (entry.isIntersecting) link.setAttribute('aria-current', 'location'); else link.removeAttribute('aria-current');
+      }), { rootMargin: '-45% 0px -50% 0px' });
+      sections.forEach((a) => spy.observe(document.querySelector(a.hash)));
     })();
   </script>
 </body>

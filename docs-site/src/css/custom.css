@@ -213,3 +213,98 @@ h1, h2, h3 {
 .markdown h1 {
   letter-spacing: -0.03em;
 }
+
+/* Diagrams. Mermaid draws ```mermaid blocks; src/css/mermaid.css styles their insides from these variables. */
+:root {
+  --mw-dg-panel: #f8f9fb;
+  --mw-dg-node: #ffffff;
+  --mw-dg-group: rgb(255 255 255 / 0.6);
+  --mw-dg-border: #cfd5de;
+  --mw-dg-edge: #7a879b;
+  --mw-dg-text: #0b1220;
+  --mw-dg-text-2: #3b4556;
+  --mw-dg-muted: #5f6b7d;
+  --mw-dg-accent: #14804a;
+  --mw-dg-accent-soft: #eef9f3;
+  --mw-dg-accent-ink: #ffffff;
+  --mw-row-hover: #eef1f5;
+}
+
+[data-theme='dark'] {
+  --mw-dg-panel: #0c1221;
+  --mw-dg-node: #121b30;
+  --mw-dg-group: rgb(148 163 184 / 0.03);
+  --mw-dg-border: rgb(148 163 184 / 0.32);
+  --mw-dg-edge: #64748b;
+  --mw-dg-text: #e6ebf3;
+  --mw-dg-text-2: #cbd5e1;
+  --mw-dg-muted: #94a3b8;
+  --mw-dg-accent: #25d366;
+  --mw-dg-accent-soft: rgb(37 211 102 / 0.12);
+  --mw-dg-accent-ink: #05180d;
+  --mw-row-hover: rgb(148 163 184 / 0.08);
+}
+
+.docusaurus-mermaid-container {
+  margin-bottom: var(--ifm-leading);
+  padding: 28px 24px;
+  overflow-x: auto;
+  border: 1px solid var(--mw-line);
+  border-radius: 12px;
+  background: var(--mw-dg-panel);
+  text-align: center;
+}
+
+@keyframes mw-dg-flow {
+  to {
+    stroke-dashoffset: -11;
+  }
+}
+
+/* Admonitions: a full hairline in the alert's colour and its tint, with no bar down one side. */
+.theme-admonition {
+  --ifm-alert-border-width: 1px;
+  --ifm-alert-border-left-width: 1px;
+  --ifm-alert-shadow: none;
+  border-color: color-mix(in srgb, var(--ifm-alert-border-color) 38%, transparent);
+  border-radius: 10px;
+}
+
+/* Wide tables: the row under the pointer stays easy to follow. */
+.markdown table tbody tr {
+  transition: background-color 0.15s ease;
+}
+
+.markdown table tbody tr:hover {
+  background-color: var(--mw-row-hover);
+}
+
+.menu__link,
+.table-of-contents__link,
+.navbar__link {
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+/* A new page fades in, so moving between pages reads as one place changing. */
+@media (prefers-reduced-motion: no-preference) {
+  .theme-doc-markdown {
+    animation: mw-page-in 0.2s ease-out;
+  }
+}
+
+@keyframes mw-page-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .docusaurus-mermaid-container {
+    padding: 20px 12px;
+  }
+
+  /* A diagram keeps a readable size on a phone and scrolls sideways inside its panel. */
+  .docusaurus-mermaid-container > svg {
+    min-width: 600px;
+  }
+}

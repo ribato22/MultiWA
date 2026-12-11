@@ -151,6 +151,13 @@
   font-size: 0.8125rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+/* The step under the pointer takes the full green. */
+.steps li:hover::before {
+  background: var(--mw-action);
+  color: var(--mw-on-action);
 }
 
 .entry {
@@ -176,6 +183,24 @@
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
+}
+
+/* An arrow comes in beside the title of the link under the pointer or the keyboard. */
+.entryArrow {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-left: 6px;
+  vertical-align: -1px;
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity 0.15s ease, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.entry:hover .entryArrow,
+.entry:focus-visible .entryArrow {
+  opacity: 1;
+  transform: none;
 }
 
 .entryText {
