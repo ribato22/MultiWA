@@ -24,7 +24,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  ci-passed:
+    permissions:
+      actions: read
+    uses: ./.github/workflows/ci-passed.yml
+
   split:
+    needs: ci-passed
     name: Push packages/sdk-php to ribato22/multiwa-php
     runs-on: ubuntu-latest
     env:

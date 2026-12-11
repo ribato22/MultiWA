@@ -22,7 +22,13 @@ permissions:
   id-token: write # OIDC: npm Trusted Publishing + build provenance
 
 jobs:
+  ci-passed:
+    permissions:
+      actions: read
+    uses: ./.github/workflows/ci-passed.yml
+
   publish:
+    needs: ci-passed
     name: Publish n8n-nodes-multiwa
     runs-on: ubuntu-latest
     steps:

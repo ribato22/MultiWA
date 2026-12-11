@@ -18,7 +18,13 @@ permissions:
   contents: read
 
 jobs:
+  ci-passed:
+    permissions:
+      actions: read
+    uses: ./.github/workflows/ci-passed.yml
+
   build:
+    needs: ci-passed
     name: Build sdist + wheel
     runs-on: ubuntu-latest
     steps:
