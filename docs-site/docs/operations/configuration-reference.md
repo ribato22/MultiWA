@@ -207,8 +207,11 @@ DEFAULT_COUNTRY_CODE=62
 ## Rate Limiting
 
 The API allows **120 requests per minute per route and client address** (the global
-`ThrottlerGuard`; some routes, such as `POST /auth/register`, allow fewer). The limit
-is not set by an environment variable. Behind a reverse proxy, set
+`ThrottlerGuard`). Signing up, signing in and every route that checks a password allow
+5: `POST /auth/register`, `/auth/login`, `/auth/2fa/verify`, `/auth/change-password`,
+`/auth/2fa/disable` and `/auth/2fa/backup-codes`, `DELETE /auth/account` and
+`DELETE /account/delete`. `POST /auth/refresh` allows 10. The limits are not set by
+environment variables. Behind a reverse proxy, set
 [`TRUST_PROXY`](#trust_proxy) so the client address is the caller's, not the proxy's.
 
 `GET /metrics` has no limit. `GET /api/v1/uploads/file/...`, the route that serves uploaded files, allows 1200 a

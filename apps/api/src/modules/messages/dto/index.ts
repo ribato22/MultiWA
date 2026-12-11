@@ -251,7 +251,7 @@ export class SendReactionDto {
   @IsNotEmpty()
   profileId: string;
 
-  @ApiProperty({ description: 'Message ID to react to' })
+  @ApiProperty({ description: "MultiWA's id of the message to react to (a message's `id` in the message lists), in one of this profile's chats." })
   @IsString()
   @IsNotEmpty()
   messageId: string;
@@ -268,7 +268,7 @@ export class SendReplyDto {
   @IsNotEmpty()
   profileId: string;
 
-  @ApiProperty({ description: 'Message ID to reply to' })
+  @ApiProperty({ description: "MultiWA's id of the message to quote (a message's `id` in the message lists), in one of this profile's chats. The reply goes to that chat." })
   @IsString()
   @IsNotEmpty()
   quotedMessageId: string;

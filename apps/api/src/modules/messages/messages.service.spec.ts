@@ -8,7 +8,7 @@ import { NotFoundException, BadRequestException } from '@nestjs/common';
 
 vi.mock('@multiwa/database', () => ({
   prisma: {
-    message: { findUnique: vi.fn(), findMany: vi.fn() },
+    message: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn() },
     profile: { findUnique: vi.fn() },
     conversation: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
   },
@@ -34,6 +34,7 @@ describe('MessagesService', () => {
 
   beforeEach(() => {
     vi.mocked(prisma.message.findUnique).mockReset();
+    vi.mocked(prisma.message.findFirst).mockReset();
     service = makeService();
   });
 
@@ -85,17 +86,37 @@ describe('MessagesService', () => {
 
   describe('reaction / reply target lookup', () => {
     it('sendReaction throws NotFound when the target message is missing', async () => {
-      vi.mocked(prisma.message.findUnique).mockResolvedValueOnce(null);
+      vi.mocked(prisma.message.findFirst).mockResolvedValueOnce(null);
       await expect(
         service.sendReaction({ profileId: 'p', messageId: 'missing', emoji: '👍' } as any),
       ).rejects.toThrow(NotFoundException);
     });
 
     it('sendReply throws NotFound when the quoted message is missing', async () => {
-      vi.mocked(prisma.message.findUnique).mockResolvedValueOnce(null);
+      vi.mocked(prisma.message.findFirst).mockResolvedValueOnce(null);
       await expect(
         service.sendReply({ profileId: 'p', quotedMessageId: 'missing', text: 'hi' } as any),
       ).rejects.toThrow(NotFoundException);
+    });
+
+    // The engine finds the message to quote by its WhatsApp id: MultiWA's id quoted nothing, and the reply went out bare.
+    const QUOTED = { id: 'm-1', profileId: 'p', messageId: 'false_628111000111@c.us_3EB0ABC', conversation: { jid: '628111000111@s.whatsapp.net' } };
+
+    it("sendReply quotes the message by its WhatsApp id, in the message's chat", async () => {
+      vi.mocked(prisma.message.findFirst).mockResolvedValueOnce(QUOTED as any);
+      const spy = vi.fn().mockResolvedValue({ status: 'queued' });
+      (service as any).queueMessage = spy;
+      await service.sendReply({ profileId: 'p', quotedMessageId: 'm-1', text: 'hi' } as any);
+      expect(spy).toHaveBeenCalledWith('p', '628111000111@s.whatsapp.net', 'text', { text: 'hi' }, 'false_628111000111@c.us_3EB0ABC');
+    });
+
+    it("a reaction or a reply looks for the message in the sending profile's chats only", async () => {
+      (service as any).queueMessage = vi.fn().mockResolvedValue({ status: 'queued' });
+      vi.mocked(prisma.message.findFirst).mockResolvedValue(QUOTED as any);
+      await service.sendReaction({ profileId: 'p', messageId: 'm-1', emoji: '👍' } as any);
+      await service.sendReply({ profileId: 'p', quotedMessageId: 'm-1', text: 'hi' } as any);
+      for (const [args] of vi.mocked(prisma.message.findFirst).mock.calls) expect(args).toMatchObject({ where: { id: 'm-1', profileId: 'p' } });
+      expect(prisma.message.findFirst).toHaveBeenCalledTimes(2);
     });
   });
 

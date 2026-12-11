@@ -154,27 +154,27 @@ export default function DashboardPage() {
       >
         <StatCard
           title="Connected profiles"
-          value={stats?.profiles.connected || 0}
+          value={stats?.profiles?.connected || 0}
           icon={<Smartphone className="w-5 h-5" />}
-          description={`${stats?.profiles.total || 0} total profiles`}
+          description={`${stats?.profiles?.total || 0} total profiles`}
           loading={loading}
         />
         <StatCard
           title="Messages today"
-          value={stats?.messages.today || 0}
+          value={stats?.messages?.today || 0}
           icon={<MessageCircle className="w-5 h-5" />}
-          description={`${stats?.messages.total || 0} total messages`}
+          description={`${stats?.messages?.total || 0} total messages`}
           loading={loading}
         />
         <StatCard
           title="Total contacts"
-          value={stats?.contacts.total || 0}
+          value={stats?.contacts?.total || 0}
           icon={<Users className="w-5 h-5" />}
           loading={loading}
         />
         <StatCard
           title="Broadcasts"
-          value={stats?.broadcasts.total || 0}
+          value={stats?.broadcasts?.total || 0}
           icon={<Megaphone className="w-5 h-5" />}
           loading={loading}
         />

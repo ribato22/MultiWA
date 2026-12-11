@@ -106,7 +106,7 @@ export class BulkService {
       status: 'processing',
       totalMessages: dto.messages.length,
       estimatedCompletionTime,
-      statusUrl: `/api/bulk/batch/${batchId}`,
+      statusUrl: `/api/v1/bulk/batch/${batchId}`,
     };
   }
 

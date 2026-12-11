@@ -129,8 +129,9 @@ export class MessagesService {
 
   // Send reaction
   async sendReaction(dto: SendReactionDto) {
-    const message = await prisma.message.findUnique({
-      where: { id: dto.messageId },
+    // A message of the sending profile's chats: another profile's would name a chat this profile is not in.
+    const message = await prisma.message.findFirst({
+      where: { id: dto.messageId, profileId: dto.profileId },
       include: { conversation: true },
     });
     
@@ -149,19 +150,21 @@ export class MessagesService {
 
   // Reply to message
   async sendReply(dto: SendReplyDto) {
-    const quotedMessage = await prisma.message.findUnique({
-      where: { id: dto.quotedMessageId },
+    // A message of the sending profile's chats, as for a reaction.
+    const quotedMessage = await prisma.message.findFirst({
+      where: { id: dto.quotedMessageId, profileId: dto.profileId },
       include: { conversation: true },
     });
     
     if (!quotedMessage) throw new NotFoundException('Quoted message not found');
 
+    // The engine quotes a message by its WhatsApp id; dto.quotedMessageId is MultiWA's.
     return this.queueMessage(
       dto.profileId,
       quotedMessage.conversation.jid,
       'text',
       { text: dto.text },
-      dto.quotedMessageId
+      quotedMessage.messageId
     );
   }
 
