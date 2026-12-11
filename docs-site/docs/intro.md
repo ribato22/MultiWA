@@ -50,6 +50,7 @@ MultiWA is not affiliated with WhatsApp or Meta. It connects through WhatsApp We
 ### Operations
 - [18 - Configuration Reference](<operations/configuration-reference.md>) - Environment variables
 - [19 - Database Backup](<operations/database-backup.md>) - Backup & restore guide
+- [25 - Upgrading](<operations/upgrading.md>) - Moving to a newer release, checking it, and rolling back
 
 ### Guides & Examples
 - [20 - Examples](<guides/examples.md>) - End-to-end usage examples

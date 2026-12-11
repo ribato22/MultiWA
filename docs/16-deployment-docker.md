@@ -2,7 +2,12 @@
 
 Production deployment with Docker and Docker Compose.
 
-The repository ships with a working `docker-compose.yml` at the project root that defines the services `postgres`, `redis`, `api`, `worker` and `admin`, plus `nginx` for the full stack (`--profile full`). Use that file as the source of truth for ports, environment variables, and healthchecks; the snippets in this guide are illustrations only.
+The repository ships two compose files at its root:
+
+- `docker-compose.yml` runs `postgres`, `redis`, `api`, `worker` and `admin` on one machine, plus `nginx` with `--profile full`. It publishes the API (3333) and the dashboard (3001) on every interface, and PostgreSQL and Redis on the host's loopback. Use it to try MultiWA, or to develop against it.
+- `docker-compose.production.yml` is the stack for a server. Only `nginx` publishes ports (80 and 443), every container's logs are rotated, and the API trusts the proxy's forwarded address. See [Production stack](#production-stack).
+
+The compose files are the source of truth for ports, environment variables and healthchecks. The snippets in this guide are illustrations only.
 
 > **Host with no registry access?** This guide assumes the host can pull images.
 > If yours cannot and you carry image tarballs across instead, see
@@ -26,7 +31,7 @@ cp .env.docker .env
 # 3. Start the stack
 docker compose up -d
 
-# 4. (Optional) Bring up the full stack with S3 storage and Nginx reverse proxy
+# 4. (Optional) Add the Nginx reverse proxy
 docker compose --profile full up -d
 ```
 
@@ -37,10 +42,29 @@ Default exposed endpoints once the stack is up:
 | Admin Dashboard | http://localhost:3001 |
 | API | http://localhost:3333/api/v1 |
 | Swagger UI | http://localhost:3333/api/docs |
-| PostgreSQL | localhost:5432 (mapped from `postgres:5432`) |
-| Redis | localhost:6379 (mapped from `redis:6379`) |
+| PostgreSQL | 127.0.0.1:5433 (`DB_PORT`, mapped from `postgres:5432`) |
+| Redis | 127.0.0.1:6380 (`REDIS_PORT`, mapped from `redis:6379`) |
 
 The API container listens on `3333` because `docker-compose.yml` sets `API_PORT=3333`. The Admin container listens on `3001`.
+
+---
+
+## Production stack
+
+`docker-compose.production.yml` reads its settings from `.env` next to it, like every compose file. Start from the production template:
+
+```bash
+cp .env.production.example .env
+# Set every CHANGE_ME: DB_PASSWORD, REDIS_PASSWORD, JWT_SECRET, JWT_REFRESH_SECRET, ENCRYPTION_KEY.
+# Set ADMIN_URL and API_URL to the addresses the browser uses.
+docker compose -f docker-compose.production.yml up -d --build
+```
+
+- **The file must be named `.env`.** Compose does not read `.env.production`.
+- **A container gets only the variables its service lists in the compose file.** A setting the file does not pass does nothing. [18 - Configuration Reference](18-configuration-reference.md) lists the settings.
+- **One address needs no CORS.** The bundled `docker/nginx/nginx.conf` serves the dashboard at `/`, and the API under `/api/` and `/socket.io/`, on one address. With `API_URL` equal to `ADMIN_URL`, the dashboard and the API share an origin. With the API on another host, set `CORS_ORIGINS` to `ADMIN_URL`.
+- **`API_URL` is baked into the dashboard at build time.** Rebuild the admin image after you change it.
+- **Use the same file every time.** Every later `docker compose` command takes the same `-f docker-compose.production.yml`. So do `scripts/backup.sh` and `scripts/restore.sh`, through `COMPOSE_FILE=docker-compose.production.yml`.
 
 ---
 
@@ -63,7 +87,7 @@ services:
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-change-this-refresh-secret}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3001,http://localhost:3333}
-      WHATSAPP_ENGINE: ${DEFAULT_ENGINE:-whatsapp-web-js}
+      DEFAULT_ENGINE: ${DEFAULT_ENGINE:-whatsapp-web-js}
       SESSIONS_DIR: /data/sessions
       STORAGE_PATH: /data/media
     ports:
@@ -122,7 +146,7 @@ after a rollback. A bind mount's files belong to uid 1000 on the host afterwards
 | `JWT_SECRET` | Secret for JWT access tokens | `openssl rand -base64 64` |
 | `JWT_REFRESH_SECRET` | Secret for JWT refresh tokens | Independent of `JWT_SECRET` |
 | `ENCRYPTION_KEY` | Encrypts sensitive fields at rest | `openssl rand -hex 32` |
-| `NEXT_PUBLIC_API_URL` | Public URL the browser uses to reach the API | Must match the origin users hit (e.g., `https://api.example.com`); build-time |
+| `NEXT_PUBLIC_API_URL` | Public URL the browser uses to reach the API (`API_URL` in `docker-compose.production.yml`) | Must match the origin users hit (e.g., `https://api.example.com`); build-time |
 | `CORS_ORIGINS` | Comma-separated allowed origins | Include the admin origin (e.g., `https://admin.example.com`) |
 | `DEFAULT_ENGINE` | `whatsapp-web-js` or `baileys` | Defaults to `whatsapp-web-js` |
 

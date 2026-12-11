@@ -93,7 +93,7 @@ services:
       # Where the WhatsApp engines run. The api and the worker must agree: with 'worker' the api hands its engine work
       # to the worker, and must not open the sessions itself (each profile would run twice, on the same sessions volume).
       ENGINE_HOST: ${ENGINE_HOST:-api}
-      WHATSAPP_ENGINE: ${DEFAULT_ENGINE:-whatsapp-web-js}
+      DEFAULT_ENGINE: ${DEFAULT_ENGINE:-whatsapp-web-js}
       PUPPETEER_EXECUTABLE_PATH: /usr/bin/chromium
       PUPPETEER_SKIP_CHROMIUM_DOWNLOAD: "true"
       SESSIONS_DIR: /data/sessions
@@ -179,7 +179,6 @@ services:
       # With ENGINE_HOST=worker the worker fetches the uploaded files a send names: then give the api and the worker
       # an API_BASE_URL both reach, such as http://api:3333/api/v1.
       API_BASE_URL: ${API_BASE_URL:-}
-      WHATSAPP_ENGINE: ${DEFAULT_ENGINE:-whatsapp-web-js}
       DEFAULT_ENGINE: ${DEFAULT_ENGINE:-whatsapp-web-js}
       PUPPETEER_EXECUTABLE_PATH: /usr/bin/chromium
       PUPPETEER_SKIP_CHROMIUM_DOWNLOAD: "true"

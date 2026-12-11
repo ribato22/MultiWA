@@ -63,6 +63,7 @@ const PAGES = [
   { src: '17-development.md', dst: 'operations/development.md', title: 'Development', pos: 2 },
   { src: '18-configuration-reference.md', dst: 'operations/configuration-reference.md', title: 'Configuration Reference', pos: 3 },
   { src: '19-database-backup.md', dst: 'operations/database-backup.md', title: 'Database Backup', pos: 4 },
+  { src: '25-upgrading.md', dst: 'operations/upgrading.md', title: 'Upgrading', pos: 5 },
   { src: '20-examples.md', dst: 'guides/examples.md', title: 'Examples & Recipes', pos: 1 },
   { src: '21-releasing-and-distribution.md', dst: 'operations/releasing-and-distribution.md', title: 'Releasing & Distribution', pos: 6 },
   { src: '22-air-gapped-deploy.md', dst: 'operations/air-gapped-deploy.md', title: 'Air-gapped Deploy', pos: 7 },

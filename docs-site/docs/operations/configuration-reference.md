@@ -704,7 +704,9 @@ LOG_LEVEL=debug
 NODE_ENV=development
 ```
 
-### Production (.env.production)
+### Production
+
+With `docker-compose.production.yml`, these go in `.env` next to it. Start from `.env.production.example`, because compose does not read a file named `.env.production`. That compose file builds `DATABASE_URL` and `REDIS_URL` from `DB_PASSWORD` and `REDIS_PASSWORD`, and takes the dashboard's API address as `API_URL`.
 
 ```env
 DATABASE_URL=postgresql://user:password@db.host.com:5432/multiwa?sslmode=require
