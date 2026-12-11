@@ -71,6 +71,9 @@ services:
       LOG_FORMAT: ${LOG_FORMAT:-text}
       API_PORT: 3333
       API_HOST: 0.0.0.0
+      # This API's own base URL with /api/v1: uploaded files are linked under it, and fetched from it when sent.
+      # Unset, it is http://localhost:3333/api/v1. See docs/18.
+      API_BASE_URL: ${API_BASE_URL:-}
       JWT_SECRET: dev-jwt-secret-change-in-production
       # Sign-up is open only to the first account (the server's owner), unless exactly true.
       ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}

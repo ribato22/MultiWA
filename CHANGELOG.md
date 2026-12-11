@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A file attached in the dashboard is sent.** A file uploaded for a chat, a broadcast or an automation was linked outside `/api/v1`, where the API serves nothing, so MultiWA could not fetch it back, and since 2.2.0 such a send answered `400`. Uploads are now linked under `API_BASE_URL`, which by default is where the API listens (`http://localhost:<API_PORT>/api/v1`), and the compose files pass `API_BASE_URL` through.
 - **The database page shows the schema as it is.** Its Message excerpt named fields that don't exist (`waMessageId`, `fromMe`, `contactId`), and its "Enums" section listed Prisma enums the schema doesn't have. The excerpts are now trimmed from `schema.prisma`, and a table lists the values of the profile status and engine and of the message direction and status.
 
 ## [2.2.0] - 2026-12-11
