@@ -10,7 +10,7 @@ import { Injectable, Logger, HttpException, HttpStatus, Inject, forwardRef } fro
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { prisma } from '@multiwa/database';
 import { SendGateService, classifyColdSend, repeatDedupeText, resolveOutboundMedia } from '@multiwa/engine-runtime';
-import { AppEvents, isWhatsAppRecipient } from '@multiwa/core';
+import { AppEvents, isWhatsAppRecipient, normalizePhone } from '@multiwa/core';
 import { EngineManagerService } from './engine-manager.service';
 
 export interface OutboundSendJob {
@@ -222,9 +222,7 @@ export class WorkerMessagesService {
   private normalizeJid(to: string): string {
     const input = to.trim();
     if (input.includes('@')) return input;
-    let phone = input.replace(/\D/g, '');
-    if (phone.startsWith('0')) phone = '62' + phone.slice(1);
-    return `${phone}@s.whatsapp.net`;
+    return `${normalizePhone(input)}@s.whatsapp.net`;
   }
 
   private generateVCard(contact: { name: string; phone: string; email?: string }): string {

@@ -355,13 +355,8 @@ export default function BroadcastPage() {
         .split('\n')
         .map(r => r.trim())
         .filter(r => r.length > 0)
-        .map(r => {
-          let formatted = r.replace(/\s+/g, '').replace(/-/g, '');
-          if (!formatted.includes('@')) {
-            formatted = formatted.replace(/^0/, '62') + '@s.whatsapp.net';
-          }
-          return formatted;
-        });
+        // A number goes as typed: the server reads a local 0 as its default country code.
+        .map(r => r.replace(/[\s-]/g, ''));
     } else {
       recipients = [...selectedContacts, ...selectedGroups];
     }

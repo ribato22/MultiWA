@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`DEFAULT_COUNTRY_CODE` sets the country code of a local number.** A leading `0` was always read as Indonesia's `62` (`0812…` became `62812…`) by the API, the worker, both engines and the dashboard, so a server elsewhere had to be given every number with its country code. The new setting names the country code a local `0` stands for, `62` unless set; a number written with its own country code keeps it, as before. The dashboard now sends a number as typed and leaves this to the server.
+
 ### Changed
 
 - **A photo in the chat opens over the chat, not in a new tab.** It shows large, with who sent it and when, its caption, and a Download button. Esc, the close button or a click outside closes it.

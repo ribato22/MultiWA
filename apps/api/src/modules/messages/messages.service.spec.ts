@@ -3,7 +3,7 @@
 // Prisma is mocked and the private queueMessage is stubbed for the delegation
 // cases, so these run without a database.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
 
 vi.mock('@multiwa/database', () => ({
@@ -67,6 +67,19 @@ describe('MessagesService', () => {
         'poll',
         expect.objectContaining({ question: 'Q', options: ['a', 'b'], allowMultipleAnswers: true }),
       );
+    });
+  });
+
+  describe('a local number', () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    it('goes to the number with DEFAULT_COUNTRY_CODE in place of its 0, 62 when unset', async () => {
+      const engine = { sendPresenceUpdate: vi.fn() };
+      const svc = new MessagesService({ getEngine: () => engine } as any, {} as any, {} as any, {} as any, {} as any);
+      expect(await svc.sendTyping('p', '0812-3456-7890')).toMatchObject({ to: '6281234567890@s.whatsapp.net' });
+      vi.stubEnv('DEFAULT_COUNTRY_CODE', '60');
+      expect(await svc.sendTyping('p', '012-345 6789')).toMatchObject({ to: '60123456789@s.whatsapp.net' });
+      expect(engine.sendPresenceUpdate).toHaveBeenLastCalledWith('60123456789@s.whatsapp.net', 'composing');
     });
   });
 

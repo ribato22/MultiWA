@@ -29,7 +29,7 @@ import {
   repeatDedupeText,
   resolveOutboundMedia,
 } from '@multiwa/engine-runtime';
-import { AppEvents, isWhatsAppRecipient } from '@multiwa/core';
+import { AppEvents, isWhatsAppRecipient, normalizePhone } from '@multiwa/core';
 import {
   OUTBOUND_SEND_QUEUE,
   OUTBOUND_SEND_MAX_ATTEMPTS,
@@ -577,15 +577,8 @@ export class MessagesService {
       return input;
     }
 
-    // Remove non-digit characters for phone number normalization
-    let phone = input.replace(/\D/g, '');
-    
-    // Convert Indonesian local format (08xxx) to international (628xxx)
-    if (phone.startsWith('0')) {
-      phone = '62' + phone.slice(1);
-    }
-    
-    const jid = `${phone}@s.whatsapp.net`;
+    // A phone number's digits, a local 0 read as the default country code (DEFAULT_COUNTRY_CODE)
+    const jid = `${normalizePhone(input)}@s.whatsapp.net`;
     this.logger.debug(`Phone normalized to JID: ${to} -> ${jid}`);
     return jid;
   }

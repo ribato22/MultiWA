@@ -24,6 +24,7 @@ import type {
   SendMessageOptions,
   CallLinkType,
 } from '../types';
+import { normalizePhone } from '@multiwa/core';
 import { mapBaileysCallStatus, remember, MAX_REMEMBERED_IDS } from '../call-events';
 
 
@@ -707,12 +708,7 @@ export class BaileysAdapter implements IWhatsAppEngine {
       return phone;
     }
     
-    // For regular phone numbers, strip non-digits and normalize
-    let normalized = phone.replace(/\D/g, '');
-    if (normalized.startsWith('0')) {
-      normalized = '62' + normalized.slice(1);
-    }
-    return `${normalized}@s.whatsapp.net`;
+    return `${normalizePhone(phone)}@s.whatsapp.net`;
   }
 
   // ========== GROUPS ==========

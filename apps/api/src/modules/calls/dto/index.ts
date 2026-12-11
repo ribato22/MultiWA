@@ -4,7 +4,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { IsBoolean, IsIn, IsInt, IsISO8601, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min, ValidateIf } from 'class-validator';
-import { isWhatsAppRecipient } from '@multiwa/core';
+import { isWhatsAppRecipient, normalizePhone } from '@multiwa/core';
 import { CALL_FOLLOW_UPS, CALL_OUTCOMES } from '@multiwa/engine-runtime';
 import { IsWhatsAppRecipient } from '../../../common/validators/is-whatsapp-recipient.validator';
 import { DEFAULT_RETENTION_DAYS, MAX_RETENTION_DAYS } from '../../profiles/profile-settings';
@@ -22,8 +22,7 @@ function toCallerJid(value: unknown): unknown {
   if (typeof value !== 'string' || !isWhatsAppRecipient(value)) return value;
   const from = value.trim();
   if (from.includes('@')) return from.replace(/@c\.us$/, '@s.whatsapp.net');
-  const digits = from.replace(/\D/g, '');
-  return `${digits.startsWith('0') ? `62${digits.slice(1)}` : digits}@s.whatsapp.net`;
+  return `${normalizePhone(from)}@s.whatsapp.net`;
 }
 
 export class ListCallsQueryDto {
@@ -43,7 +42,7 @@ export class ListCallsQueryDto {
   followUp?: string;
 
   @ApiPropertyOptional({
-    description: 'Caller: an exact JID, or a phone number (digits; `+`, spaces and dashes allowed; a local `0` prefix is read as the country code `62`), matched as `<digits>@s.whatsapp.net`.',
+    description: 'Caller: an exact JID, or a phone number (digits; `+`, spaces and dashes allowed; a local `0` prefix is read as the default country code, `DEFAULT_COUNTRY_CODE`), matched as `<digits>@s.whatsapp.net`.',
     example: '628111000111',
   })
   @Transform(({ value }) => toCallerJid(value))

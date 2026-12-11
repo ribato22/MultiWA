@@ -5,6 +5,7 @@
 // profile whose own session is in doubt. Never to that profile's own number (it would arrive there as an incoming
 // message). A failed send is logged, never thrown: an alert must not break what raised it. The quiet-profile alarm and
 // the call media alert use it.
+import { normalizePhone } from '@multiwa/core';
 import { prisma } from '@multiwa/database';
 import type { MessagesService } from './messages.service';
 
@@ -19,8 +20,8 @@ const reason = (e: unknown) => {
   const fields: { message?: unknown; error?: unknown } = typeof body === 'object' && body !== null ? body : {};
   return clean(fields.message ?? fields.error ?? JSON.stringify(body));
 };
-// Digits of a number or JID ("+62 812-3456-789", "62812…@s.whatsapp.net"). A local 08… counts as 628…, the way normalizeJid sends it.
-const digits = (s: unknown) => String(s).replace(/@.*$/, '').replace(/\D/g, '').replace(/^0/, '62');
+// Digits of a number or JID ("+62 812-3456-789", "62812…@s.whatsapp.net"). A local 0… counts with the default country code, the way normalizeJid sends it.
+const digits = (s: unknown) => normalizePhone(String(s).replace(/@.*$/, ''));
 
 export interface OpsAlert {
   /** Names the alert in the logs, e.g. "Quiet-profile alarm for <profile id>". */

@@ -19,7 +19,7 @@ It appears in the **Contact Info** of a one-to-one chat and under a one-to-one c
 
 A number can be linked to several IDs (one person with a home and a shop), and an ID to several numbers (a family). In the chat the agent picks the ID the conversation is about; the one picked last is that number's default next time.
 
-The ID can be letters, digits, `.`, `_` and `-`, up to 64 characters. A number is stored as digits only, 8 to 15 of them. A leading `0` is read as Indonesia's `62` (`0812…` becomes `62812…`); give a number of any other country with its country code.
+The ID can be letters, digits, `.`, `_` and `-`, up to 64 characters. A number is stored as digits only, 8 to 15 of them. A leading `0` is read as the server's default country code, `DEFAULT_COUNTRY_CODE` (Indonesia's `62` unless set: `0812…` becomes `62812…`); give a number of any other country with its country code.
 
 ## Who may do what
 

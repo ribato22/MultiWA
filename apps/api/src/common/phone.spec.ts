@@ -1,6 +1,7 @@
 // Phone numbers as contacts and customers store them. normalizePhone is the rule contacts have always used, kept as it
-// was; linkablePhone adds what a customer link needs: a phone number, never a group or another kind of chat.
-import { describe, expect, it } from 'vitest';
+// was, a local 0 read as DEFAULT_COUNTRY_CODE; linkablePhone adds what a customer link needs: a phone number, never a
+// group or another kind of chat.
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { linkablePhone, normalizePhone } from './phone';
 
 describe('normalizePhone', () => {
@@ -16,6 +17,23 @@ describe('normalizePhone', () => {
     ['', ''],
   ])('%j → %j', (input, expected) => {
     expect(normalizePhone(input)).toBe(expected);
+  });
+
+  describe('DEFAULT_COUNTRY_CODE', () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    it('is the country code a local 0 stands for; a number typed with its own keeps it', () => {
+      vi.stubEnv('DEFAULT_COUNTRY_CODE', '+60');
+      expect(normalizePhone('012-345 6789')).toBe('60123456789');
+      expect(normalizePhone('+62 812-3456-7890')).toBe('6281234567890');
+    });
+
+    it('is 62 when it is unset, empty or has no digit', () => {
+      for (const value of [undefined, '', 'none']) {
+        vi.stubEnv('DEFAULT_COUNTRY_CODE', value);
+        expect(normalizePhone('0812 3456 7890')).toBe('6281234567890');
+      }
+    });
   });
 });
 
