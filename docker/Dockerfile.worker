@@ -130,7 +130,6 @@ RUN cd packages/database && pnpm exec prisma generate
 RUN mkdir -p /data/sessions && chown node:node /data/sessions /app/apps/worker
 
 ENV NODE_ENV=production
-ENV SESSIONS_PATH=/data/sessions
 ENV SESSIONS_DIR=/data/sessions
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 ENV WORKER_HEALTH_PORT=3002

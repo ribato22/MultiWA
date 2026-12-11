@@ -128,6 +128,10 @@ jobs:
             --build-arg NEXT_PUBLIC_API_URL=http://localhost:3000 \
             -t multiwa-admin:test .
 
+      # A build does not run the entrypoints: start the three images against a throwaway PostgreSQL and Redis.
+      - name: The images start and serve
+        run: bash scripts/smoke-images.sh test
+
   nginx-config:
     name: Validate nginx reverse-proxy config
     runs-on: ubuntu-latest
