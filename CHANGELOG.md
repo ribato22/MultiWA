@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **A photo in the chat opens over the chat, not in a new tab.** It shows large, with who sent it and when, its caption, and a Download button. Esc, the close button or a click outside closes it.
+- **Releases wait for CI.** A `v*` tag made the GitHub Release and its Docker images, and an `sdk-v*`, `sdk-python-v*`, `sdk-php-v*` or `n8n-v*` tag published its package, whatever the checks of the tagged commit said. Each of these workflows now waits for the `CI` and `Release Gate` runs of that commit on `main` and publishes nothing unless both passed.
 
 ### Fixed
 

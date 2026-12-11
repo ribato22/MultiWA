@@ -9,7 +9,13 @@ permissions:
   contents: write
 
 jobs:
+  ci-passed:
+    permissions:
+      actions: read
+    uses: ./.github/workflows/ci-passed.yml
+
   release:
+    needs: ci-passed
     name: Create GitHub Release
     runs-on: ubuntu-latest
 

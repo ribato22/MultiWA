@@ -20,7 +20,13 @@ permissions:
   id-token: write # OIDC: npm Trusted Publishing + build provenance
 
 jobs:
+  ci-passed:
+    permissions:
+      actions: read
+    uses: ./.github/workflows/ci-passed.yml
+
   publish:
+    needs: ci-passed
     name: Publish @multiwa/sdk
     runs-on: ubuntu-latest
     steps:

@@ -23,6 +23,12 @@ from the monorepo-wide `v*` GitHub Release (`.github/workflows/release.yml`).
 | `multiwa/multiwa-php` (PHP) | Packagist | `split-sdk-php.yml` → mirror repo | tag `sdk-php-v*` | ⚠️ one PAT (`SPLIT_REPO_TOKEN`); Packagist itself via webhook |
 | WordPress plugin | WordPress.org | _deferred_ (needs review) | — | ❌ SVN user/pass |
 
+Every workflow in the table first runs `ci-passed.yml`. It waits for the `CI` and
+`Release Gate` runs of the tagged commit, made when that commit was pushed to `main`
+or `production`, and stops the workflow unless both passed. Tag a commit of `main`
+once its checks are green. If one of them failed and a re-run passed, re-run the
+publish workflow.
+
 ---
 
 ## npm — TypeScript SDK (`@multiwa/sdk`)

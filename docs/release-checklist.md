@@ -101,11 +101,14 @@ curl -fsSI http://127.0.0.1:3001/
       operational details.
 - [ ] Docker Hub publish workflow has the required secrets set (if a
       Docker image will publish on tag).
+- [ ] The tag is on a commit of `main` whose `CI` and `Release Gate` runs
+      passed. Every publishing workflow waits for both on that commit
+      (`ci-passed.yml`) and publishes nothing otherwise.
 
 ## 8. Post-Release Verification
 
-- [ ] The new tag triggers the `Release Gate` workflow on GitHub Actions
-      and it goes green.
+- [ ] The release's `CI passed on this commit` job went green, and the
+      jobs after it ran.
 - [ ] If Docker publish ran, `docker pull ribato/multiwa-api:<tag>` works
       from a clean machine.
 - [ ] If SDK registry publish ran (NPM / PyPI / Packagist), the package

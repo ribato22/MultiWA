@@ -17,7 +17,13 @@ permissions:
   attestations: write # actions/attest-build-provenance
 
 jobs:
+  ci-passed:
+    permissions:
+      actions: read
+    uses: ./.github/workflows/ci-passed.yml
+
   publish:
+    needs: ci-passed
     name: Build & Push — ${{ matrix.service }}
     runs-on: ubuntu-latest
     env:
