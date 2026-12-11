@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`/health` and the API docs give the running version.** `GET /api/v1/health` and the Swagger document at `/api/docs` said `3.0.0`, whatever the release. They now give the version in the API's `package.json`, such as `2.2.1`.
 - **A higher rate limit on uploaded files, which are now streamed.** The route that serves them, `GET /api/v1/uploads/file/...`, counted toward the global 120 requests a minute per route and address. MultiWA fetches an upload from it when it sends one, from the API's own address, so sends past that limit answered `400`, and the chat's pictures load through it as well. The route now allows 1200 a minute per address. It streams each file instead of reading all of it first, so serving one no longer holds the whole file in memory or blocks the WhatsApp clients that share the API's process.
 - **A bulk send's status link works.** `POST /api/v1/bulk/send` answered with `statusUrl` `/api/bulk/batch/<batchId>`, which the API does not serve. It is now `/api/v1/bulk/batch/<batchId>`.
+- **Disconnecting a profile on the mock engine stops it.** The mock engine, for local development and tests, reported its own disconnect, which the engine manager reads as a lost engine: a disconnect recursed until the stack overflowed, then reconnected the profile. A new end-to-end test sends a text through the API, the send gate and the engine manager to the mock engine, and follows its row through the engine's acknowledgements to `read`.
 
 ### Security
 

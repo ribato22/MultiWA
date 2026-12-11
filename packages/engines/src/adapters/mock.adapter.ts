@@ -57,9 +57,10 @@ export class MockAdapter implements IWhatsAppEngine {
     }, 2000);
   }
 
+  // Reports no disconnect, like the real adapters: the engine managers read onDisconnected as a lost engine, which
+  // they destroy and reconnect, so reporting the destroy they asked for recursed until the stack overflowed.
   async disconnect(): Promise<void> {
     this.status = { isConnected: false, isAuthenticated: false };
-    this.config?.onDisconnected?.('Manual disconnect');
     console.log(`[Mock] Disconnected profile ${this.config?.profileId}`);
   }
 
