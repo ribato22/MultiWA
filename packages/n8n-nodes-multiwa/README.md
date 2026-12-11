@@ -1,37 +1,42 @@
 # n8n-nodes-multiwa
 
-Custom n8n community nodes for [MultiWA](https://github.com/ribato22/multiwa), the self-hosted WhatsApp API gateway with a built-in team inbox.
+n8n community nodes for [MultiWA](https://github.com/ribato22/MultiWA), the self-hosted WhatsApp API gateway with a built-in team inbox.
 
-## Features
+## Nodes
 
-### MultiWA Node (Actions)
-- **Send Text Message** - Send text messages to WhatsApp numbers
-- **Send Image** - Send image messages with optional caption
-- **Send Video** - Send video messages with optional caption
-- **Send Document** - Send files and documents
-- **Send Location** - Send location coordinates
-- **Send Contact** - Send contact cards (vCard)
-- **Send Poll** - Send interactive polls
-- **Get Message** - Retrieve message details
-- **List Messages** - List messages by profile
+### MultiWA (actions)
 
-### MultiWA Trigger Node
-- **Message Received** - Trigger when new message is received
-- **Message Sent** - Trigger when message is sent
-- **Message Delivered** - Trigger when message is delivered
-- **Message Read** - Trigger when message is read
-- **Connection Status** - Trigger on WhatsApp connection changes
+Sends a WhatsApp message from a MultiWA profile:
+
+- **Send Text**
+- **Send Image**, with an optional caption
+- **Send Video**, with an optional caption
+- **Send Document**
+- **Send Location**
+- **Send Contact** (a contact card)
+- **Send Poll**
+
+### MultiWA Trigger
+
+Starts a workflow on an event of one MultiWA profile:
+
+- messages: **Message Received**, **Message Sent**, **Message Delivered**, **Message Read**, **Message Failed**
+- the connection: **QR Code Generated**, **Connected**, **Disconnected**
+- calls: **Call Received**, **Call Answered**, **Call Rejected**, **Call Ended**, **Call Updated**, **Call Recording Ready**, **Call Recording Deleted**
+- **All Events**
+
+When the workflow is activated, the trigger registers its own webhook in MultiWA for that profile and event, and removes it when the workflow is deactivated. A webhook for the trigger's URL made before, by hand, is reused and not added twice. The trigger runs the workflow only for an event MultiWA signed (`X-MultiWA-Signature`) in the last 5 minutes, with that webhook's secret. An unsigned, wrongly signed or older event gets `401`.
 
 ## Installation
 
-### Community Nodes (Recommended)
+### Community Nodes (recommended)
 
 1. Go to **Settings > Community Nodes**
 2. Click **Install a community node**
 3. Enter `n8n-nodes-multiwa`
 4. Click **Install**
 
-### Manual Installation
+### Manual installation
 
 ```bash
 cd ~/.n8n/custom
@@ -40,13 +45,19 @@ npm install n8n-nodes-multiwa
 
 ## Configuration
 
-1. Create a new credential of type **MultiWA API**
-2. Enter your MultiWA instance URL (e.g., `https://your-instance.com/api`)
-3. Enter your API Key
+Create a credential of type **MultiWA API**:
 
-## Usage Examples
+| Field | Value |
+| --- | --- |
+| API URL | Your MultiWA API's base URL, which ends with `/api/v1`, for example `https://multiwa.example.com/api/v1` |
+| API Key | A MultiWA API key, from the dashboard's **API Keys** page. Sending needs `messages:write`. The trigger needs `webhooks:read` and `webhooks:write`, and the key's user must be an owner or an admin. A key with no scope list may do everything its user may |
+| Default Profile ID | Optional: the trigger's profile when the trigger names none |
 
-### Send Welcome Message
+n8n must be reachable from MultiWA at its webhook URL, for the trigger's events to arrive.
+
+## Usage examples
+
+### Send a welcome message
 
 ```json
 {
@@ -65,9 +76,9 @@ npm install n8n-nodes-multiwa
 }
 ```
 
-### Auto-Reply to Messages
+### Reply to incoming messages
 
-Use the **MultiWA Trigger** node to receive incoming messages, then use the **MultiWA** node to send automated replies.
+Use the **MultiWA Trigger** node with **Message Received** to start the workflow, then the **MultiWA** node to send the reply.
 
 ## License
 

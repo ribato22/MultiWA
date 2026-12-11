@@ -25,8 +25,9 @@ Or install via n8n UI:
 1. In n8n, go to **Credentials** → **Add Credential**
 2. Search for **MultiWA API**
 3. Enter:
-   - **API Base URL**: `http://localhost:3333/api/v1`
-   - **API Key**: Your MultiWA API key
+   - **API URL**: the API's base URL, which ends with `/api/v1`, such as `http://localhost:3333/api/v1`
+   - **API Key**: a MultiWA API key, from the dashboard's **API Keys** page. Sending needs `messages:write`. The trigger needs `webhooks:read` and `webhooks:write`, and the key's user must be an owner or an admin. A key with no scope list may do everything its user may
+   - **Default Profile ID** (optional): the trigger's profile when the trigger names none
 
 ---
 
@@ -48,7 +49,7 @@ Send WhatsApp messages with 7 operations:
 
 ### MultiWA Trigger
 
-Receive WhatsApp events in real-time:
+Starts a workflow on an event of one profile, as [09 - Webhook Events](./09-webhook-events.md) lists them:
 
 | Event | Description |
 |-------|-------------|
@@ -56,7 +57,13 @@ Receive WhatsApp events in real-time:
 | Message Sent | Outgoing message confirmation |
 | Message Delivered | Delivery confirmation |
 | Message Read | Read receipt |
-| Connection Changed | Session status change |
+| Message Failed | A message could not be sent |
+| QR Code Generated, Connected, Disconnected | The profile's connection: `connection.qr`, `connection.ready`, `connection.disconnected` |
+| Call Received, Answered, Rejected, Ended, Updated | The calls' events, `call.*` |
+| Call Recording Ready, Call Recording Deleted | `call.recording.ready`, `call.recording.deleted` |
+| All Events | Every event above |
+
+When the workflow is activated, the trigger registers its own webhook in MultiWA (`POST /webhooks`) for that profile and event, and deletes it when the workflow is deactivated. A webhook for the trigger's URL made before, by hand, is reused, not added twice. The trigger runs the workflow only for an event signed with that webhook's secret (`X-MultiWA-Signature`, see [HMAC Verification](./09-webhook-events.md#hmac-verification)) in the last 5 minutes. An unsigned, wrongly signed or older request gets `401`. MultiWA must reach n8n at the trigger's webhook URL.
 
 ---
 
@@ -128,7 +135,7 @@ Receive WhatsApp events in real-time:
 | Parameter | Description |
 |-----------|-------------|
 | Event | Event type to listen for |
-| Profile ID | Filter by profile (optional) |
+| Profile ID | The profile whose events start the workflow. Empty: the credential's Default Profile ID |
 
 ---
 
