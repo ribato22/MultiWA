@@ -427,7 +427,7 @@ Owners, admins and members add and edit contacts and tags; deleting, importing, 
 | `DELETE` | `/contacts/:id` | Delete contact |
 | `POST` | `/contacts/import` | Import contacts |
 | `POST` | `/contacts/import/csv` | Import contacts from CSV |
-| `GET` | `/contacts/export/csv` | Export contacts as CSV |
+| `GET` | `/contacts/export/csv` | Export contacts as CSV. A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return starts with `'`, so a spreadsheet shows it as text instead of running it as a formula |
 | `POST` | `/contacts/:id/tags` | Add tags |
 | `DELETE` | `/contacts/:id/tags` | Remove tags |
 | `GET` | `/contacts/profile/:profileId/validate/:phone` | Validate a single phone number on WhatsApp |

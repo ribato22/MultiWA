@@ -201,4 +201,24 @@ describe('ContactsService', () => {
       expect(prisma.contact.count).toHaveBeenCalledWith({ where });
     });
   });
+
+  describe('exportToCsv — a cell never runs as a spreadsheet formula', () => {
+    it('gives a formula-like cell a leading quote, quotes a cell with a comma or quote, and leaves the rest', async () => {
+      const createdAt = new Date('2026-12-11T00:00:00Z');
+      vi.mocked(prisma.contact.findMany).mockResolvedValue([
+        { phone: '6281100000001', name: '=HYPERLINK("https://example.com","click")', whatsappName: '@SUM(A1)', tags: ['-2+3', 'vip'], createdAt },
+        { phone: '6281100000002', name: 'Budi, Jr.', whatsappName: '+62 811', tags: [], createdAt },
+        { phone: '6281100000003', name: '\tTAB', whatsappName: '\rCR', tags: [], createdAt },
+        { phone: '6281100000004', name: 'Ani', whatsappName: null, tags: ['a-b'], createdAt },
+      ] as any);
+      const { csv } = await makeService().exportToCsv('p1');
+      expect(csv.split('\n')).toEqual([
+        'phone,name,whatsapp_name,tags,created_at',
+        `6281100000001,"'=HYPERLINK(""https://example.com"",""click"")",'@SUM(A1),'-2+3;vip,2026-12-11T00:00:00.000Z`,
+        `6281100000002,"Budi, Jr.",'+62 811,,2026-12-11T00:00:00.000Z`,
+        `6281100000003,'\tTAB,"'\rCR",,2026-12-11T00:00:00.000Z`,
+        '6281100000004,Ani,,a-b,2026-12-11T00:00:00.000Z',
+      ]);
+    });
+  });
 });
