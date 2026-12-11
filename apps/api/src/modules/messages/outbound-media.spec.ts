@@ -57,7 +57,7 @@ describe("this API's own base URL", () => {
     expect(apiBaseUrl({ API_HOST: '::', PORT: '8080' })).toBe('http://localhost:8080/api/v1');
     expect(apiBaseUrl({ API_HOST: '192.0.2.10', API_PORT: '3333' })).toBe('http://192.0.2.10:3333/api/v1');
     expect(apiBaseUrl({ API_HOST: '::1', API_PORT: '3333' })).toBe('http://[::1]:3333/api/v1');
-    expect(apiBaseUrl({ API_BASE_URL: 'https://wa.example.com/api/v1/', API_PORT: '3333' })).toBe('https://wa.example.com/api/v1');
+    expect(apiBaseUrl({ API_BASE_URL: 'https://wa.example.com/api/v1//', API_PORT: '3333' })).toBe('https://wa.example.com/api/v1');
   });
 });
 

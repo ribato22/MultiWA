@@ -41,17 +41,23 @@ export async function readCapped(res: Response, max: number): Promise<Buffer | n
  * 3000), on localhost when it binds every address. Local uploads are linked, and served, under it at `/uploads/file/`.
  */
 export function apiBaseUrl(env: NodeJS.ProcessEnv = process.env): string {
-  if (env.API_BASE_URL) return env.API_BASE_URL.replace(/\/+$/, '');
+  if (env.API_BASE_URL) return trimSlashes(env.API_BASE_URL);
   const bound = env.API_HOST;
   const host = !bound || bound === '0.0.0.0' || bound === '::' ? 'localhost' : bound.includes(':') ? `[${bound}]` : bound;
   return `http://${host}:${env.API_PORT || env.PORT || '3000'}/api/v1`;
 }
 
+/** `base` without its trailing slashes, in one pass (a `/\/+$/` replace backtracks on a run of slashes). */
+function trimSlashes(base: string): string {
+  let end = base.length;
+  while (end > 0 && base[end - 1] === '/') end--;
+  return base.slice(0, end);
+}
+
 /** The URL prefixes of this server's own uploads, from the env the storage adapters read. */
 function ownUploadPrefixes(env: NodeJS.ProcessEnv = process.env): string[] {
-  const trim = (base: string) => base.replace(/\/+$/, '');
   const bucket = env.S3_BUCKET || 'multiwa-media';
-  const s3 = [env.S3_PUBLIC_URL, env.S3_ENDPOINT].filter((b): b is string => !!b).map((b) => `${trim(b)}/${bucket}/`);
+  const s3 = [env.S3_PUBLIC_URL, env.S3_ENDPOINT].filter((b): b is string => !!b).map((b) => `${trimSlashes(b)}/${bucket}/`);
   return [...s3, `${apiBaseUrl(env)}/uploads/file/`];
 }
 
