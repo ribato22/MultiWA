@@ -451,8 +451,8 @@ const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).jo
 /**
  * What `dir` may not be inside or around, if anything: the media folder is served without a login, the sessions
  * volume is in every sessions backup, and a directory around the application would be walked whole. Without
- * SESSIONS_DIR the engines keep their sessions in /data/sessions or ./sessions (EngineManagerService): neither may
- * overlap then.
+ * SESSIONS_DIR the engines keep their sessions in ./sessions (sessionsDir); /data/sessions, where the images keep
+ * them, may not overlap either.
  */
 function clashOf(dir: string, value: (name: string) => string | undefined): string | null {
   const sessions = value('SESSIONS_DIR');

@@ -9,7 +9,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Inject, forwardRef } from '@nestjs/common';
 import { REALTIME_EMITTER, RealtimeEmitter } from '@multiwa/core';
 import { prisma } from '@multiwa/database';
-import { evaluateColdCircuit, applyAckStatusUpdate, handleEngineCall, handleCallLog, closeStaleRingingCalls, rejectCallByAgent as rejectCallByAgentShared, AGENT_REJECT_TIMEOUT_MS, withTimeout, toCallPayload, type CallEngineDeps, type AutoRejectCallSettings, isSessionInvalidReason, ConnectWatchdog, type StuckPhase, resolveEngineType as resolveEngineTypeShared, handleInboundMessage as handleInboundMessageShared } from '@multiwa/engine-runtime';
+import { evaluateColdCircuit, applyAckStatusUpdate, handleEngineCall, handleCallLog, closeStaleRingingCalls, rejectCallByAgent as rejectCallByAgentShared, AGENT_REJECT_TIMEOUT_MS, withTimeout, toCallPayload, type CallEngineDeps, type AutoRejectCallSettings, isSessionInvalidReason, ConnectWatchdog, type StuckPhase, resolveEngineType as resolveEngineTypeShared, handleInboundMessage as handleInboundMessageShared, sessionsDir } from '@multiwa/engine-runtime';
 import { EngineFactory } from '@multiwa/engines';
 import type { IWhatsAppEngine, EngineConfig, EngineType } from '@multiwa/engines';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -286,8 +286,8 @@ export class EngineManagerService implements OnModuleDestroy, OnModuleInit {
    */
   private async hasValidSession(profileId: string): Promise<boolean> {
     const fs = await import('fs/promises');
-    const sessionsDir = process.env.SESSIONS_DIR || './sessions';
-    const sessionDir = path.join(sessionsDir, profileId);
+    const sessionsBase = sessionsDir();
+    const sessionDir = path.join(sessionsBase, profileId);
     try { await fs.access(path.join(sessionDir, `session-${profileId}`)); return true; } catch { /* not wwebjs */ }
     try { await fs.access(path.join(sessionDir, 'creds.json')); return true; } catch { /* not baileys */ }
     return false;
@@ -399,7 +399,7 @@ export class EngineManagerService implements OnModuleDestroy, OnModuleInit {
     this.logger.log('Checking for profiles with valid sessions to auto-reconnect...');
     
     const fs = await import('fs/promises');
-    const sessionsDir = process.env.SESSIONS_DIR || '/data/sessions';
+    const sessionsBase = sessionsDir();
     
     try {
       // Get all profiles
@@ -410,7 +410,7 @@ export class EngineManagerService implements OnModuleDestroy, OnModuleInit {
       let reconnectedCount = 0;
       
       for (const profile of profiles) {
-        const sessionDir = path.join(sessionsDir, profile.id);
+        const sessionDir = path.join(sessionsBase, profile.id);
         // whatsapp-web.js LocalAuth (dataPath=sessionDir) stores data in
         // {dataPath}/session-{clientId}/ — NOT under a .wwebjs_auth subdir.
         const wwebjsSessionDir = path.join(sessionDir, `session-${profile.id}`);
@@ -452,7 +452,7 @@ export class EngineManagerService implements OnModuleDestroy, OnModuleInit {
               
               // Clear corrupted session data so user gets fresh QR on next connect
               try {
-                const sessionDir2 = path.join(sessionsDir, profile.id);
+                const sessionDir2 = path.join(sessionsBase, profile.id);
                 await fs.rm(sessionDir2, { recursive: true, force: true });
                 this.logger.warn(`Cleared corrupted session for ${profile.displayName || profile.id} after auto-reconnect failure`);
               } catch (clearErr) {
@@ -605,7 +605,7 @@ export class EngineManagerService implements OnModuleDestroy, OnModuleInit {
     });
 
     // Create engine config with callbacks
-    const sessionsBase = process.env.SESSIONS_DIR || './sessions';
+    const sessionsBase = sessionsDir();
     const sessionDir = path.join(sessionsBase, profileId);
 
     // Clean up stale Chromium lock files from previous container runs
