@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-11
+
 ### Changed
 
 - **Tidier lines in the docs' diagrams.** The docs site lays out its Mermaid diagrams with ELK, so each line runs straight with rounded corners where it used to curve across others. GitHub still draws the same `docs/` sources with its own layout. In the architecture overview, the API and the worker each draw one line to the data group, and the database diagram leaves out the line from a profile to its messages, since each message sits in one of that profile's conversations.
