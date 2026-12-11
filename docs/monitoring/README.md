@@ -52,6 +52,31 @@ sum(rate(multiwa_messages_failed_total[5m]))
   / sum(rate(multiwa_messages_sent_total[5m]) + rate(multiwa_messages_failed_total[5m]))
 ```
 
+## Disk metrics (API)
+
+Read at each scrape, for the filesystem of each directory the API writes to, when it is set and exists. The `dir`
+label names it:
+
+- `sessions`: `SESSIONS_DIR`, with a Chrome profile per WhatsApp profile;
+- `media`: `STORAGE_PATH`, with local storage;
+- `call_recordings`: `CALL_RECORDINGS_PATH`;
+- `call_recordings_tmp`: `CALL_RECORDINGS_TMP`.
+
+Directories on one filesystem show the same numbers.
+
+| Metric | Type | Labels | Meaning |
+|---|---|---|---|
+| `multiwa_disk_available_bytes` | gauge | `dir` | bytes free to the API on the directory's filesystem |
+| `multiwa_disk_size_bytes` | gauge | `dir` | the size of that filesystem |
+
+```promql
+# Share of each disk that is free
+multiwa_disk_available_bytes / multiwa_disk_size_bytes
+```
+
+On one Docker host, the named volumes share the host's disk, so these also show the database's room. A database on
+another disk or host needs a watch of its own, such as node_exporter's `node_filesystem_avail_bytes`.
+
 ## Send gate and webhook metrics
 
 | Metric | Process | Type | Labels | Meaning |
@@ -115,6 +140,7 @@ actually took MultiWA down and were invisible until a human noticed:
 | Alert | Fires when | Severity |
 |---|---|---|
 | `MultiWAApiDown` / `MultiWAWorkerDown` | scrape target unreachable | critical |
+| `MultiWADiskAlmostFull` | under 10% of the filesystem of a directory the API writes to is free, for 5m | warning |
 | `WhatsAppAllProfilesDisconnected` | `multiwa_connected_profiles == 0` for 3m | critical |
 | `WhatsAppSendingStalled` | a profile is connected, and for 15m every send tried **fails or times out** while none goes out (the "sending dead" incident); a quiet spell with nothing to send does not fire it | critical |
 | `WhatsAppHighSendFailureRate` | send failure ratio > 20% for 10m (3 failures, below 10 sends in 10m) | warning |
