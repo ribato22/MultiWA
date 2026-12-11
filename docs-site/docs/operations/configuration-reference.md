@@ -193,6 +193,9 @@ The API allows **120 requests per minute per route and client address** (the glo
 is not set by an environment variable. Behind a reverse proxy, set
 [`TRUST_PROXY`](#trust_proxy) so the client address is the caller's, not the proxy's.
 
+`GET /metrics` and `GET /api/v1/uploads/file/...`, the route that serves uploaded files, have no limit. MultiWA
+fetches an upload from that route when it sends one, and the dashboard's chat shows uploads through it.
+
 ---
 
 ## Worker
