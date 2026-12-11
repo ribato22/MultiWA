@@ -43,6 +43,16 @@ const UNCHECKED_HOLD_JITTER_MS = 10_000;
 /** After a warning about sockets whose credentials could not be checked, the next ones are only counted this long. */
 const UNCHECKED_WARN_MS = 60_000;
 
+/**
+ * A profile's events, a room per kind, each joined only with the API-key scope its HTTP read needs, so a key reads no
+ * more over the socket than over the API: messages and their acks need messages:read, the connection status
+ * profiles:read, and calls full access (`*`), as GET /calls names no scope. A dashboard login, and a key with full
+ * access, join them all. `profile:<id>` itself carries no event: it lists the profile's sockets for the QR.
+ */
+const PROFILE_ROOM_SCOPES = { messages: 'messages:read', status: 'profiles:read', calls: '*' } as const;
+type ProfileRoom = keyof typeof PROFILE_ROOM_SCOPES;
+const PROFILE_ROOMS = Object.keys(PROFILE_ROOM_SCOPES) as ProfileRoom[];
+
 /** The /ws namespace's options: every gateway on it (this one, CallsGateway) declares the same. */
 export const WS_GATEWAY_OPTIONS: GatewayMetadata = {
   namespace: '/ws',
@@ -228,8 +238,10 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect, 
 
     this.logger.log(`Client ${client.id} joining profile room: ${clean(profileId)}`);
     client.join(`profile:${profileId}`);
+    // The rooms of the events it may read (PROFILE_ROOM_SCOPES): all of them for a dashboard login.
+    for (const r of PROFILE_ROOMS) if (!apiKeyLacksScope(auth!, PROFILE_ROOM_SCOPES[r])) client.join(this.profileRoom(profileId, r));
     // Who may get the profile's QR on this socket, if an owner or admin (emitQrUpdate). A QR links a phone, which an API
-    // key may do only with profiles:write, as on GET .../qr: without it, the socket gets the room's other events only.
+    // key may do only with profiles:write, as on GET .../qr: without it, the socket gets no QR.
     if (!apiKeyLacksScope(auth!, 'profiles:write')) client.data.qrUserId = auth!.userId;
 
     if (!this.clients.has(profileId)) {
@@ -257,6 +269,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect, 
     this.logger.log(`Client ${client.id} leaving profile room: ${clean(profileId)}`);
 
     client.leave(`profile:${profileId}`);
+    for (const r of PROFILE_ROOMS) client.leave(this.profileRoom(profileId, r));
 
     const clientSet = this.clients.get(profileId);
     if (clientSet) {
@@ -438,6 +451,11 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect, 
     return `user:${userId}`;
   }
 
+  /** The room of one kind of a profile's events (PROFILE_ROOM_SCOPES). */
+  private profileRoom(profileId: string, room: ProfileRoom): string {
+    return `profile:${profileId}:${room}`;
+  }
+
   /** Every socket of a user, whatever it logged in with: the `user:` room holds dashboard sockets only, as their presence. */
   private principalRoom(userId: string): string {
     return `principal:${userId}`;
@@ -497,7 +515,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect, 
         payload.phone = phoneOrReason;
       }
     }
-    this.server.to(`profile:${profileId}`).emit('connection:status', payload);
+    this.server.to(this.profileRoom(profileId, 'status')).emit('connection:status', payload);
   }
 
   // Legacy emit methods for compatibility
@@ -511,7 +529,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect, 
 
   // Emit message event
   emitMessage(profileId: string, message: any) {
-    this.server.to(`profile:${profileId}`).emit('message', message);
+    this.server.to(this.profileRoom(profileId, 'messages')).emit('message', message);
   }
 
   // Emit connection success with phone info
@@ -528,11 +546,11 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect, 
 
   // Emit message acknowledgment (sent/delivered/read)
   emitMessageAck(profileId: string, messageId: string, status: string) {
-    this.server.to(`profile:${profileId}`).emit('message:ack', { profileId, messageId, status });
+    this.server.to(this.profileRoom(profileId, 'messages')).emit('message:ack', { profileId, messageId, status });
   }
 
   // Emit a call change (ringing, rejected, ended, follow-up/assignee updated)
   emitCallUpdate(profileId: string, call: Record<string, unknown>) {
-    this.server.to(`profile:${profileId}`).emit('call:update', { ...call, profileId });
+    this.server.to(this.profileRoom(profileId, 'calls')).emit('call:update', { ...call, profileId });
   }
 }
