@@ -230,6 +230,7 @@ a {
   transition: color 0.15s var(--ease), background-color 0.15s var(--ease);
 }
 .nav ul a:hover, .nav-gh:hover { color: var(--text); background: rgb(148 163 184 / 8%); }
+.nav ul a[aria-current] { color: var(--text); background: rgb(148 163 184 / 12%); }
 .nav-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 
 /* Hero */
@@ -269,6 +270,28 @@ a {
   box-shadow: var(--window-shadow);
 }
 .window img { width: 100%; border-radius: 14px; }
+
+/* The ring the log moves over the inbox: the customer's message, the reply, then its ticks.
+   Positions are fractions of hero-*.webp (and of hero-chat-640.webp under 720px). */
+.window { position: relative; }
+.spot {
+  position: absolute;
+  left: var(--sx);
+  top: var(--sy);
+  width: var(--sw);
+  height: var(--sh);
+  border: 1.5px solid var(--green);
+  border-radius: 10px;
+  background: rgb(37 211 102 / 7%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s var(--ease);
+}
+.window[data-spot] .spot { opacity: 1; }
+.window[data-spot="msg"] { --sx: 47.53%; --sy: 29.52%; --sw: 18.44%; --sh: 11.3%; }
+.window[data-spot="reply"] { --sx: 55.93%; --sy: 42.09%; --sw: 18.35%; --sh: 11.3%; }
+.window[data-spot="ticks"] { --sx: 69.98%; --sy: 50.56%; --sw: 4.25%; --sh: 1.98%; }
+.window[data-spot="ticks"] .spot { border-radius: 6px; }
 
 .log {
   grid-column: 1 / -1;
@@ -365,7 +388,7 @@ a {
   border-bottom: 1px solid var(--line);
   background: rgb(148 163 184 / 4%);
 }
-.tablist { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.tablist { position: relative; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
 .tablist [role="tab"] {
   padding: 7px 12px;
   border: 0;
@@ -379,6 +402,18 @@ a {
 }
 .tablist [role="tab"]:hover { color: var(--text); }
 .tablist [role="tab"][aria-selected="true"] { background: rgb(148 163 184 / 14%); color: var(--text); }
+/* With the script, the selected tab's fill is one element that moves between tabs. */
+.tablist.has-ind::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--w);
+  border-radius: 7px;
+  background: rgb(148 163 184 / 14%);
+  transform: translateX(var(--x));
+}
+.tablist.has-ind [role="tab"] { position: relative; }
+.tablist.has-ind [role="tab"][aria-selected="true"] { background: transparent; }
 .console-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .console-res { border-left: 1px solid var(--line); }
 pre {
@@ -493,6 +528,7 @@ pre code { font-size: inherit; }
 }
 .term-bar p { padding-left: 6px; color: var(--text-3); font-size: 13px; font-weight: 500; }
 .term pre { font-size: 14px; line-height: 1.9; }
+.ln { display: inline-block; }
 .ln::before { content: "$ "; color: var(--text-3); user-select: none; }
 .qs-side {
   display: flex;
@@ -570,6 +606,43 @@ pre code { font-size: inherit; }
   }
   .log.playing.replay .ev:not(.on) { opacity: 0.3; transform: none; filter: none; }
   .log.playing .ev.on .ev-meta { animation: settle 0.6s var(--ease) 0.15s both; }
+
+  html { scroll-behavior: smooth; }
+  .spot { transition: opacity 0.3s var(--ease), left 0.6s var(--ease), top 0.6s var(--ease), width 0.6s var(--ease), height 0.6s var(--ease); }
+  .tablist.has-ind::before { transition: transform 0.3s var(--ease), width 0.3s var(--ease); }
+
+  /* Arrivals. The script adds .arrive to <html>, then .in to each part as it scrolls into view;
+     without the script, or with reduced motion, every part is simply there. Each part arrives in its own way. */
+
+  /* The console rises like the hero window; its response follows the request. */
+  .arrive .console { transition: opacity 0.8s var(--ease), transform 0.8s var(--ease); }
+  .arrive .console:not(.in) { opacity: 0; transform: translateY(28px); }
+  .arrive .console-res { transition: opacity 0.6s var(--ease) 0.35s, transform 0.6s var(--ease) 0.35s; }
+  .arrive .console:not(.in) .console-res { opacity: 0; transform: translateX(12px); }
+
+  /* Lists arrive as lists: the API facts, the self-hosting rows, the two fit cards. */
+  .arrive .facts li, .arrive .spec div, .arrive .fit-card {
+    transition: opacity 0.6s var(--ease) var(--d), transform 0.6s var(--ease) var(--d);
+  }
+  .arrive .facts:not(.in) li, .arrive .fit:not(.in) .fit-card { opacity: 0; transform: translateY(14px); }
+  .arrive .spec:not(.in) div { opacity: 0; transform: translateY(10px); }
+
+  /* A feature card's dashboard slides up into its frame under the copy. */
+  .arrive .card-copy { transition: opacity 0.7s var(--ease), translate 0.7s var(--ease); }
+  .arrive .card:not(.in) .card-copy { opacity: 0; translate: 0 10px; }
+  .arrive .card-shot img { transition: transform 0.6s var(--ease), opacity 0.8s var(--ease) 0.1s, translate 1s var(--ease) 0.1s; }
+  .arrive .card:not(.in) .card-shot img { opacity: 0; translate: 0 40px; }
+
+  /* The quick start: the terminal, then its commands one by one, then the side panel. */
+  .arrive .term, .arrive .qs-side { transition: opacity 0.7s var(--ease), transform 0.7s var(--ease); }
+  .arrive .qs-side { transition-delay: 0.12s; }
+  .arrive .term:not(.in), .arrive .qs-side:not(.in) { opacity: 0; transform: translateY(20px); }
+  .arrive .term .ln { transition: opacity 0.45s var(--ease) calc(var(--d) + 0.25s), transform 0.45s var(--ease) calc(var(--d) + 0.25s); }
+  .arrive .term:not(.in) .ln { opacity: 0; transform: translateX(-8px); }
+
+  /* The green close opens out from its middle. */
+  .arrive .close-panel { clip-path: inset(0 round 22px); transition: clip-path 1s var(--ease), opacity 0.5s var(--ease); }
+  .arrive .close-panel:not(.in) { clip-path: inset(10% 7% round 22px); opacity: 0.35; }
 }
 
 @keyframes rise {
@@ -605,6 +678,9 @@ pre code { font-size: inherit; }
   .nav-wide, .nav-gh span { display: none; }
   .nav-inner { gap: 8px; }
   .hero { padding-top: 64px; }
+  .window[data-spot="msg"] { --sx: 4.53%; --sy: 35.01%; --sw: 61.72%; --sh: 29.8%; }
+  .window[data-spot="reply"] { --sx: 32.66%; --sy: 68.53%; --sw: 61.25%; --sh: 29.8%; }
+  .window[data-spot="ticks"] { --sx: 79.69%; --sy: 90.5%; --sw: 14.22%; --sh: 5.21%; }
   .facts { grid-template-columns: minmax(0, 1fr); }
   .section-head { margin-bottom: 40px; }
   .section-head p { font-size: 17px; }

@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import type {PrismTheme} from 'prism-react-renderer';
 import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
@@ -45,6 +46,8 @@ const config: Config = {
   // A broken link fails the build (and the deploy) instead of shipping.
   onBrokenLinks: 'throw',
   markdown: {
+    // ```mermaid blocks render as diagrams here, and on GitHub from the same docs/ source.
+    mermaid: true,
     hooks: {
       onBrokenMarkdownLinks: 'throw',
     },
@@ -72,7 +75,11 @@ const config: Config = {
     ],
   ],
 
+  // Pointing at a box in a diagram picks out its lines.
+  clientModules: ['./src/diagrams.ts'],
+
   themes: [
+    '@docusaurus/theme-mermaid',
     [
       '@easyops-cn/docusaurus-search-local',
       {
@@ -154,6 +161,17 @@ const config: Config = {
         },
       ],
       copyright: `© ${new Date().getFullYear()} MultiWA contributors · MIT License · Not affiliated with WhatsApp or Meta.`,
+    },
+    mermaid: {
+      // src/css/mermaid.css colours every diagram from the page's --mw-dg-* variables, so it follows the colour
+      // mode; Mermaid's own themes only fill in what that file leaves alone.
+      theme: {light: 'neutral', dark: 'dark'},
+      options: {
+        fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif",
+        themeCSS: readFileSync(new URL('./src/css/mermaid.css', import.meta.url), 'utf8'),
+        flowchart: {padding: 14, nodeSpacing: 36, rankSpacing: 52},
+        sequence: {mirrorActors: false, actorMargin: 48, messageMargin: 38, noteMargin: 12},
+      },
     },
     prism: {
       theme: codeTheme,

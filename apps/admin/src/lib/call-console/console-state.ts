@@ -206,10 +206,17 @@ export function reduce(s: ConsoleState, e: ConsoleEvent): ConsoleState {
       return { ...s, availability: e.available ? 'available' : 'unavailable' };
     case 'offline':
       return { ...s, availability: 'offline' };
-    default: {
-      // tsconfig is not strict: without this, a new event compiles and the reducer returns undefined.
-      const unhandled: never = e;
-      return s;
-    }
+    default:
+      return unknownEvent(e, s);
   }
+}
+
+/**
+ * An event with no case above. tsconfig is not strict, so a new event without its case would compile and the
+ * reducer would return undefined; typing it never here fails the build instead. Should one get through at run
+ * time, the state stays as it is.
+ */
+function unknownEvent(event: never, s: ConsoleState): ConsoleState {
+  console.warn('Call console: no case for this event', event);
+  return s;
 }

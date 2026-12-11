@@ -8,23 +8,27 @@ MultiWA uses PostgreSQL with Prisma ORM for type-safe database access.
 
 ## Entity Relationship Diagram
 
+```mermaid
+erDiagram
+    accTitle: The main models and how they relate
+    accDescr: An organization has workspaces and users. A workspace has accounts and profiles. A profile has contacts, conversations, messages, broadcasts and automations. A conversation holds messages, may belong to a contact and may be assigned to a user.
+
+    Organization ||--o{ Workspace : has
+    Organization ||--o{ User : has
+    Workspace ||--o{ Account : has
+    Workspace |o--o{ Profile : groups
+    Account |o--o{ Profile : owns
+    Profile ||--o{ Contact : has
+    Profile ||--o{ Conversation : has
+    Profile ||--o{ Message : has
+    Profile ||--o{ Broadcast : sends
+    Profile ||--o{ Automation : runs
+    Contact |o--o{ Conversation : "talks in"
+    Conversation ||--o{ Message : holds
+    User |o--o{ Conversation : "is assigned"
 ```
-┌────────────────┐       ┌────────────────┐
-│  Organization  │───────│   Workspace    │
-└────────────────┘       └───────┬────────┘
-                                 │
-                    ┌────────────┼────────────┐
-                    │            │            │
-             ┌──────▼───┐  ┌─────▼────┐ ┌─────▼────┐
-             │ Profile  │  │  Account │ │  User    │
-             └────┬─────┘  └──────────┘ └──────────┘
-                  │
-     ┌────────────┼────────────┬─────────────┐
-     │            │            │             │
-┌────▼───┐  ┌─────▼────┐ ┌─────▼────┐ ┌──────▼─────┐
-│Contact │  │ Message  │ │Broadcast │ │ Automation │
-└────────┘  └──────────┘ └──────────┘ └────────────┘
-```
+
+On each line, two bars mean exactly one, a bar and a circle mean at most one, and a fork means many. So a profile can exist without a workspace or an account.
 
 ---
 

@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { composeService } from './testing/compose';
 
-const ENGINE_HOST = 'ENGINE_HOST: ${ENGINE_HOST:-api}';
+const ENGINE_HOST_LINE = 'ENGINE_HOST: ${ENGINE_HOST:-api}';
 
 describe.each(['docker-compose.yml', 'docker-compose.production.yml', 'docker-compose.dev.yml'])('%s', (file) => {
   it('gives the api the ENGINE_HOST it gives the worker (default api), and none without a worker', () => {
@@ -13,8 +13,8 @@ describe.each(['docker-compose.yml', 'docker-compose.production.yml', 'docker-co
     const worker = composeService(file, 'worker');
     expect(api, `${file} has no api service`).not.toBeNull();
     if (worker) {
-      expect(worker).toContain(ENGINE_HOST);
-      expect(api).toContain(ENGINE_HOST);
+      expect(worker).toContain(ENGINE_HOST_LINE);
+      expect(api).toContain(ENGINE_HOST_LINE);
     } else {
       expect(api).not.toContain('ENGINE_HOST');
     }
