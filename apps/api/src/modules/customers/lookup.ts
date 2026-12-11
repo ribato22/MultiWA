@@ -5,8 +5,7 @@
 // unavailable: a part of the wrong type, a text or a list past its limit. Every part is optional, `null` counts as
 // absent, and unknown keys are dropped.
 
-import { readFileSync } from 'fs';
-import { join } from 'path';
+import { createRequire } from 'module';
 import { assertWebhookUrlSafe, readCapped } from '@multiwa/engine-runtime';
 import type { LookupData, LookupField, LookupSection } from './customers.types';
 
@@ -71,7 +70,7 @@ export interface LookupOutcome {
 /** The API's version, for the User-Agent: apps/api/package.json, three levels up from src/ and from dist/ alike. */
 function apiVersion(): string {
   try {
-    return JSON.parse(readFileSync(join(__dirname, '../../../package.json'), 'utf8')).version;
+    return (createRequire(__filename)('../../../package.json') as { version: string }).version;
   } catch {
     return 'unknown';
   }
