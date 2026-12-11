@@ -2,8 +2,10 @@
 // apps/api/src/modules/uploads/local-storage.adapter.ts
 
 import { Logger } from '@nestjs/common';
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'fs';
+import { createReadStream, existsSync, mkdirSync, unlinkSync, writeFileSync } from 'fs';
+import { stat } from 'fs/promises';
 import { basename, dirname, join, resolve } from 'path';
+import type { Readable } from 'stream';
 import type { IStorageAdapter, UploadResult } from './storage.interface';
 
 export class LocalStorageAdapter implements IStorageAdapter {
@@ -75,13 +77,13 @@ export class LocalStorageAdapter implements IStorageAdapter {
   }
 
   /**
-   * Read a stored object back, or null if it is not there.
+   * A stored object as a stream with its size, or null if it is not there or is not a file.
    *
    * Resolves the path and refuses anything that escapes basePath, so a crafted
    * key cannot walk out of the storage directory even if a caller reaches this
    * without the route's own validation.
    */
-  async read(key: string): Promise<Buffer | null> {
+  async open(key: string): Promise<{ stream: Readable; size: number } | null> {
     // Rebuild the path from basename()-stripped segments rather than resolving
     // the key as given. A traversal component cannot survive basename(), and
     // `..` is rejected outright.
@@ -98,7 +100,8 @@ export class LocalStorageAdapter implements IStorageAdapter {
     }
 
     const filePath = join(this.basePath, ...segments);
-    if (!existsSync(filePath)) return null;
-    return readFileSync(filePath);
+    const info = await stat(filePath).catch(() => null);
+    if (!info?.isFile()) return null;
+    return { stream: createReadStream(filePath), size: info.size };
   }
 }
