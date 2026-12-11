@@ -25,7 +25,7 @@ Complete documentation of environment variables for MultiWA Gateway.
 | `SEND_TIMEOUT_MS` | ❌ | `60000` | The longest one WhatsApp send may take before it fails with `504 SEND_TIMEOUT` |
 | `WWEBJS_MEMORY_LIMIT_MB` | ❌ | `2500` | Memory (MB) above which a profile's Chromium is restarted from its session; `0` = off |
 | `WEBHOOK_TIMEOUT_MS` | ❌ | `30000` | Webhook delivery timeout |
-| `WEBHOOK_ALLOW_PRIVATE_TARGETS` | ❌ | `false` | Allow webhook, AI and customer lookup targets on private networks (SSRF guard) |
+| `WEBHOOK_ALLOW_PRIVATE_TARGETS` | ❌ | `false` | Allow webhook, AI, customer lookup and media URL targets on private networks (SSRF guard) |
 | `QUIET_ALARM_ACTIVE_HOURS` | ❌ | `07:00-22:00` | Daily window in which a connected profile's silence counts toward its quiet-profile alarm |
 | `QUIET_ALARM_TIMEZONE` | ❌ | `Asia/Jakarta` | Time zone of that window |
 | `CALL_RING_TIMEOUT_MS` | ❌ | `90000` | A call still ringing after this long is closed as `unknown` |
@@ -320,7 +320,8 @@ historical fixed policy of 30s.
 **Optional** | Boolean | Default: `false`
 
 SSRF guard for tenant-controlled URLs (webhook targets, custom-AI endpoints,
-the customer lookup URL). By default targets that resolve to loopback, private,
+the customer lookup URL, and the `url` of an image, video, audio or document
+send). By default targets that resolve to loopback, private,
 link-local or reserved addresses are **blocked** (cloud metadata
 `169.254.169.254` is always blocked, even when this is `true`). Self-hosted
 deployments that deliver to internal services on the same network (Chatwoot,
@@ -329,6 +330,12 @@ set, a `localhost` or `127.0.0.1` host is first rewritten to
 `host.docker.internal`, which must resolve from MultiWA's containers: under
 Docker, name the target by its service name or LAN address instead. Leave
 `false` for public / multi-tenant deployments.
+
+A media `url` is downloaded by MultiWA itself, never by the engine: http(s)
+only, no redirects, at most 64 MB within 60 s. This server's own uploads
+(`S3_PUBLIC_URL` or `S3_ENDPOINT` plus the bucket, or `API_BASE_URL` plus
+`/uploads/file/`) are fetched even from a private host. A refused URL answers
+`400 MEDIA_URL_REFUSED`; one that could not be reached, `502 MEDIA_URL_UNAVAILABLE`.
 
 ```env
 # Allow webhooks to reach internal services on the same network
