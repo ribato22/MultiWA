@@ -6,6 +6,7 @@ import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { FastifyReply } from 'fastify';
 import { prisma } from '@multiwa/database';
 import { CallMediaService } from './modules/calls/media/call-media.service';
+import { API_VERSION } from './version';
 
 @ApiTags('Health')
 @Controller('health')
@@ -19,7 +20,7 @@ export class HealthController {
     return {
       status: 'ok',
       timestamp: new Date().toISOString(),
-      version: '3.0.0',
+      version: API_VERSION,
       service: 'multiwa-gateway-api',
       uptime: process.uptime(),
       callsMedia: this.callMedia.publicStatus(),

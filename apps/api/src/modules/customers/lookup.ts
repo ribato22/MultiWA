@@ -5,9 +5,9 @@
 // unavailable: a part of the wrong type, a text or a list past its limit. Every part is optional, `null` counts as
 // absent, and unknown keys are dropped.
 
-import { createRequire } from 'module';
 import { assertWebhookUrlSafe, readCapped } from '@multiwa/engine-runtime';
 import type { LookupData, LookupField, LookupSection } from './customers.types';
+import { API_VERSION } from '../../version';
 
 /** The most bytes of an answer that are read. */
 export const MAX_LOOKUP_BYTES = 64 * 1024;
@@ -67,15 +67,7 @@ export interface LookupOutcome {
   latencyMs: number;
 }
 
-/** The API's version, for the User-Agent: apps/api/package.json, three levels up from src/ and from dist/ alike. */
-function apiVersion(): string {
-  try {
-    return (createRequire(__filename)('../../../package.json') as { version: string }).version;
-  } catch {
-    return 'unknown';
-  }
-}
-const USER_AGENT = `MultiWA/${apiVersion()}`;
+const USER_AGENT = `MultiWA/${API_VERSION}`;
 
 /**
  * GET <url>?id=<externalId>, the id appended to the URL's own query. The URL passes the webhooks' SSRF rule first

@@ -10,6 +10,7 @@ import * as crypto from 'crypto';
 import { AppModule } from './app.module';
 import { configureApp, trustProxySetting } from './app.factory';
 import { installBrowserRejectionGuard, logLevel, useAppLogger } from '@multiwa/engine-runtime';
+import { API_VERSION } from './version';
 
 // LOG_LEVEL and LOG_FORMAT, for Nest's loggers and console.* alike (docs/18, "Logging").
 useAppLogger();
@@ -104,7 +105,7 @@ async function bootstrap() {
     const config = new DocumentBuilder()
       .setTitle('MultiWA Gateway API')
       .setDescription(apiDescription)
-      .setVersion('3.0.0')
+      .setVersion(API_VERSION)
       .setContact('MultiWA', 'https://github.com/ribato22/MultiWA', '')
       .setLicense('MIT', 'https://github.com/ribato22/MultiWA/blob/main/LICENSE')
       .setExternalDoc('Documentation & guides', 'https://github.com/ribato22/MultiWA#readme')
