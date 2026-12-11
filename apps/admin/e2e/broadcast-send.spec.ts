@@ -30,7 +30,8 @@ test('a new broadcast is started on the server, and the page sends none of it', 
     profileId: 'p-1',
     name: 'December promo',
     message: { type: 'text', text: 'Hello' },
-    recipients: { type: 'contacts', value: ['628111000111@s.whatsapp.net', '628222000222@s.whatsapp.net'] },
+    // Numbers as typed, spaces and dashes taken out: the server reads a local 0 as its default country code.
+    recipients: { type: 'contacts', value: ['628111000111', '08222000222'] },
   });
   expect(posted(backend, '/broadcast/b-new/start')).toBe(true);
   expect(sentByPage(backend)).toEqual([]);
