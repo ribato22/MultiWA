@@ -192,6 +192,30 @@ const MessageStatus = ({ status }: { status: string }) => {
   }
 };
 
+/** A chat's number or group id: a number's chat was stored under @c.us before, and under @s.whatsapp.net since. */
+const jidKey = (jid: string) => jid?.replace(/@(s\.whatsapp\.net|c\.us|g\.us)$/, '') || jid;
+
+/**
+ * A page of the list as the chat shows it: without WhatsApp's status broadcasts, and one row per chat. Of a number's
+ * two rows the latest is kept, with both rows' unread messages.
+ */
+function dedupeConversations(rows: Conversation[]): Conversation[] {
+  const byJid = new Map<string, Conversation>();
+  for (const conv of rows) {
+    if (conv.jid?.includes('@broadcast')) continue;
+    const key = jidKey(conv.jid);
+    const existing = byJid.get(key);
+    if (!existing) {
+      byJid.set(key, conv);
+    } else if (new Date(conv.lastMessageAt || 0).getTime() > new Date(existing.lastMessageAt || 0).getTime()) {
+      byJid.set(key, { ...conv, unreadCount: conv.unreadCount + existing.unreadCount });
+    } else {
+      byJid.set(key, { ...existing, unreadCount: existing.unreadCount + conv.unreadCount });
+    }
+  }
+  return Array.from(byJid.values());
+}
+
 export default function ChatPage() {
   const { toast } = useToast();
   const searchParams = useSearchParams();
@@ -205,6 +229,15 @@ export default function ChatPage() {
   const [selectedProfile, setSelectedProfile] = useState<string>('');
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [conversationsLoaded, setConversationsLoaded] = useState(false); // the list has been asked for once (it may have failed)
+  // The list comes a page at a time, the latest chats first: how many the server has, and how many were asked for.
+  const [conversationsTotal, setConversationsTotal] = useState(0);
+  const [conversationsFetched, setConversationsFetched] = useState(0);
+  const [loadingMoreConversations, setLoadingMoreConversations] = useState(false);
+  // The server's answer to the search typed: it looks through every chat of the profile, not only the ones loaded.
+  const [searchResults, setSearchResults] = useState<Conversation[] | null>(null);
+  // The profile an answer is for must still be the open one when it lands.
+  const profileRef = useRef(selectedProfile);
+  profileRef.current = selectedProfile;
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [conversationCalls, setConversationCalls] = useState<CallRecord[]>([]);
@@ -373,9 +406,28 @@ export default function ChatPage() {
 
   useEffect(() => {
     if (selectedProfile) {
+      setConversations([]);
+      setConversationsFetched(0);
+      setConversationsTotal(0);
+      setConversationsLoaded(false);
       loadConversations();
     }
   }, [selectedProfile]);
+
+  useEffect(() => {
+    const text = searchQuery.trim();
+    setSearchResults(null);
+    if (!text || !selectedProfile) return;
+    let stale = false;
+    const timer = setTimeout(async () => {
+      const res = await api.getConversations(selectedProfile, { search: text });
+      if (!stale && res.data) setSearchResults(dedupeConversations(res.data.conversations || []));
+    }, 300);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [searchQuery, selectedProfile]);
 
   useEffect(() => {
     if (selectedConversation) {
@@ -424,37 +476,30 @@ export default function ChatPage() {
     setLoading(false);
   };
 
-  const loadConversations = async () => {
-    const res = await api.getConversations(selectedProfile);
+  // The latest chats (offset 0), or the page of older ones from `offset`. The latest come again on each incoming
+  // message: they replace their rows, and the older pages loaded stay.
+  const loadConversations = async (offset = 0) => {
+    const profileId = selectedProfile;
+    const res = await api.getConversations(profileId, { offset });
+    if (profileId !== profileRef.current) return;
     if (res.data) {
-      const rawConvs = res.data.conversations || [];
-      // Filter out status@broadcast (WhatsApp broadcast status updates)
-      const filteredConvs = rawConvs.filter((conv: Conversation) => 
-        !conv.jid?.includes('status@broadcast') && !conv.jid?.includes('@broadcast')
-      );
-      // Deduplicate by normalized JID (strip @c.us / @s.whatsapp.net / @g.us suffixes)
-      // This handles legacy @c.us vs current @s.whatsapp.net for the same phone number
-      const normalizeJid = (jid: string) => jid?.replace(/@(s\.whatsapp\.net|c\.us|g\.us)$/, '') || jid;
-      const jidMap = new Map<string, Conversation>();
-      for (const conv of filteredConvs) {
-        const key = normalizeJid(conv.jid);
-        const existing = jidMap.get(key);
-        if (!existing) {
-          jidMap.set(key, conv);
-        } else {
-          // Keep the one with the most recent lastMessageAt, sum unreadCounts
-          const existingTime = new Date(existing.lastMessageAt || 0).getTime();
-          const newTime = new Date(conv.lastMessageAt || 0).getTime();
-          if (newTime > existingTime) {
-            jidMap.set(key, { ...conv, unreadCount: conv.unreadCount + existing.unreadCount });
-          } else {
-            jidMap.set(key, { ...existing, unreadCount: existing.unreadCount + conv.unreadCount });
-          }
-        }
-      }
-      setConversations(Array.from(jidMap.values()));
+      const rows = res.data.conversations || [];
+      const fresh = dedupeConversations(rows);
+      const seen = new Set(fresh.map((c) => jidKey(c.jid)));
+      setConversations((prev) => {
+        const kept = prev.filter((c) => !seen.has(jidKey(c.jid)));
+        return offset === 0 ? [...fresh, ...kept] : [...kept, ...fresh];
+      });
+      setConversationsFetched((n) => Math.max(n, offset + rows.length));
+      setConversationsTotal(res.data.total ?? 0);
     }
     setConversationsLoaded(true);
+  };
+
+  const loadMoreConversations = async () => {
+    setLoadingMoreConversations(true);
+    await loadConversations(conversationsFetched);
+    setLoadingMoreConversations(false);
   };
 
   const loadMessages = async (conv: Conversation) => {
@@ -701,18 +746,15 @@ export default function ChatPage() {
     router.replace('/dashboard/chat', { scroll: false });
   }, [router]);
 
-  // Filter and sort conversations (pinned first)
-  const filteredConversations = conversations
-    .filter(conv => {
-      if (!searchQuery.trim()) return true;
-      const query = searchQuery.toLowerCase();
-      return (
-        conv.name?.toLowerCase().includes(query) ||
-        conv.contactName?.toLowerCase().includes(query) ||
-        conv.jid?.toLowerCase().includes(query) ||
-        conv.contactId?.toLowerCase().includes(query)
-      );
-    })
+  // The chats shown, pinned first. A search shows the server's answer, and the loaded chats that match until it comes.
+  const query = searchQuery.trim().toLowerCase();
+  const filteredConversations = (query && searchResults ? searchResults : conversations.filter(conv => (
+      !query ||
+      conv.name?.toLowerCase().includes(query) ||
+      conv.contactName?.toLowerCase().includes(query) ||
+      conv.jid?.toLowerCase().includes(query) ||
+      conv.contactId?.toLowerCase().includes(query)
+    )))
     .sort((a, b) => {
       const aPinned = (a as any).metadata?.isPinned ? 1 : 0;
       const bPinned = (b as any).metadata?.isPinned ? 1 : 0;
@@ -902,6 +944,16 @@ export default function ChatPage() {
                 </div>
               </div>
             ))
+          )}
+          {!query && conversationsFetched < conversationsTotal && (
+            <button
+              type="button"
+              onClick={loadMoreConversations}
+              disabled={loadingMoreConversations}
+              className="w-full p-4 text-sm font-medium text-primary hover:bg-secondary/50 transition-colors disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/50"
+            >
+              {loadingMoreConversations ? 'Loading…' : 'Load older chats'}
+            </button>
           )}
         </div>
       </div>

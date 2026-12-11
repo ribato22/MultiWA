@@ -132,6 +132,37 @@ describe('ConversationsService', () => {
 
       expect(prisma.conversation.findMany).toHaveBeenCalledWith(expect.objectContaining({ take: 50 }));
     });
+
+    // A list stops at 100 chats: a search finds an older one by its name, its contact or its number.
+    it("searches the chat's name, its contact's names and the number, for the text typed", async () => {
+      vi.mocked(prisma.conversation.findMany).mockResolvedValueOnce([] as any);
+      vi.mocked(prisma.conversation.count).mockResolvedValueOnce(0 as any);
+
+      await makeService().findAll('prof-1', { search: ' 50%_Bu\\ ' });
+
+      const text = '50\\%\\_Bu\\\\';
+      const where = {
+        profileId: 'prof-1',
+        OR: [
+          { name: { contains: text, mode: 'insensitive' } },
+          { jid: { contains: text } },
+          { contact: { name: { contains: text, mode: 'insensitive' } } },
+          { contact: { whatsappName: { contains: text, mode: 'insensitive' } } },
+          { contact: { phone: { contains: text } } },
+        ],
+      };
+      expect(prisma.conversation.findMany).toHaveBeenCalledWith(expect.objectContaining({ where }));
+      expect(prisma.conversation.count).toHaveBeenCalledWith({ where });
+    });
+
+    it('lists every chat for a search of spaces', async () => {
+      vi.mocked(prisma.conversation.findMany).mockResolvedValueOnce([] as any);
+      vi.mocked(prisma.conversation.count).mockResolvedValueOnce(0 as any);
+
+      await makeService().findAll('prof-1', { search: '   ' });
+
+      expect(prisma.conversation.count).toHaveBeenCalledWith({ where: { profileId: 'prof-1' } });
+    });
   });
 
   describe('findAll (last message loading)', () => {

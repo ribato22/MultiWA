@@ -688,11 +688,12 @@ class ApiClient {
     return this.request<any[]>(`/webhooks/${id}/logs`);
   }
 
-  // Conversations
-  async getConversations(profileId: string) {
-    return this.request<{ conversations: Conversation[]; total: number }>(
-      `/conversations?profileId=${profileId}`
-    );
+  // Conversations: a page of the profile's chats, the latest first; with `search`, only the chats it matches.
+  async getConversations(profileId: string, { offset = 0, search = '' }: { offset?: number; search?: string } = {}) {
+    const query = new URLSearchParams({ profileId });
+    if (offset) query.set('offset', String(offset));
+    if (search) query.set('search', search);
+    return this.request<{ conversations: Conversation[]; total: number }>(`/conversations?${query}`);
   }
 
   // One conversation, shaped like a row of the list. The row of the API names the chat in `contact` (the list
