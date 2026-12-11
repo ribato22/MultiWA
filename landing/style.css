@@ -235,14 +235,27 @@ a {
 
 /* Hero */
 
-.hero { padding: 80px 0 0; text-align: center; }
+.hero { position: relative; isolation: isolate; padding: 80px 0 0; text-align: center; }
+/* A faint grid under the headline that fades out before the window. */
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 760px;
+  background-image: linear-gradient(rgb(148 163 184 / 7%) 1px, transparent 1px), linear-gradient(90deg, rgb(148 163 184 / 7%) 1px, transparent 1px);
+  background-position: center -1px;
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse 58% 72% at 50% 0%, #000 25%, transparent 78%);
+  pointer-events: none;
+}
 .hero h1 {
   font-size: clamp(2.4rem, 0.9rem + 4.4vw, 4.25rem);
   line-height: 1.04;
   letter-spacing: -0.04em;
 }
 .hero h1 span { display: block; }
-.hero h1 .dim { color: #95a1b4; }
+.hero h1 .accent { color: var(--green); }
 .lead {
   max-width: 54rem;
   margin: 22px auto 0;
@@ -257,11 +270,24 @@ a {
 /* The stage: the inbox window and, over its sidebar, the log of the same conversation. */
 
 .stage {
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   align-items: start;
   margin-top: 52px;
   text-align: left;
+}
+/* The inbox lights the page behind it, the way a screen lights a dark room. */
+.stage::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 4% -2% auto 18%;
+  height: 84%;
+  background: radial-gradient(closest-side, rgb(37 211 102 / 20%), rgb(37 211 102 / 6%) 60%, transparent);
+  filter: blur(48px);
+  pointer-events: none;
 }
 .window {
   grid-column: 3 / -1;
@@ -455,10 +481,22 @@ pre code { font-size: inherit; }
   font-size: 13.5px;
 }
 
-.facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; margin-top: 56px; }
-.facts h3 { display: flex; align-items: center; gap: 10px; font-size: 16px; letter-spacing: -0.01em; }
-.facts h3 .icon { width: 18px; height: 18px; color: var(--green); }
-.facts p { margin-top: 8px; font-size: 15px; line-height: 1.55; }
+/* SDKs and integrations: a short head beside a table of install commands. */
+
+.kit { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 48px; align-items: start; margin-top: 64px; }
+.kit-head h3 { font-size: 21px; letter-spacing: -0.02em; }
+.kit-head p { margin-top: 10px; font-size: 15.5px; line-height: 1.6; }
+.kit-list { width: 100%; border-collapse: collapse; font-size: 15px; }
+.kit-list tr { border-top: 1px solid var(--line); }
+.kit-list tr:last-child { border-bottom: 1px solid var(--line); }
+.kit-list th, .kit-list td { padding: 14px 0; text-align: left; vertical-align: middle; }
+.kit-list th { width: 8.5rem; padding-right: 16px; font-weight: 600; }
+.kit-list th a { color: var(--text); text-decoration: none; }
+.kit-list th a:hover { color: var(--green); text-decoration: underline; }
+.kit-list td:last-child { width: 1%; padding-left: 16px; text-align: right; }
+.kit-list code { color: var(--text); font-size: 13.5px; }
+.kit-note { color: var(--text-3); font-size: 14px; }
+.kit-list code + .kit-note { display: block; margin-top: 3px; font-size: 13.5px; }
 
 /* Feature cards: copy above, the dashboard below, running off the card's bottom edge. */
 
@@ -501,6 +539,26 @@ pre code { font-size: inherit; }
   transition: transform 0.6s var(--ease);
 }
 .card:hover .card-shot img { transform: scale(1.03); }
+
+/* Everything in the release: one panel, a column per part, each a list of checks */
+
+.caps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+.caps-col { padding: 32px; }
+.caps-col + .caps-col { border-left: 1px solid var(--line); }
+.caps h3 { display: flex; align-items: center; gap: 10px; font-size: 17px; letter-spacing: -0.01em; }
+.caps h3 .icon { width: 20px; height: 20px; color: var(--green); }
+.checks { display: grid; gap: 13px; margin-top: 22px; }
+.checks li { position: relative; padding-left: 30px; font-size: 15px; line-height: 1.5; }
+.checks li::before {
+  content: "";
+  position: absolute;
+  top: 1px;
+  left: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--green-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2325d366' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 12px no-repeat;
+}
 
 /* Self-hosting: the heading beside a list of facts */
 
@@ -547,12 +605,34 @@ pre code { font-size: inherit; }
 
 /* Fit */
 
-.section-fit { padding-top: 0; }
 .fit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 .fit-card { padding: 32px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
 .fit-yes { border-color: rgb(37 211 102 / 28%); }
 .fit-card h3 { font-size: 19px; letter-spacing: -0.015em; }
 .fit-card p { margin-top: 10px; font-size: 15.5px; line-height: 1.6; }
+
+/* FAQ: native disclosure rows */
+
+.faq { border-top: 1px solid var(--line-strong); }
+.faq details { border-bottom: 1px solid var(--line); }
+.faq summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 20px 0;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  list-style: none;
+  cursor: pointer;
+}
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary .icon { width: 18px; height: 18px; color: var(--text-3); transition: transform 0.3s var(--ease), color 0.15s var(--ease); }
+.faq summary:hover .icon, .faq details[open] summary .icon { color: var(--green); }
+.faq details[open] summary .icon { transform: rotate(45deg); }
+.faq details p { max-width: 62ch; padding: 0 40px 22px 0; font-size: 15.5px; line-height: 1.65; }
 
 /* Close */
 
@@ -589,7 +669,7 @@ pre code { font-size: inherit; }
   .lead { animation-delay: 0.06s; }
   .hero .actions { animation-delay: 0.12s; }
   .fine { animation-delay: 0.16s; }
-  .window { animation: arrive 1s var(--ease) 0.2s both; }
+  .window { transform-origin: 50% 100%; animation: land 1.2s var(--ease) 0.2s both; }
   .log { animation: arrive 1s var(--ease) 0.45s both; }
 
   .log.playing .ev {
@@ -620,11 +700,13 @@ pre code { font-size: inherit; }
   .arrive .console-res { transition: opacity 0.6s var(--ease) 0.35s, transform 0.6s var(--ease) 0.35s; }
   .arrive .console:not(.in) .console-res { opacity: 0; transform: translateX(12px); }
 
-  /* Lists arrive as lists: the API facts, the self-hosting rows, the two fit cards. */
-  .arrive .facts li, .arrive .spec div, .arrive .fit-card {
+  /* Lists arrive as lists: the release columns, the self-hosting rows, the two fit cards; the install rows fade in. */
+  .arrive .caps-col, .arrive .spec div, .arrive .fit-card {
     transition: opacity 0.6s var(--ease) var(--d), transform 0.6s var(--ease) var(--d);
   }
-  .arrive .facts:not(.in) li, .arrive .fit:not(.in) .fit-card { opacity: 0; transform: translateY(14px); }
+  .arrive .caps:not(.in) .caps-col, .arrive .fit:not(.in) .fit-card { opacity: 0; transform: translateY(14px); }
+  .arrive .kit-list tr { transition: opacity 0.5s var(--ease) var(--d); }
+  .arrive .kit:not(.in) .kit-list tr { opacity: 0; }
   .arrive .spec:not(.in) div { opacity: 0; transform: translateY(10px); }
 
   /* A feature card's dashboard slides up into its frame under the copy. */
@@ -640,6 +722,11 @@ pre code { font-size: inherit; }
   .arrive .term .ln { transition: opacity 0.45s var(--ease) calc(var(--d) + 0.25s), transform 0.45s var(--ease) calc(var(--d) + 0.25s); }
   .arrive .term:not(.in) .ln { opacity: 0; transform: translateX(-8px); }
 
+  /* An answer slides open (browsers without ::details-content just show it). */
+  .faq details { interpolate-size: allow-keywords; }
+  .faq details::details-content { height: 0; overflow: clip; transition: height 0.35s var(--ease), content-visibility 0.35s allow-discrete; }
+  .faq details[open]::details-content { height: auto; }
+
   /* The green close opens out from its middle. */
   .arrive .close-panel { clip-path: inset(0 round 22px); transition: clip-path 1s var(--ease), opacity 0.5s var(--ease); }
   .arrive .close-panel:not(.in) { clip-path: inset(10% 7% round 22px); opacity: 0.35; }
@@ -647,6 +734,9 @@ pre code { font-size: inherit; }
 
 @keyframes rise {
   from { opacity: 0; transform: translateY(14px); }
+}
+@keyframes land {
+  from { opacity: 0; transform: perspective(1800px) rotateX(16deg) translateY(36px) scale(0.98); filter: blur(4px); }
 }
 @keyframes arrive {
   from { opacity: 0; transform: translateY(32px) scale(0.985); filter: blur(4px); }
@@ -661,11 +751,12 @@ pre code { font-size: inherit; }
   .stage { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .window { grid-column: 1; }
   .log { grid-column: 1; grid-row: 2; width: min(100%, 460px); margin: 0 auto; }
-  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kit { grid-template-columns: minmax(0, 1fr); gap: 24px; }
 }
 
 @media (max-width: 900px) {
-  .cards, .fit, .qs { grid-template-columns: minmax(0, 1fr); }
+  .cards, .fit, .qs, .caps { grid-template-columns: minmax(0, 1fr); }
+  .caps-col + .caps-col { border-left: 0; border-top: 1px solid var(--line); }
   .split { grid-template-columns: minmax(0, 1fr); gap: 40px; }
   .console-body { grid-template-columns: minmax(0, 1fr); }
   .console-res { border-left: 0; border-top: 1px solid var(--line); }
@@ -681,7 +772,6 @@ pre code { font-size: inherit; }
   .window[data-spot="msg"] { --sx: 4.53%; --sy: 35.01%; --sw: 61.72%; --sh: 29.8%; }
   .window[data-spot="reply"] { --sx: 32.66%; --sy: 68.53%; --sw: 61.25%; --sh: 29.8%; }
   .window[data-spot="ticks"] { --sx: 79.69%; --sy: 90.5%; --sw: 14.22%; --sh: 5.21%; }
-  .facts { grid-template-columns: minmax(0, 1fr); }
   .section-head { margin-bottom: 40px; }
   .section-head p { font-size: 17px; }
 }
@@ -700,5 +790,11 @@ pre code { font-size: inherit; }
   .console-bar .copy { width: 30px; padding: 0; justify-content: center; }
   .console-bar .copy span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .urls th, .urls td { display: block; }
+  .kit-list tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; padding: 14px 0; }
+  .kit-list th { grid-column: 1 / -1; width: auto; padding: 0 0 4px; }
+  .kit-list td, .kit-list td:last-child { width: auto; padding: 0; }
+  .kit-list code { word-break: break-all; }
+  .caps-col { padding: 24px; }
+  .faq details p { padding-right: 0; }
   .urls td { padding-top: 0; border-top: 0; }
 }

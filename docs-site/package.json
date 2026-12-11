@@ -21,6 +21,7 @@
     "@docusaurus/theme-mermaid": "3.10.2",
     "@easyops-cn/docusaurus-search-local": "0.55.3",
     "@mdx-js/react": "^3.0.0",
+    "@mermaid-js/layout-elk": "0.1.9",
     "clsx": "^2.0.0",
     "d3-transition": "3.0.2",
     "mermaid": "11.17.2",

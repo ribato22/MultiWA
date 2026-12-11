@@ -1,7 +1,22 @@
 .page {
-  width: min(1200px, 100% - 48px);
-  margin: 0 auto;
-  padding: 80px 0 96px;
+  position: relative;
+  isolation: isolate;
+  padding: 80px max(24px, (100% - 1200px) / 2) 96px;
+}
+
+/* The website's hero texture, quieter: a grid under the title that fades out, lit green from the top. */
+.page::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 600px;
+  background:
+    radial-gradient(42% 46% at 50% 0%, var(--mw-glow), transparent 72%),
+    linear-gradient(var(--mw-grid) 1px, transparent 1px) center -1px / 56px 56px,
+    linear-gradient(90deg, var(--mw-grid) 1px, transparent 1px) center -1px / 56px 56px;
+  mask-image: radial-gradient(ellipse 62% 82% at 50% 0%, #000 28%, transparent 80%);
+  pointer-events: none;
 }
 
 .head {
@@ -267,8 +282,7 @@
 
 @media (max-width: 600px) {
   .page {
-    width: min(1200px, 100% - 32px);
-    padding: 48px 0 72px;
+    padding: 48px 16px 72px;
   }
 
   .start {

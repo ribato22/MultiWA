@@ -46,6 +46,9 @@
   --mw-selection: #c9eed8;
   --mw-line-strong: #cfd5de;
   --mw-surface: #f8f9fb;
+  /* The docs home's grid and light (src/pages/index.module.css) */
+  --mw-grid: rgb(15 23 42 / 5%);
+  --mw-glow: rgb(20 128 74 / 10%);
   --mw-action: #14804a;
   --mw-action-hover: #0f6b3d;
   --mw-on-action: #ffffff;
@@ -94,6 +97,8 @@
 }
 
 [data-theme='dark'] {
+  --mw-grid: rgb(148 163 184 / 7%);
+  --mw-glow: rgb(37 211 102 / 13%);
   /* The website's night ink: captures and code read as lit panels on it. */
   --mw-ink: #e6ebf3;
   --mw-text: #cbd5e1;
