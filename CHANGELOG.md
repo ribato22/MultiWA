@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **The dashboard's image optimizer fetches from no other host.** `next.config.js` let `/_next/image` load an image from any https host, though the dashboard shows only its own logo through it, so anyone, signed in or not, could make the dashboard fetch a URL of their choice. It now serves the dashboard's own files only.
 - **A socket gets only the events its API key may read.** A key with a scope list got every event of a profile it joined on `/ws`, each incoming message's content included, so a send-only key could read every chat as it came in. Each event now needs the scope its REST read needs: `message` and `message:ack` need `messages:read`, `connection:status` needs `profiles:read`, and `call:update` needs a key with no scope list or `*`, as `GET /calls` does. A dashboard sign-in, and a key with no scope list or `*`, get every event as before. An integration that reads messages from the socket with a scoped key needs `messages:read` on that key.
 
 ## [2.2.1] - 2026-12-11
