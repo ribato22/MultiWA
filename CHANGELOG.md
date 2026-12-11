@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **GDPR erasure asks for the password, and keeps the audit log.** `DELETE /api/v1/account/delete` erased an admin, member or viewer on their token alone, so a stolen token or an unattended session could erase the account. It also deleted the user's audit-log rows, so a user could erase the record of what they had done, and the erasure itself was never recorded. It now takes the body `{ "password": "..." }`, as `DELETE /auth/account` does, and answers `400` to a wrong one. The audit log keeps the user's rows, no longer linked to them, and records the erasure before anything is deleted.
 - **A socket gets only the events its API key may read.** A key with a scope list got every event of a profile it joined on `/ws`, each incoming message's content included, so a send-only key could read every chat as it came in. Each event now needs the scope its REST read needs: `message` and `message:ack` need `messages:read`, `connection:status` needs `profiles:read`, and `call:update` needs a key with no scope list or `*`, as `GET /calls` does. A dashboard sign-in, and a key with no scope list or `*`, get every event as before. An integration that reads messages from the socket with a scoped key needs `messages:read` on that key.
 
 ## [2.2.1] - 2026-12-11

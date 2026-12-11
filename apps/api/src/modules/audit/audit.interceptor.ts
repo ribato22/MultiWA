@@ -104,6 +104,8 @@ const SKIP_PATTERNS = [
   // Audited by CustomersService with the ids of the customer, link or note it made or changed, which a request alone
   // does not carry.
   /^CustomersController\./,
+  // Audited by GdprController before the erasure: a row written after it points at a deleted user and fails the foreign key.
+  /^GdprController\.deleteAccount$/,
 ];
 
 @Injectable()

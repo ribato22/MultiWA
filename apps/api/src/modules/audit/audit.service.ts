@@ -15,6 +15,7 @@ export enum AuditAction {
   PASSWORD_CHANGE = 'auth.password_change',
   MFA_ENABLE = 'auth.mfa_enable',
   MFA_DISABLE = 'auth.mfa_disable',
+  ACCOUNT_DELETE = 'auth.account_delete',
 
   // Organization
   ORG_CREATE = 'org.create',
