@@ -18,12 +18,14 @@
 //   It is a deliberate trade: media the operator is already sending out over
 //   WhatsApp, reachable by anyone holding an unguessable URL.
 //
-// WHY IT IS NOT RATE LIMITED
+// WHY ITS RATE LIMIT IS HIGHER
 //   A send of an upload fetches it here, from this API's own address (the
 //   worker's with ENGINE_HOST=worker), and the dashboard's chat loads each
-//   picture through here. Under the global 120 a minute per route and address,
-//   sends past that answered 400 and pictures failed to load. What a limit
-//   would stop here is guessing, and a v4 uuid already rules that out.
+//   picture through here, often for every user behind one proxy address. Under
+//   the global 120 a minute per route and address, sends past that answered 400
+//   and pictures failed to load. 1200 a minute covers both, and still stops one
+//   address looping on a link. The file is streamed, so a request never holds
+//   all of it in memory nor blocks the event loop the WhatsApp clients share.
 //
 // It lives in its own controller because UploadsController carries a
 // class-level JwtOrApiKeyGuard and this repo has no @Public() escape hatch —
@@ -31,7 +33,7 @@
 
 import { Controller, Get, Inject, NotFoundException, Param, Res } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
-import { SkipThrottle } from '@nestjs/throttler';
+import { Throttle } from '@nestjs/throttler';
 import type { FastifyReply } from 'fastify';
 import { STORAGE_ADAPTER, type IStorageAdapter } from './storage.interface';
 
@@ -59,7 +61,7 @@ const SAFE_TYPES: Record<string, string> = {
 
 @ApiExcludeController()
 @Controller('uploads')
-@SkipThrottle()
+@Throttle({ default: { limit: 1200, ttl: 60_000 } })
 export class MediaFileController {
   constructor(
     @Inject(STORAGE_ADAPTER)
@@ -76,14 +78,14 @@ export class MediaFileController {
       throw new NotFoundException('File not found');
     }
 
-    // S3 serves its own URLs, so the adapter there has no read(). Answering 404
+    // S3 serves its own URLs, so the adapter there has no open(). Answering 404
     // is correct: nothing should be pointing at this route in that setup.
-    if (typeof this.storage.read !== 'function') {
+    if (typeof this.storage.open !== 'function') {
       throw new NotFoundException('File not found');
     }
 
-    const buffer = await this.storage.read(`${folder}/${name}`);
-    if (!buffer) {
+    const file = await this.storage.open(`${folder}/${name}`);
+    if (!file) {
       throw new NotFoundException('File not found');
     }
 
@@ -100,6 +102,7 @@ export class MediaFileController {
       .header('Cross-Origin-Resource-Policy', 'same-origin')
       .header('Content-Disposition', `attachment; filename="${name}"`)
       .header('Cache-Control', 'private, max-age=3600')
-      .send(buffer);
+      .header('Content-Length', String(file.size))
+      .send(file.stream);
   }
 }

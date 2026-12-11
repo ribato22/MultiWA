@@ -18,6 +18,7 @@
 import { mkdtempSync, writeFileSync, mkdirSync, existsSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { Readable } from 'stream';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { Controller, Get, NotFoundException } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
@@ -31,6 +32,13 @@ import { MediaFileController } from './media-file.controller';
 import { STORAGE_ADAPTER } from './storage.interface';
 
 const UUID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+
+/** All of a stream, as text. */
+async function text(stream: Readable): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+  return Buffer.concat(chunks).toString();
+}
 
 function makeReply() {
   const headers: Record<string, string> = {};
@@ -157,11 +165,17 @@ describe('LocalStorageAdapter', () => {
     expect(url).not.toMatch(/media\/media/); // the original bug
   });
 
-  it('reads a stored file back', async () => {
+  it('opens a stored file as a stream, with its size', async () => {
     mkdirSync(join(base, 'media'), { recursive: true });
     writeFileSync(join(base, 'media', `${UUID}.png`), Buffer.from('hello'));
-    const buf = await adapter.read(`media/${UUID}.png`);
-    expect(buf?.toString()).toBe('hello');
+    const file = await adapter.open(`media/${UUID}.png`);
+    expect(file?.size).toBe(5);
+    expect(await text(file!.stream)).toBe('hello');
+  });
+
+  it('returns null for a folder, which is not a file', async () => {
+    mkdirSync(join(base, 'media'), { recursive: true });
+    expect(await adapter.open('media')).toBeNull();
   });
 
   it('returns null rather than escaping the storage root', async () => {
@@ -175,15 +189,15 @@ describe('LocalStorageAdapter', () => {
 
     const a = new LocalStorageAdapter(root, 'https://gw.example.com');
 
-    expect(await a.read('../secret.txt')).toBeNull();
-    expect(await a.read('media/../../secret.txt')).toBeNull();
+    expect(await a.open('../secret.txt')).toBeNull();
+    expect(await a.open('media/../../secret.txt')).toBeNull();
     // Sanity: the file really is reachable by that path, so the null above is
     // the guard refusing and not the file being absent.
     expect(existsSync(join(root, '..', 'secret.txt'))).toBe(true);
   });
 
   it('returns null for a missing file', async () => {
-    expect(await adapter.read(`media/${UUID}.png`)).toBeNull();
+    expect(await adapter.open(`media/${UUID}.png`)).toBeNull();
   });
 });
 
@@ -201,8 +215,9 @@ describe('MediaFileController', () => {
   it('serves a stored file', async () => {
     const reply = makeReply();
     await controller.getFile('media', `${UUID}.png`, reply);
-    expect(reply.send).toHaveBeenCalledWith(Buffer.from('PNGDATA'));
+    expect(await text(reply.send.mock.calls[0][0])).toBe('PNGDATA');
     expect(reply.headers['Content-Type']).toBe('image/png');
+    expect(reply.headers['Content-Length']).toBe('7');
   });
 
   it('sends headers that stop a browser executing a stored file', async () => {
@@ -239,7 +254,7 @@ describe('MediaFileController', () => {
     expect(reply.headers['Content-Type']).toBe('application/octet-stream');
   });
 
-  it('404s when the adapter cannot read (S3 serves its own URLs)', async () => {
+  it('404s when the adapter cannot open files (S3 serves its own URLs)', async () => {
     const s3Like: any = { getUrl: () => '', upload: vi.fn(), delete: vi.fn(), exists: vi.fn() };
     const c = new MediaFileController(s3Like);
     await expect(c.getFile('media', `${UUID}.png`, makeReply())).rejects.toThrow(NotFoundException);
@@ -254,9 +269,9 @@ describe('MediaFileController never serves a call recording or an announcement',
     ['11111111-1111-4111-8111-111111111111', '3f2504e0-4f89-41d3-9a0c-0305e82c3301.webm'],
     ['probe', '3f2504e0-4f89-41d3-9a0c-0305e82c3301'],
   ])('refuses %s/%s without reading anything', async (folder, name) => {
-    const storage = { read: vi.fn() };
+    const storage = { open: vi.fn() };
     await expect(new MediaFileController(storage as any).getFile(folder, name, makeReply())).rejects.toBeInstanceOf(NotFoundException);
-    expect(storage.read).not.toHaveBeenCalled();
+    expect(storage.open).not.toHaveBeenCalled();
   });
 });
 
@@ -268,29 +283,47 @@ class OtherController {
   }
 }
 
-describe('MediaFileController and the global rate limit', () => {
+describe('MediaFileController and the rate limit', () => {
   // A send of an upload fetches it from this API, from the API's own address, and the chat loads each picture through
   // it. Under the global limit (120 a minute per route and address) sends past it answered 400.
-  it('serves past the limit, which the other routes still keep', async () => {
+  it('allows 1200 a minute per address, past the global limit the other routes keep', async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: 2 }])],
       controllers: [MediaFileController, OtherController],
       providers: [
         { provide: APP_GUARD, useClass: ThrottlerGuard },
-        { provide: STORAGE_ADAPTER, useValue: { read: async () => Buffer.from('PNGDATA') } },
+        { provide: STORAGE_ADAPTER, useValue: { open: async () => ({ stream: Readable.from([Buffer.from('PNGDATA')]), size: 7 }) } },
       ],
     }).compile();
     const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
     await app.init();
     await app.getHttpAdapter().getInstance().ready();
-    const statuses = async (url: string) => {
+    const statuses = async (url: string, n: number) => {
       const codes: number[] = [];
-      for (let i = 0; i < 3; i++) codes.push((await app.inject({ method: 'GET', url })).statusCode);
+      for (let i = 0; i < n; i++) codes.push((await app.inject({ method: 'GET', url })).statusCode);
       return codes;
     };
     try {
-      expect(await statuses(`/uploads/file/media/${UUID}.png`)).toEqual([200, 200, 200]);
-      expect(await statuses('/other')).toEqual([200, 200, 429]);
+      const file = await statuses(`/uploads/file/media/${UUID}.png`, 1201);
+      expect(file.slice(0, 1200).every((code) => code === 200)).toBe(true);
+      expect(file[1200]).toBe(429);
+      expect(await statuses('/other', 3)).toEqual([200, 200, 429]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('streams the file with its length', async () => {
+    const moduleRef = await Test.createTestingModule({
+      controllers: [MediaFileController],
+      providers: [{ provide: STORAGE_ADAPTER, useValue: { open: async () => ({ stream: Readable.from([Buffer.from('PNG'), Buffer.from('DATA')]), size: 7 }) } }],
+    }).compile();
+    const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
+    await app.init();
+    await app.getHttpAdapter().getInstance().ready();
+    try {
+      const res = await app.inject({ method: 'GET', url: `/uploads/file/media/${UUID}.png` });
+      expect([res.statusCode, res.headers['content-length'], res.headers['content-type'], res.body]).toEqual([200, '7', 'image/png', 'PNGDATA']);
     } finally {
       await app.close();
     }
