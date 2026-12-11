@@ -140,6 +140,7 @@ export class AuthController {
   }
 
   @Post('change-password')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Roles(...ANY_ROLES)
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
@@ -157,6 +158,7 @@ export class AuthController {
   }
 
   @Delete('account')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Roles(...ANY_ROLES)
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
@@ -204,6 +206,7 @@ export class AuthController {
   }
 
   @Post('2fa/disable')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Roles(...ANY_ROLES)
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
@@ -218,6 +221,7 @@ export class AuthController {
   }
 
   @Post('2fa/backup-codes')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Roles(...ANY_ROLES)
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
