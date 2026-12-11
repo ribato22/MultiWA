@@ -16,16 +16,16 @@ export default defineConfig({
       all: true,
       include: ['modules/**/*.ts'],
       exclude: ['**/*.dto.ts', '**/*.module.ts', '**/*.guard.ts', '**/*.spec.ts', '**/dto/**'],
-      // Ratchet floor set just below the current coverage so the gate passes today
-      // and only fails on a REGRESSION. Raised after adding validated unit specs for
-      // organizations/api-keys/contacts/conversations/autoreply:
-      // locally-measured stmts/lines 15.7, funcs 24.3, branches 70.9 (a lower bound —
-      // CI additionally runs auth.service.spec on Node 24). Raise as coverage grows.
+      // Ratchet floor, about 1.5 points under what CI measured on main at 9b9f42b
+      // (2026-12-11): lines/statements 63.49, functions 64.15, branches 88.54. A PR
+      // that drops coverage by more than that, by deleting specs or adding a large
+      // untested module, fails the gate. Raise the floor as coverage grows. CI is the
+      // gate: a local run skips the specs that need the browser and reads lower.
       thresholds: {
-        lines: 14,
-        statements: 14,
-        functions: 20,
-        branches: 55,
+        lines: 62,
+        statements: 62,
+        functions: 63,
+        branches: 87,
       },
     },
   },
