@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Starts the api, worker and admin images that CI just built, against a throwaway PostgreSQL and Redis, and checks
+# that each one serves. A build alone does not cover this: the api's entrypoint (secrets made on the first start, the
+# schema pushed to an empty database), the worker's connection to Redis, and the dashboard's server.
+#
+#   scripts/smoke-images.sh [tag]     # the images multiwa-api:<tag>, multiwa-worker:<tag>, multiwa-admin:<tag>; default: test
+#
+# A failed check exits non-zero and prints the containers' last log lines. Nothing is left behind either way.
+set -euo pipefail
+
+tag="${1:-test}"
+p="multiwa-smoke-$$"
+started=()
+
+cleanup() {
+  local status=$?
+  if [ "$status" -ne 0 ]; then
+    for c in ${started[@]+"${started[@]}"}; do
+      echo "── last log lines of $c"
+      docker logs --tail 100 "$c" 2>&1 || true
+    done
+  fi
+  [ "${#started[@]}" -eq 0 ] || docker rm -f "${started[@]}" >/dev/null 2>&1 || true
+  exit "$status"
+}
+trap cleanup EXIT
+
+# On Docker's default bridge, with no network of its own: a busy Docker host may have no address pool left for one.
+# The containers reach each other by address.
+start() { local name="$p-$1"; shift; docker run -d --name "$name" "$@" >/dev/null; started+=("$name"); }
+address() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$p-$1"; }
+# Tries a check once a second for up to $1 seconds. The last try runs with its output shown, so a check that never
+# passes says why.
+within() { local secs="$1"; shift; for _ in $(seq "$secs"); do if "$@" >/dev/null 2>&1; then return 0; fi; sleep 1; done; "$@"; }
+port() { docker port "$p-$1" "$2" | head -n1 | sed 's/.*://'; }
+
+start db -e POSTGRES_USER=multiwa -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=multiwa postgres:16-alpine
+start redis redis:7-alpine
+within 60 docker exec "$p-db" pg_isready -U multiwa -d multiwa
+
+env=(-e "DATABASE_URL=postgresql://multiwa:smoke@$(address db):5432/multiwa" -e "REDIS_URL=redis://$(address redis):6379")
+
+start api "${env[@]}" -p 127.0.0.1::3333 "multiwa-api:$tag"
+within 180 curl -fsS "http://127.0.0.1:$(port api 3333)/api/v1/health/ready"
+echo "✓ api: ready (it reached the database and Redis, after pushing the schema to the empty database)"
+
+start worker "${env[@]}" -p 127.0.0.1::3002 "multiwa-worker:$tag"
+within 90 curl -fsS "http://127.0.0.1:$(port worker 3002)/"
+echo "✓ worker: healthy (it reached Redis)"
+
+start admin -p 127.0.0.1::3001 "multiwa-admin:$tag"
+within 90 curl -fsS -o /dev/null "http://127.0.0.1:$(port admin 3001)/"
+echo "✓ admin: serves its first page"

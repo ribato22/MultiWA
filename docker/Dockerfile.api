@@ -185,7 +185,10 @@ RUN mkdir -p /data/sessions /data/media /data/call-recordings /data/call-recordi
   && chown node:node /data/sessions /data/media /data/call-recordings /data/call-recordings-tmp /app/apps/api
 
 ENV NODE_ENV=production
-ENV SESSIONS_PATH=/data/sessions
+# Where the engines keep the sessions, and the port the API listens on, with no compose file to set them: the API's
+# own defaults are ./sessions and 3000.
+ENV SESSIONS_DIR=/data/sessions
+ENV API_PORT=3333
 # Point Puppeteer to system Chromium
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 

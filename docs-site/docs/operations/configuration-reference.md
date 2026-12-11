@@ -699,7 +699,7 @@ JWT_SECRET=development-secret-key-change-in-production
 JWT_EXPIRES_IN=7d
 API_PORT=3000
 CORS_ORIGINS=http://localhost:3000,http://localhost:3001
-SESSIONS_PATH=./sessions
+SESSIONS_DIR=./sessions
 LOG_LEVEL=debug
 NODE_ENV=development
 ```

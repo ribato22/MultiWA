@@ -144,3 +144,19 @@ describe('.dockerignore keeps env files out of images', () => {
     );
   });
 });
+
+// The images run without a compose file too (docker run, another orchestrator): they set what the code reads.
+describe('Images set the variables their code reads', () => {
+  const env = (file: string) => readFileSync(path.join(REPO_ROOT, 'docker', file), 'utf8');
+
+  it.each(['Dockerfile.api', 'Dockerfile.worker'])('%s keeps the sessions in /data/sessions, under the name the code reads', (file) => {
+    expect(env(file)).toMatch(/^ENV SESSIONS_DIR=\/data\/sessions$/m);
+    expect(env(file), 'SESSIONS_PATH is read by nothing').not.toContain('SESSIONS_PATH');
+  });
+
+  it('Dockerfile.api listens on the port it exposes', () => {
+    const port = env('Dockerfile.api').match(/^EXPOSE (\d+)$/m)?.[1];
+    expect(port).toBeDefined();
+    expect(env('Dockerfile.api')).toMatch(new RegExp(`^ENV API_PORT=${port}$`, 'm'));
+  });
+});
