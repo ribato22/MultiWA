@@ -6,7 +6,7 @@
 // an assignee: there a person answers. The AI hook answers text only, with the server's OpenAI key; a profile sets
 // its prompt and model. Both rule engines (apps/api and apps/worker) call botReply after their rules.
 import { prisma } from '@multiwa/database';
-import { assertWebhookUrlSafe } from './webhook-safety';
+import { safeFetch } from './webhook-safety';
 import type { IncomingMessage, InboundAutomationResult } from './inbound-message';
 
 /** The profile's reply webhook, in its settings JSON under `replyWebhook`. */
@@ -100,7 +100,7 @@ async function webhookReply(
 ): Promise<InboundAutomationResult | null> {
   const failed = (error: string): InboundAutomationResult => ({ action: 'webhook_reply', success: false, error });
   try {
-    const res = await fetch(await assertWebhookUrlSafe(url), {
+    const res = await safeFetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ event: 'message.received', profileId: message.profileId, message }),

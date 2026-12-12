@@ -3,7 +3,7 @@
 
 import { Injectable, Inject, forwardRef, Logger } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
-import { answered, assertWebhookUrlSafe, botReply } from '@multiwa/engine-runtime';
+import { answered, botReply, safeFetch } from '@multiwa/engine-runtime';
 import { AutomationService } from './automation.service';
 import { MessagesService } from '../messages/messages.service';
 import { AIService } from '../ai/ai.service';
@@ -621,17 +621,17 @@ export class RuleEngineService {
   }
 
   // Call external webhook. The URL comes from an attacker-controllable automation
-  // action, so it MUST pass the SSRF guard (blocks cloud metadata + private ranges,
-  // DNS-resolved) and use redirect:error + a timeout — same as autoreply/webhooks.
+  // action, so it MUST go through safeFetch (blocks cloud metadata + private ranges,
+  // on the address dialed) with redirect:error + a timeout — same as autoreply/webhooks.
   private async callWebhook(url: string, method: string, data: any): Promise<any> {
-    const safeUrl = await assertWebhookUrlSafe(url);
-    const response = await fetch(safeUrl, {
+    const response = await safeFetch(url, {
       method: method || 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
       redirect: 'error',
       signal: AbortSignal.timeout(30000),
     });
+    await response.body?.cancel().catch(() => undefined); // the status is all it reads
 
     return {
       status: response.status,

@@ -29,7 +29,8 @@ Complete documentation of environment variables for MultiWA Gateway.
 | `WWEBJS_MEMORY_LIMIT_MB` | ❌ | `2500` | Memory (MB) above which a profile's Chromium is restarted from its session; `0` = off |
 | `WEBHOOK_TIMEOUT_MS` | ❌ | `30000` | Webhook delivery timeout |
 | `WEBHOOK_LOG_RETENTION_DAYS` | ❌ | `30` | Days of webhook delivery log kept; `0` keeps it all |
-| `WEBHOOK_ALLOW_PRIVATE_TARGETS` | ❌ | `false` | Allow webhook, reply webhook, customer lookup and media URL targets on private networks (SSRF guard) |
+| `WEBHOOK_ALLOW_PRIVATE_TARGETS` | ❌ | `false` | Allow webhook, reply webhook and customer lookup targets on private networks (SSRF guard) |
+| `MEDIA_ALLOW_PRIVATE_TARGETS` | ❌ | `false` | Allow the `url` of a media send to be on a private network (SSRF guard) |
 | `OPENAI_API_KEY` | for AI | - | The server's OpenAI key: AI routes, AI Reply actions and the auto-reply AI hook |
 | `OPENAI_BASE_URL` | ❌ | `https://api.openai.com/v1` | An OpenAI-compatible API to use instead |
 | `QUIET_ALARM_ACTIVE_HOURS` | ❌ | `07:00-22:00` | Daily window in which a connected profile's silence counts toward its quiet-profile alarm |
@@ -360,10 +361,14 @@ time the API deletes the rows older than this. `0` keeps every row.
 **Optional** | Boolean | Default: `false`
 
 SSRF guard for tenant-controlled URLs (webhook targets, the auto-reply webhook,
-the customer lookup URL, and the `url` of an image, video, audio or document
-send). By default targets that resolve to loopback, private,
-link-local or reserved addresses are **blocked** (cloud metadata
-`169.254.169.254` is always blocked, even when this is `true`). Self-hosted
+the customer lookup URL, and an automation's webhook action). By default targets
+that resolve to loopback, private or reserved addresses are **blocked**. The
+address is checked when the URL is saved or used, and again on the address
+MultiWA actually connects to, so a name that resolves elsewhere by then (DNS
+rebinding) is refused too. Link-local addresses (`169.254.0.0/16`, `fe80::/10`,
+which hold the cloud metadata services) and `100.100.100.200` are always
+blocked, even when this is `true`, as is an IPv6 address that carries a blocked
+IPv4 one (IPv4-mapped, NAT64 `64:ff9b::/96`, 6to4 `2002::/16`). Self-hosted
 deployments that deliver to internal services on the same network (Chatwoot,
 Typebot, n8n, localhost) set this to `true` to allow private targets. With it
 set, a `localhost` or `127.0.0.1` host is first rewritten to
@@ -371,16 +376,27 @@ set, a `localhost` or `127.0.0.1` host is first rewritten to
 Docker, name the target by its service name or LAN address instead. Leave
 `false` for public / multi-tenant deployments.
 
-A media `url` is downloaded by MultiWA itself, never by the engine: http(s)
-only, no redirects, at most 64 MB within 60 s. This server's own uploads
-(`S3_PUBLIC_URL` or `S3_ENDPOINT` plus the bucket, or `API_BASE_URL` plus
-`/uploads/file/`) are fetched even from a private host. A refused URL answers
-`400 MEDIA_URL_REFUSED`; one that could not be reached, `502 MEDIA_URL_UNAVAILABLE`.
-
 ```env
 # Allow webhooks to reach internal services on the same network
 WEBHOOK_ALLOW_PRIVATE_TARGETS=true
 ```
+
+### `MEDIA_ALLOW_PRIVATE_TARGETS`
+**Optional** | Boolean | Default: `false`
+
+The same guard for the `url` of an image, video, audio or document send, on its
+own switch: `WEBHOOK_ALLOW_PRIVATE_TARGETS` does not open it. Any member, and any
+API key with `messages:write`, can send media, and the file lands in a chat they
+choose, so allowing private targets here lets them read any address on the
+server's network. Set it to `true` only when trusted senders send files from an
+internal server; sending the file as `base64` needs no setting.
+
+A media `url` is downloaded by MultiWA itself, never by the engine: http(s)
+only, no redirects, at most 64 MB within 60 s. This server's own uploads
+(`S3_PUBLIC_URL` or `S3_ENDPOINT` plus the bucket, or `API_BASE_URL` plus
+`/uploads/file/`) are fetched even from a private host, so files sent from the
+dashboard need no setting. A refused URL answers `400 MEDIA_URL_REFUSED`; one
+that could not be reached, `502 MEDIA_URL_UNAVAILABLE`.
 
 ---
 

@@ -6,7 +6,7 @@
 import { BadRequestException, Injectable, Logger, OnModuleInit, Inject, Optional } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
 import * as webpush from 'web-push';
-import { assertWebhookUrlSafe, WebhookUrlError } from './webhook-safety';
+import { assertWebhookUrlSafe, guardedAgent, WebhookUrlError } from './webhook-safety';
 
 // The VAPID subject tells a push service how to reach whoever sends the pushes
 // (RFC 8292). MultiWA owns no domain, so it names its repository. Keys generated
@@ -196,6 +196,7 @@ export class PushService implements OnModuleInit {
             keys: { p256dh: sub.p256dh, auth: sub.auth },
           },
           payload,
+          { agent: guardedAgent('https:', false) }, // checks the address dialed, not only the one checked above
         );
         this.logger.log(`Push result for ${sub.endpoint.substring(0, 60)}: status=${result.statusCode}`);
         sent++;
@@ -276,6 +277,7 @@ export class PushService implements OnModuleInit {
             keys: { p256dh: sub.p256dh, auth: sub.auth },
           },
           payload,
+          { agent: guardedAgent('https:', false) }, // checks the address dialed, not only the one checked above
         );
         // The status only: the answer's headers and body are the push service's, not the caller's to read.
         subDiag.status = result.statusCode;
