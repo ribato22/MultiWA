@@ -273,16 +273,46 @@ export class StatisticsService {
   // Response Time Analytics
   // ============================================
 
-  async getResponseTimeStats(_profileId: string, _range: DateRange) {
-    // This would require conversation-level tracking in production
-    // For now, return mock structure
+  /**
+   * How long customers wait for an answer. A customer's turn starts with their message after one of ours, or with the
+   * first message in the range, in a chat that is not a group. The next message the number sends answers it, whether
+   * an agent, the API or an automation sent it; a send that failed does not. Seconds; hours in UTC. A turn no one has
+   * answered yet is counted, not timed.
+   */
+  async getResponseTimeStats(profileId: string, range: DateRange) {
+    const turns = await prisma.$queryRaw<{ hour: number; seconds: number | null }[]>`
+      WITH ordered AS (
+        SELECT m."conversationId", m.direction, m.timestamp,
+               LAG(m.direction) OVER (PARTITION BY m."conversationId" ORDER BY m.timestamp) AS previous
+        FROM "messages" m
+        JOIN "conversations" c ON c.id = m."conversationId"
+        WHERE m."profileId" = ${profileId} AND c.type = 'user'
+          AND m.timestamp BETWEEN ${range.startDate} AND ${range.endDate}
+      )
+      SELECT EXTRACT(HOUR FROM o.timestamp)::int AS hour,
+             EXTRACT(EPOCH FROM (
+               SELECT MIN(r.timestamp) FROM "messages" r
+               WHERE r."conversationId" = o."conversationId" AND r.direction = 'outgoing'
+                 AND r.status <> 'failed' AND r.timestamp > o.timestamp
+             ) - o.timestamp)::float8 AS seconds
+      FROM ordered o
+      WHERE o.direction = 'incoming' AND o.previous IS DISTINCT FROM 'incoming'
+    `;
+
+    const timed = turns.filter((t) => t.seconds !== null).map((t) => ({ hour: Number(t.hour), seconds: Number(t.seconds) }));
+    const sorted = timed.map((t) => t.seconds).sort((a, b) => a - b);
+    const mean = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
+    // The nearest rank: the smallest wait that this share of the answered turns did not exceed.
+    const rank = (share: number) => (sorted.length ? Math.round(sorted[Math.ceil(share * sorted.length) - 1]) : null);
     return {
-      averageResponseTime: 45, // seconds
-      medianResponseTime: 30,
-      percentile95: 120,
-      byHour: Array.from({ length: 24 }, (_, i) => ({
-        hour: i,
-        avgResponseTime: Math.floor(Math.random() * 60) + 20,
+      averageResponseTime: mean(sorted),
+      medianResponseTime: rank(0.5),
+      percentile95: rank(0.95),
+      answered: timed.length,
+      unanswered: turns.length - timed.length,
+      byHour: Array.from({ length: 24 }, (_, hour) => ({
+        hour,
+        avgResponseTime: mean(timed.filter((t) => t.hour === hour).map((t) => t.seconds)),
       })),
     };
   }

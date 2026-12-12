@@ -26,7 +26,7 @@
 - **Node.js** 20 LTS or higher
 - **pnpm** 8.0+ (package manager)
 - **PostgreSQL** 14+ (database)
-- **Redis** 7+ (cache & queues)
+- **Redis** 7+ (queues, and events from the worker)
 
 ### Development
 - **Docker** 24+ (containerization)
@@ -42,7 +42,7 @@
 | API | 3001 | REST API + WebSocket |
 | Admin | 3000 | Admin Dashboard |
 | PostgreSQL | 5432 | Database |
-| Redis | 6379 | Cache |
+| Redis | 6379 | Queues |
 
 ---
 
