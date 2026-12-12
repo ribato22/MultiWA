@@ -318,3 +318,71 @@ tests:
       - eval_time: 30m
         alertname: MultiWAQueueStalled
         exp_alerts: []
+
+  - name: with ENGINE_HOST=worker, sends keep failing in the worker
+    interval: 1m
+    input_series:
+      - series: 'multiwa_connected_profiles{job="multiwa-api", instance="api:3333"}'
+        values: '1x40'
+      - series: 'multiwa_messages_sent_total{type="text", job="multiwa-worker", instance="worker:3002"}'
+        values: '5x40'
+      - series: 'multiwa_messages_failed_total{type="text", job="multiwa-worker", instance="worker:3002"}'
+        values: '0+1x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: WhatsAppSendingStalled
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations:
+              summary: "Outgoing WhatsApp messages have stalled"
+              description: "A profile is connected, but for 15 minutes every send tried has failed or timed out and none has gone out: the engine send path may be wedged (e.g. a stale pinned WhatsApp Web version). Sends fail while receives keep working."
+
+  - name: one profile drops while another stays connected, as two api replicas report
+    interval: 1m
+    input_series:
+      - series: 'multiwa_profile_connected{profile="p1", job="multiwa-api", instance="api-1:3333"}'
+        values: '1x30 0x30'
+      - series: 'multiwa_profile_connected{profile="p1", job="multiwa-api", instance="api-2:3333"}'
+        values: '1x30 0x30'
+      - series: 'multiwa_profile_connected{profile="p2", job="multiwa-api", instance="api-1:3333"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 38m
+        alertname: WhatsAppProfileDisconnected
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: WhatsAppProfileDisconnected
+        exp_alerts:
+          - exp_labels: { severity: warning, profile: p1 }
+            exp_annotations:
+              summary: "WhatsApp profile p1 is disconnected"
+              description: "Profile p1 has been disconnected for 10 minutes, and its chats get no replies. Open it in the dashboard: a number WhatsApp logged out needs its QR scanned again. The alert clears when the profile reconnects, or 6 hours after it dropped."
+
+  - name: a profile never connected, and one off for over 6 hours
+    interval: 1m
+    input_series:
+      - series: 'multiwa_profile_connected{profile="never", job="multiwa-api", instance="api:3333"}'
+        values: '0x420'
+      - series: 'multiwa_profile_connected{profile="dropped", job="multiwa-api", instance="api:3333"}'
+        values: '1x10 0x410'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: WhatsAppProfileDisconnected
+        exp_alerts:
+          - exp_labels: { severity: warning, profile: dropped }
+            exp_annotations:
+              summary: "WhatsApp profile dropped is disconnected"
+              description: "Profile dropped has been disconnected for 10 minutes, and its chats get no replies. Open it in the dashboard: a number WhatsApp logged out needs its QR scanned again. The alert clears when the profile reconnects, or 6 hours after it dropped."
+      - eval_time: 7h
+        alertname: WhatsAppProfileDisconnected
+        exp_alerts: []
+
+  - name: a profile drops for 5 minutes, as when its browser is recycled
+    interval: 1m
+    input_series:
+      - series: 'multiwa_profile_connected{profile="p1", job="multiwa-api", instance="api:3333"}'
+        values: '1x20 0x5 1x30'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: WhatsAppProfileDisconnected
+        exp_alerts: []

@@ -1,13 +1,7 @@
-// Unit tests for MetricsEventsListener — event → metric wiring + DB resync,
-// with MetricsService and prisma mocked (no database).
+// Unit tests for MetricsEventsListener — event → metric wiring, with MetricsService mocked.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('@multiwa/database', () => ({
-  prisma: { profile: { count: vi.fn(), findMany: vi.fn() } },
-}));
-
-import { prisma } from '@multiwa/database';
 import { sendGateRejections } from '@multiwa/engine-runtime';
 import { MetricsEventsListener } from './metrics-events.listener';
 import { MetricsService } from './metrics.service';
@@ -16,7 +10,6 @@ function makeMetrics() {
   return {
     messagesSentTotal: { inc: vi.fn() },
     messagesFailedTotal: { inc: vi.fn() },
-    connectedProfiles: { inc: vi.fn(), dec: vi.fn(), set: vi.fn() },
     callsMediaWorkerDeathsTotal: { inc: vi.fn() },
     sendGateRejectionsTotal: { inc: vi.fn() },
   } as any;
@@ -27,17 +20,14 @@ describe('MetricsEventsListener', () => {
   let listener: MetricsEventsListener;
 
   beforeEach(() => {
-    vi.mocked(prisma.profile.count).mockReset();
-    vi.mocked(prisma.profile.findMany).mockReset();
     metrics = makeMetrics();
     listener = new MetricsEventsListener(metrics);
   });
 
   afterEach(() => listener.onModuleDestroy());
 
-  it('counts the sends the send gate stops, by code, until the module is destroyed', async () => {
-    vi.mocked(prisma.profile.findMany).mockResolvedValueOnce([] as any);
-    await listener.onModuleInit();
+  it('counts the sends the send gate stops, by code, until the module is destroyed', () => {
+    listener.onModuleInit();
     sendGateRejections.emit('rejected', 'COLD_CIRCUIT_OPEN');
     expect(metrics.sendGateRejectionsTotal.inc).toHaveBeenCalledWith({ reason: 'COLD_CIRCUIT_OPEN' });
     listener.onModuleDestroy();
@@ -45,34 +35,7 @@ describe('MetricsEventsListener', () => {
     expect(metrics.sendGateRejectionsTotal.inc).toHaveBeenCalledTimes(1);
   });
 
-  it('resyncs the connected-profiles gauge from the DB on init', async () => {
-    vi.mocked(prisma.profile.findMany).mockResolvedValueOnce([{ id: 'a' }, { id: 'b' }, { id: 'c' }] as any);
-    await listener.onModuleInit();
-    expect(prisma.profile.findMany).toHaveBeenCalledWith({ where: { status: 'connected' }, select: { id: true } });
-    expect(metrics.connectedProfiles.set).toHaveBeenCalledWith(3);
-  });
-
-  // A profile that reconnects after a transient drop (an engine recycle) becomes ready again with no
-  // disconnect event in between: counting events let the gauge climb, so "all profiles down" (== 0) went blind.
-  it('counts a profile once however often it becomes ready, and drops it on disconnect', async () => {
-    vi.mocked(prisma.profile.findMany).mockResolvedValueOnce([{ id: 'p1' }] as any);
-    await listener.onModuleInit();
-    listener.onConnectionReady({ profileId: 'p1' });
-    listener.onConnectionReady({ profileId: 'p1' });
-    expect(metrics.connectedProfiles.set).toHaveBeenLastCalledWith(1);
-    listener.onConnectionReady({ profileId: 'p2' });
-    expect(metrics.connectedProfiles.set).toHaveBeenLastCalledWith(2);
-    listener.onConnectionDisconnected({ profileId: 'p1' });
-    expect(metrics.connectedProfiles.set).toHaveBeenLastCalledWith(1);
-  });
-
-  it('swallows a DB error during resync (never throws)', async () => {
-    vi.mocked(prisma.profile.findMany).mockRejectedValueOnce(new Error('db down'));
-    await expect(listener.onModuleInit()).resolves.toBeUndefined();
-    expect(metrics.connectedProfiles.set).not.toHaveBeenCalled();
-  });
-
-  it('counts sent/failed by type and adjusts the gauge on connect/disconnect', () => {
+  it('counts sent/failed by type', () => {
     listener.onMessageSent({ type: 'text' });
     expect(metrics.messagesSentTotal.inc).toHaveBeenCalledWith({ type: 'text' });
 
@@ -81,12 +44,6 @@ describe('MetricsEventsListener', () => {
 
     listener.onMessageSent({}); // missing type falls back
     expect(metrics.messagesSentTotal.inc).toHaveBeenCalledWith({ type: 'unknown' });
-
-    listener.onConnectionReady({ profileId: 'p1' });
-    expect(metrics.connectedProfiles.set).toHaveBeenLastCalledWith(1);
-
-    listener.onConnectionDisconnected({ profileId: 'p1' });
-    expect(metrics.connectedProfiles.set).toHaveBeenLastCalledWith(0);
   });
 
   it('counts a death of the call media worker', () => {
@@ -135,8 +92,7 @@ describe('MetricsEventsListener: the dashboard call counters', () => {
   });
 
   it('exposes every send-gate rejection at 0, then counts the ones the gate reports', async () => {
-    vi.mocked(prisma.profile.findMany).mockResolvedValueOnce([] as any);
-    await listener.onModuleInit();
+    listener.onModuleInit();
     for (const reason of ['DAILY_LIMIT_REACHED', 'COLD_DAILY_LIMIT_REACHED', 'COLD_CIRCUIT_OPEN', 'REPEAT_SUPPRESSED', 'SEND_TIMEOUT']) {
       expect(await metrics.registry.metrics()).toMatch(new RegExp(`^multiwa_send_gate_rejections_total\\{reason="${reason}",app="multiwa-api"\\} 0$`, 'm'));
     }

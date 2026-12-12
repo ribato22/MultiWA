@@ -11,9 +11,10 @@
 # outages — plus HTTP error-rate / latency SLO burn.
 #
 # Metrics used (exposed by the api at /metrics, worker at :3002/metrics):
-#   multiwa_connected_profiles           gauge
-#   multiwa_messages_sent_total{type}    counter
-#   multiwa_messages_failed_total{type}  counter
+#   multiwa_connected_profiles           gauge (api, from the database)
+#   multiwa_profile_connected{profile}   gauge (api, from the database)
+#   multiwa_messages_sent_total{type}    counter (api, or the worker with ENGINE_HOST=worker)
+#   multiwa_messages_failed_total{type}  counter (api, or the worker with ENGINE_HOST=worker)
 #   http_requests_total{method,route,status}          counter
 #   http_request_duration_seconds_bucket{...,le}      histogram
 #   multiwa_engine_group_fetch_total{source}          counter
@@ -108,6 +109,19 @@ groups:
         annotations:
           summary: "No WhatsApp profiles are connected"
           description: "multiwa_connected_profiles has been 0 for over 3 minutes — the gateway can neither send nor receive. Check the engine/session state."
+
+      # One number down while the others work, as when WhatsApp revoked the linked devices of some numbers. Only a
+      # profile connected in the last 6 hours counts: one off for longer is taken as switched off on purpose, so the
+      # alert also clears 6 hours after the drop. max by (profile): each api replica reports every profile.
+      - alert: WhatsAppProfileDisconnected
+        expr: |
+          max by (profile) (multiwa_profile_connected) == 0
+            and on(profile) max by (profile) (max_over_time(multiwa_profile_connected[6h])) == 1
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "WhatsApp profile {{ $labels.profile }} is disconnected"
+          description: "Profile {{ $labels.profile }} has been disconnected for 10 minutes, and its chats get no replies. Open it in the dashboard: a number WhatsApp logged out needs its QR scanned again. The alert clears when the profile reconnects, or 6 hours after it dropped."
 
       # The exact 'sending dead' incident: a profile is connected (so we still
       # receive), sends keep being tried, and none goes out: each fails, or hangs

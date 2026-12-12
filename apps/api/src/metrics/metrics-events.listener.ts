@@ -1,13 +1,13 @@
 // MultiWA Gateway API - Domain metrics event listener
 // apps/api/src/metrics/metrics-events.listener.ts
 //
-// Bridges the in-process EventEmitter bus to Prometheus counters/gauge. Runs off
+// Bridges the in-process EventEmitter bus to Prometheus counters. Runs off
 // the send hot path (event handlers) and every handler is guarded, so a metrics
-// error can never affect message delivery or connection handling.
+// error can never affect message delivery or connection handling. The connected
+// profiles are read from the database at each scrape instead (ProfileMetrics).
 
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import { prisma } from '@multiwa/database';
 import { AppEvents } from '@multiwa/core';
 import { sendGateRejections } from '@multiwa/engine-runtime';
 import { MetricsService } from './metrics.service';
@@ -25,11 +25,6 @@ import {
 export class MetricsEventsListener implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(MetricsEventsListener.name);
 
-  // Profiles counted as connected. A set, not a counter: a profile that comes back after a
-  // transient drop (an engine recycle) is ready again with no disconnect event in between, and
-  // counting events made the gauge climb, so the "all profiles disconnected" alert (== 0) went blind.
-  private readonly connected = new Set<string>();
-
   constructor(private readonly metrics: MetricsService) {}
 
   // The send gate reports on a plain emitter of its own, so it needs nothing injected in the API or in the worker.
@@ -41,17 +36,8 @@ export class MetricsEventsListener implements OnModuleInit, OnModuleDestroy {
     }
   };
 
-  // Resync the connected-profiles gauge from the source of truth at startup so a
-  // process restart doesn't leave it stuck at 0 until profiles reconnect.
-  async onModuleInit(): Promise<void> {
+  onModuleInit(): void {
     sendGateRejections.on('rejected', this.onSendGateRejected);
-    try {
-      const rows = await prisma.profile.findMany({ where: { status: 'connected' }, select: { id: true } });
-      for (const row of rows) this.connected.add(row.id);
-      this.metrics.connectedProfiles.set(this.connected.size);
-    } catch (err) {
-      this.logger.debug(`connected-profiles resync failed: ${(err as Error).message}`);
-    }
   }
 
   onModuleDestroy(): void {
@@ -73,26 +59,6 @@ export class MetricsEventsListener implements OnModuleInit, OnModuleDestroy {
       this.metrics.messagesFailedTotal.inc({ type: payload?.type ?? 'unknown' });
     } catch (err) {
       this.logger.debug(`messagesFailed metric failed: ${(err as Error).message}`);
-    }
-  }
-
-  @OnEvent(AppEvents.CONNECTION.READY)
-  onConnectionReady(payload?: { profileId?: string }): void {
-    try {
-      if (payload?.profileId) this.connected.add(payload.profileId);
-      this.metrics.connectedProfiles.set(this.connected.size);
-    } catch (err) {
-      this.logger.debug(`connectedProfiles (ready) failed: ${(err as Error).message}`);
-    }
-  }
-
-  @OnEvent(AppEvents.CONNECTION.DISCONNECTED)
-  onConnectionDisconnected(payload?: { profileId?: string }): void {
-    try {
-      if (payload?.profileId) this.connected.delete(payload.profileId);
-      this.metrics.connectedProfiles.set(this.connected.size);
-    } catch (err) {
-      this.logger.debug(`connectedProfiles (disconnected) failed: ${(err as Error).message}`);
     }
   }
 

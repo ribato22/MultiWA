@@ -35,3 +35,6 @@ inhibit_rules:
   - source_matchers: [alertname = "MultiWAApiDown"]
     target_matchers: [severity = "critical"]
     equal: ['service']
+  # Every profile down is one alert, not one for each profile too.
+  - source_matchers: [alertname = "WhatsAppAllProfilesDisconnected"]
+    target_matchers: [alertname = "WhatsAppProfileDisconnected"]
