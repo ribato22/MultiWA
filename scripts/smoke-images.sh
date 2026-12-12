@@ -37,7 +37,7 @@ port() { docker port "$p-$1" "$2" | head -n1 | sed 's/.*://'; }
 
 start db -e POSTGRES_USER=multiwa -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=multiwa postgres:16-alpine
 start redis redis:7-alpine
-within 60 docker exec "$p-db" pg_isready -U multiwa -d multiwa
+within 60 docker exec "$p-db" pg_isready -h 127.0.0.1 -U multiwa -d multiwa
 
 env=(-e "DATABASE_URL=postgresql://multiwa:smoke@$(address db):5432/multiwa" -e "REDIS_URL=redis://$(address redis):6379")
 
@@ -56,7 +56,7 @@ echo "✓ admin: serves its first page"
 # An upgrade: a database that 2.2.0 to 2.3.0 kept with `prisma db push` has the tables of 0_init and rows, but no
 # migration history. The api baselines it on its first start and runs the later migrations (docker/entrypoint-api.sh).
 start db-old -e POSTGRES_USER=multiwa -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=multiwa postgres:16-alpine
-within 60 docker exec "$p-db-old" pg_isready -U multiwa -d multiwa
+within 60 docker exec "$p-db-old" pg_isready -h 127.0.0.1 -U multiwa -d multiwa
 old_db() { docker exec -i "$p-db-old" psql -q -v ON_ERROR_STOP=1 -U multiwa -d multiwa "$@"; }
 old_db < packages/database/prisma/migrations/0_init/migration.sql
 old_db -c "INSERT INTO organizations (id, name, slug, \"updatedAt\") VALUES ('o1', 'Org', 'org', now());
