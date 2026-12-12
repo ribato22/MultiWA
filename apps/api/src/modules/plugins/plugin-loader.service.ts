@@ -114,10 +114,12 @@ export class PluginLoaderService implements OnModuleInit, OnModuleDestroy {
         const matches = plugin.events.includes('*') || plugin.events.includes(event);
         if (!matches) continue;
 
-        // Fire-and-forget per plugin to avoid blocking the event pipeline
-        Promise.resolve(plugin.onEvent(event, data, this.createContext(name))).catch(
-          (err: any) => this.logger.error(`Plugin ${name} event handler error (${event}): ${err.message}`),
-        );
+        // Fire-and-forget, and never into the emitter: a handler that throws, even before it returns, would stop the
+        // listeners after this one and fail the code that emitted the event, such as a send that went out.
+        const onEvent = plugin.onEvent.bind(plugin);
+        Promise.resolve()
+          .then(() => onEvent(event, data, this.createContext(name)))
+          .catch((err: any) => this.logger.error(`Plugin ${name} event handler error (${event}): ${err?.message ?? err}`));
       }
     });
   }
