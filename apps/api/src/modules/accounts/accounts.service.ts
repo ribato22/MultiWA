@@ -6,7 +6,7 @@ import { prisma } from '@multiwa/database';
 import { EngineManagerService } from '../profiles/engine-manager.service';
 import { EngineCommandsService } from '../engine-commands/engine-commands.service';
 import { isWorkerEngine } from '../../common/engine-host';
-import { CallRecordingsService } from '../calls/recordings/call-recordings.service';
+import { ProfilesService } from '../profiles/profiles.service';
 import { publicProfile } from '../profiles/profile-settings';
 
 @Injectable()
@@ -17,7 +17,7 @@ export class AccountsService {
     @Inject(forwardRef(() => EngineManagerService))
     private readonly engineManager: EngineManagerService,
     private readonly engineCommands: EngineCommandsService,
-    private readonly recordings: CallRecordingsService,
+    private readonly profiles: ProfilesService,
   ) {}
 
   async findAll(userId: string) {
@@ -192,12 +192,9 @@ export class AccountsService {
     return publicProfile(profile);
   }
 
-  async deleteProfile(accountId: string, profileId: string) {
-    // As DELETE /profiles/:id: the recording files and the announcement go before the rows that point at them.
-    await this.recordings.purgeProfile(profileId);
-    return publicProfile(await prisma.profile.delete({
-      where: { id: profileId },
-    }));
+  async deleteProfile(_accountId: string, profileId: string) {
+    // As DELETE /profiles/:id: the session stops, and the recording and session files go with the profile.
+    return publicProfile(await this.profiles.remove(profileId));
   }
 
   async connectProfile(accountId: string, profileId: string) {

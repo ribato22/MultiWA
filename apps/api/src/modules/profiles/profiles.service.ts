@@ -1,8 +1,11 @@
 // MultiWA Gateway API - Profiles Service
 // apps/api/src/modules/profiles/profiles.service.ts
 
-import { Injectable, NotFoundException, BadRequestException, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Inject, forwardRef, Logger } from '@nestjs/common';
+import { rm } from 'fs/promises';
+import { join } from 'path';
 import { prisma } from '@multiwa/database';
+import { sessionsDir } from '@multiwa/engine-runtime';
 import { CreateProfileDto, UpdateProfileDto } from './dto';
 import { EngineManagerService } from './engine-manager.service';
 import { EngineCommandsService } from '../engine-commands/engine-commands.service';
@@ -15,6 +18,8 @@ const SETTINGS_KEYS = ['autoRejectCalls', 'autoRejectCallMessage', 'callReplyMes
 
 @Injectable()
 export class ProfilesService {
+  private readonly logger = new Logger(ProfilesService.name);
+
   constructor(
     @Inject(forwardRef(() => EngineManagerService))
     private readonly engineManager: EngineManagerService,
@@ -151,14 +156,26 @@ export class ProfilesService {
   }
 
   async delete(id: string) {
-    await this.findOne(id);
-    
-    // Disconnect if connected
-    await this.disconnect(id).catch(() => {});
-
-    await this.recordings.purgeProfile(id);
-    await prisma.profile.delete({ where: { id } });
+    await this.remove(id);
     return { success: true };
+  }
+
+  /**
+   * Deletes a profile, for both delete routes: its session stops first, then its recording files and the rows go,
+   * and last its session files, which nothing else removes.
+   */
+  async remove(id: string) {
+    await this.findOne(id);
+    await this.disconnect(id).catch((error) =>
+      this.logger.warn(`Could not stop the session of profile ${id}: ${String(error?.message ?? error).replace(/[\r\n]/g, '')}`),
+    );
+    await this.recordings.purgeProfile(id);
+    const profile = await prisma.profile.delete({ where: { id } });
+    // From the row, not the argument, as the engine managers do: only an id the database knew names a directory.
+    await rm(join(sessionsDir(), profile.id), { recursive: true, force: true }).catch((error) =>
+      this.logger.warn(`Could not remove the session files of profile ${profile.id}: ${String(error?.message ?? error).replace(/[\r\n]/g, '')}`),
+    );
+    return profile;
   }
 
   async connect(id: string) {
