@@ -478,9 +478,28 @@ model Broadcast {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  profile          Profile              @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  recipientResults BroadcastRecipient[]
 
   @@map("broadcasts")
+}
+
+// What became of each recipient a broadcast tried, written with the broadcast's counters when its tries end. A
+// recipient with no row has no outcome yet. The message's own status, from WhatsApp's receipts, says whether it was
+// delivered or read.
+model BroadcastRecipient {
+  broadcastId String
+  index       Int      // the recipient's place in Broadcast.resolvedRecipients
+  phone       String
+  status      String   // sent, failed
+  messageId   String?  // the Message row the send made
+  failure     Json?    // why it failed: { code, reason }, as a message keeps it in metadata.failure
+  createdAt   DateTime @default(now())
+
+  broadcast Broadcast @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+
+  @@id([broadcastId, index])
+  @@map("broadcast_recipients")
 }
 
 // ============================================
