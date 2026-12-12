@@ -7,7 +7,7 @@
     "@ApiExcludeController()",
     "@ApiExcludeEndpoint()"
   ],
-  "routeCount": 237,
+  "routeCount": 240,
   "routes": [
     {
       "method": "DELETE",
@@ -155,6 +155,10 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/auth/forgot-password"
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/auth/login"
     },
     {
@@ -184,6 +188,10 @@
     {
       "method": "GET",
       "path": "/api/v1/auth/registration"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/reset-password"
     },
     {
       "method": "DELETE",
@@ -776,6 +784,10 @@
     {
       "method": "DELETE",
       "path": "/api/v1/organizations/members/:id"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/organizations/members/:id/password-reset"
     },
     {
       "method": "PUT",

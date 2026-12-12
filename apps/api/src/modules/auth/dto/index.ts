@@ -96,6 +96,25 @@ export class ChangePasswordDto {
   newPassword: string;
 }
 
+export class ForgotPasswordDto {
+  @ApiProperty({ example: 'user@example.com' })
+  @IsEmail()
+  email: string;
+}
+
+export class ResetPasswordDto {
+  @ApiProperty({ description: 'The token in the reset link, after `#token=`' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  token: string;
+
+  @ApiProperty({ example: 'ChangeMe1234!', minLength: 12 })
+  @IsString()
+  @MinLength(12, { message: 'Password must be at least 12 characters' })
+  password: string;
+}
+
 /** The notifications a user gets. Each is on unless set to false; a save replaces them all. */
 export class UpdatePreferencesDto {
   @ApiPropertyOptional() @IsOptional() @IsBoolean() notifyOnMessage?: boolean;

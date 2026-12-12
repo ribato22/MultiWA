@@ -278,7 +278,14 @@ export class AuthService {
       throw new UnauthorizedException('User not found');
     }
 
-    const { passwordHash: _passwordHash, twoFactorSecret: _twoFactorSecret, backupCodes, ...profile } = user;
+    const {
+      passwordHash: _passwordHash,
+      twoFactorSecret: _twoFactorSecret,
+      passwordResetHash: _passwordResetHash,
+      passwordResetExpiresAt: _passwordResetExpiresAt,
+      backupCodes,
+      ...profile
+    } = user;
     return {
       ...profile,
       organization: withoutLookupSecret(profile.organization),

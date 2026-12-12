@@ -400,9 +400,9 @@ export default function LoginPage() {
                     />
                     <span className="text-sm text-muted-foreground">Remember me</span>
                   </label>
-                  <a href="#" className="text-sm text-primary hover:text-primary/80">
+                  <Link href="/auth/forgot-password" className="text-sm text-primary hover:text-primary/80">
                     Forgot password?
-                  </a>
+                  </Link>
                 </div>
 
                 <button

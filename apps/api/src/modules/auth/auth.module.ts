@@ -9,6 +9,7 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { TwoFactorService } from './two-factor.service';
 import { SessionsService } from './sessions.service';
+import { PasswordResetService } from './password-reset.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { ApiKeyStrategy } from './strategies/api-key.strategy';
 
@@ -27,7 +28,7 @@ import { ApiKeyStrategy } from './strategies/api-key.strategy';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, TwoFactorService, SessionsService, JwtStrategy, ApiKeyStrategy],
+  providers: [AuthService, TwoFactorService, SessionsService, PasswordResetService, JwtStrategy, ApiKeyStrategy],
   exports: [AuthService, TwoFactorService, SessionsService, JwtModule],
 })
 export class AuthModule {}

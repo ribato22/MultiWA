@@ -33,7 +33,7 @@ import {
 } from 'lucide-react';
 import { api, User, Profile } from '@/lib/api';
 import { canConfigure } from '@/lib/current-user';
-import { formatRelative, formatFull } from '@/lib/datetime';
+import { formatRelative, formatFull, formatDateTime } from '@/lib/datetime';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -126,6 +126,9 @@ export default function SettingsPage() {
   const [inviteData, setInviteData] = useState({ name: '', email: '', role: 'member' });
   const [inviting, setInviting] = useState(false);
   const [tempPassword, setTempPassword] = useState('');
+  // A member's password reset link, shown once to the owner or admin who made it.
+  const [resetLink, setResetLink] = useState<{ name: string; url: string; expiresAt: string } | null>(null);
+  const [resetLinkOpen, setResetLinkOpen] = useState(false);
   
   // Security dialogs
   const [showPasswordDialog, setShowPasswordDialog] = useState(false);
@@ -474,6 +477,17 @@ export default function SettingsPage() {
     toast({ title: 'Role updated' });
   };
 
+  // For a member who gets no email from this server: the link reaches them through whoever made it.
+  const handleResetLink = async (member: Member) => {
+    const res = await api.memberPasswordResetLink(member.id);
+    if (res.error || !res.data) {
+      toast({ title: res.error ?? 'The link was not made', variant: 'destructive' });
+      return;
+    }
+    setResetLink({ name: member.name, url: `${window.location.origin}/auth/reset-password#token=${res.data.token}`, expiresAt: res.data.expiresAt });
+    setResetLinkOpen(true);
+  };
+
   const handleRemoveMember = async (member: Member) => {
     if (!confirm(`Remove ${member.name} from your organization?`)) return;
     const res = await api.removeMember(member.id);
@@ -630,15 +644,27 @@ export default function SettingsPage() {
                         <Badge variant="secondary">{member.role}</Badge>
                       )}
                       {manages(user, member) && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-destructive hover:text-destructive hover:bg-destructive/10 h-8 w-8 p-0 cursor-pointer"
-                          onClick={() => handleRemoveMember(member)}
-                          aria-label={`Remove ${member.name}`}
-                        >
-                          <X className="w-4 h-4" aria-hidden="true" />
-                        </Button>
+                        <>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 w-8 p-0 cursor-pointer"
+                            onClick={() => handleResetLink(member)}
+                            aria-label={`Reset password of ${member.name}`}
+                            title="Make a password reset link"
+                          >
+                            <KeyRound className="w-4 h-4" aria-hidden="true" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-destructive hover:text-destructive hover:bg-destructive/10 h-8 w-8 p-0 cursor-pointer"
+                            onClick={() => handleRemoveMember(member)}
+                            aria-label={`Remove ${member.name}`}
+                          >
+                            <X className="w-4 h-4" aria-hidden="true" />
+                          </Button>
+                        </>
                       )}
                     </div>
                   </div>
@@ -646,6 +672,30 @@ export default function SettingsPage() {
               )}
             </div>
           </div>
+
+          {/* A member's password reset link */}
+          <Dialog open={resetLinkOpen} onOpenChange={setResetLinkOpen}>
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle>Reset link for {resetLink?.name}</DialogTitle>
+                <DialogDescription>
+                  Send it to {resetLink?.name} yourself, for example on WhatsApp. Their password stays as it is until they use it.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="flex gap-2">
+                <Input value={resetLink?.url ?? ''} readOnly className="font-mono text-xs bg-secondary/60" aria-label="Reset link" onFocus={(e) => e.currentTarget.select()} />
+                <Button variant="outline" size="sm" className="cursor-pointer" onClick={() => { navigator.clipboard.writeText(resetLink?.url ?? ''); toast({ title: 'Link copied' }); }}>
+                  Copy
+                </Button>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                It works once, until {resetLink ? formatDateTime(resetLink.expiresAt) : ''}. A newer link replaces it.
+              </p>
+              <DialogFooter>
+                <Button onClick={() => setResetLinkOpen(false)}>Done</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
 
           {/* Invite Dialog */}
           <Dialog open={showInviteDialog} onOpenChange={setShowInviteDialog}>
