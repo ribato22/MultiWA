@@ -1,14 +1,34 @@
 // MultiWA Gateway - Automation Service
 // apps/api/src/modules/automation/automation.service.ts
 
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
+import { MAX_TENANT_REGEX_INPUT, tenantRegex, unsafePatternReason } from '@multiwa/engine-runtime';
 import { CreateAutomationDto, UpdateAutomationDto } from './dto';
+
+/**
+ * Refuses, before it is saved, a pattern that could backtrack for very long on some message (ReDoS). The patterns run
+ * on every inbound message, in the process that hosts every WhatsApp session.
+ */
+function assertSafePatterns(triggerType: string | undefined, triggerConfig: any, conditions: any): void {
+  const problems: string[] = [];
+  if (triggerType === 'regex') {
+    const reason = unsafePatternReason(triggerConfig?.pattern, triggerConfig?.flags || undefined);
+    if (reason) problems.push(`triggerConfig.pattern: ${reason}`);
+  }
+  for (const [i, condition] of (Array.isArray(conditions) ? conditions : []).entries()) {
+    if (condition?.type !== 'message_matches') continue;
+    const reason = unsafePatternReason(condition.value, 'i');
+    if (reason) problems.push(`conditions[${i}].value: ${reason}`);
+  }
+  if (problems.length) throw new BadRequestException(problems);
+}
 
 @Injectable()
 export class AutomationService {
   // Create automation
   async create(dto: CreateAutomationDto) {
+    assertSafePatterns(dto.triggerType, dto.triggerConfig, dto.conditions);
     // Get max priority
     const maxPriority = await prisma.automation.aggregate({
       where: { profileId: dto.profileId },
@@ -57,7 +77,10 @@ export class AutomationService {
 
   // Update automation
   async update(id: string, dto: UpdateAutomationDto) {
-    await this.findOne(id);
+    const current = await this.findOne(id);
+    if (dto.triggerType !== undefined || dto.triggerConfig !== undefined || dto.conditions !== undefined) {
+      assertSafePatterns(dto.triggerType ?? current.triggerType, dto.triggerConfig ?? current.triggerConfig, dto.conditions ?? current.conditions);
+    }
     return prisma.automation.update({
       where: { id },
       data: dto as any,
@@ -116,19 +139,18 @@ export class AutomationService {
         break;
       }
 
-      case 'regex':
-        try {
-          const regex = new RegExp(config.pattern, config.flags || 'i');
-          const regexMatch = message.match(regex);
-          if (regexMatch) {
-            matches = true;
-            matchDetails.match = regexMatch[0];
-            matchDetails.groups = regexMatch.groups || {};
-          }
-        } catch (e: any) {
-          return { error: `Invalid regex: ${e.message}` };
+      case 'regex': {
+        // The rule engine's own test: a pattern that is not safe to run matches nothing there, so it is not run here.
+        const reason = unsafePatternReason(config.pattern, config.flags || 'i');
+        if (reason) return { error: reason };
+        const regexMatch = message.slice(0, MAX_TENANT_REGEX_INPUT).match(tenantRegex(config.pattern, config.flags || 'i')!);
+        if (regexMatch) {
+          matches = true;
+          matchDetails.match = regexMatch[0];
+          matchDetails.groups = regexMatch.groups || {};
         }
         break;
+      }
 
       case 'new_contact':
         matches = true; // Always matches for new contacts

@@ -21,7 +21,15 @@ on:
         default: 5
 
 jobs:
+  # Only a commit whose CI and release gate passed on its push to main or production is exported: run this on main
+  # (or production) once that commit's checks are green. It waits for them while they still run.
+  ci-passed:
+    permissions:
+      actions: read
+    uses: ./.github/workflows/ci-passed.yml
+
   export:
+    needs: ci-passed
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

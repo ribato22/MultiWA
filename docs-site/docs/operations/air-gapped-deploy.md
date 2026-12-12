@@ -74,7 +74,10 @@ git. "It is committed" and "it is applied" are different claims.
 Use the `export-image.yml` workflow (`workflow_dispatch`, inputs `service` and
 `tag`). It builds on a native amd64 runner and uploads a `.tar.gz` artifact.
 
-Build from `main`, not from a branch — see the rule above.
+Build from `main`, not from a branch — see the rule above. The workflow first
+waits for the CI and release-gate runs of that commit's push to `main` (or
+`production`), and builds nothing unless both passed. Started on a branch, or on
+a commit whose checks failed, it fails without an image.
 
 ## 2. Download
 
