@@ -87,6 +87,7 @@ MultiWA links your WhatsApp numbers as WhatsApp Web devices and puts them behind
 ### Team inbox
 
 - Live chat for every number, with history, media and unread counts
+- Chats assigned to agents and kept open, pending, snoozed or resolved; a customer's message opens a chat again
 - A customer profile beside each chat: your customer ID, live data from your own system, notes and tags
 - Voice and video calls answered in the browser (opt-in), with optional recording that the caller is told about, and audited playback
 - Call history with a follow-up queue, auto-reject with a reply, and missed-call alerts

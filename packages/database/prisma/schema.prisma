@@ -203,6 +203,10 @@ model Conversation {
   name           String?
   type           String   @default("user") // user, group, broadcast
   unreadCount    Int      @default(0)
+  // The team inbox: open (needs an answer), pending (waiting for the customer), snoozed (until snoozedUntil, then
+  // open again) or resolved. A message from the customer opens it again.
+  status         String   @default("open")
+  snoozedUntil   DateTime?
   metadata       Json     @default("{}")
   lastMessageAt  DateTime?
   createdAt      DateTime @default(now())
@@ -215,6 +219,8 @@ model Conversation {
   calls        Call[]
 
   @@unique([profileId, jid])
+  @@index([profileId, status])
+  @@index([status, snoozedUntil])
   @@map("conversations")
 }
 

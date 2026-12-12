@@ -7,10 +7,11 @@ import { useState, useEffect, useRef, useCallback, useMemo, Fragment } from 'rea
 import { useSearchParams, useRouter } from 'next/navigation';
 import { io, Socket } from 'socket.io-client';
 import { getSocketUrl } from '@/lib/socket';
-import { api, Profile, Conversation, type CallRecord } from '@/lib/api';
+import { api, Profile, Conversation, type CallRecord, type ConversationTriage as Triage } from '@/lib/api';
 import { fromPayload, isCallEntry, mergeTimeline, type CallUpdatePayload } from '@/lib/calls';
 import { canAct, canConfigure, currentUser } from '@/lib/current-user';
 import { CallTimelineRow } from '@/components/calls/call-timeline-row';
+import { ConversationTriage, InboxFilters, STATUS_LABEL, inInbox, inboxQuery, type InboxAssigneeFilter, type InboxMember, type InboxStatusFilter } from '@/components/chat/inbox-triage';
 import { CustomerPanel, phoneOfJid } from '@/components/customers/customer-panel';
 import { formatRelative, formatFull, formatTime, formatDate, formatDateTime, formatDaySeparator, dayBucket } from '@/lib/datetime';
 import { Button } from '@/components/ui/button';
@@ -49,6 +50,7 @@ import {
   Send,
   X,
   Download,
+  UserRound,
 } from 'lucide-react';
 
 // Message interface
@@ -223,6 +225,14 @@ export default function ChatPage() {
   // A viewer reads the chats: no composer, no chat actions, and opening one leaves it unread (the count is the team's).
   const [role] = useState(() => currentUser()?.role);
   const agent = canAct(role);
+  // The team inbox: the list starts on everyone's open chats. inboxRef gives a load started by an older render (the
+  // socket's) the filters of now.
+  const [inboxStatus, setInboxStatus] = useState<InboxStatusFilter>('open');
+  const [inboxAssignee, setInboxAssignee] = useState<InboxAssigneeFilter>('all');
+  const inboxRef = useRef({ status: inboxStatus, assignee: inboxAssignee });
+  inboxRef.current = { status: inboxStatus, assignee: inboxAssignee };
+  const [meId] = useState(() => currentUser()?.id);
+  const [members, setMembers] = useState<InboxMember[]>([]);
   const [mobileView, setMobileView] = useState<'list' | 'messages'>('list');
   const [loading, setLoading] = useState(true);
   const [profiles, setProfiles] = useState<Profile[]>([]);
@@ -362,6 +372,13 @@ export default function ChatPage() {
       setConversationCalls(prev => prev.map(c => (c.id === p.callId ? fromPayload(p, c) : c)));
     });
 
+    // The list reloads too: a chat that now matches the filters (assigned to me, opened again) joins it.
+    socket.on('conversation:update', (t: Triage) => {
+      if (t.profileId !== selectedProfile) return;
+      applyTriage(t);
+      loadConversations();
+    });
+
     // Real-time incoming messages
     // Backend emits: { type: 'message:received', message: savedMessage, conversation }
     socket.on('message', (data: any) => {
@@ -371,6 +388,8 @@ export default function ChatPage() {
       const msgDirection = msg.direction || data.direction;
       
       if (msgProfileId === selectedProfile && msgDirection === 'incoming') {
+        // The customer wrote: the server opened the chat again.
+        setSelectedConversation(cur => (cur && cur.id === msg.conversationId && cur.status !== 'open' ? { ...cur, status: 'open', snoozedUntil: null } : cur));
         // Only into the open chat: a message of another conversation of this profile must not appear here.
         if (msg.conversationId === openConversationId.current) {
           setMessages(prev => {
@@ -412,7 +431,22 @@ export default function ChatPage() {
       setConversationsLoaded(false);
       loadConversations();
     }
-  }, [selectedProfile]);
+  }, [selectedProfile, inboxStatus, inboxAssignee]);
+
+  // The agents a chat can be assigned to: a viewer reads the chats but holds none.
+  useEffect(() => {
+    if (!agent) return;
+    api.getUsers().then((res) => setMembers((res.data ?? []).filter((m) => m.isActive && canAct(m.role))));
+  }, [agent]);
+
+  // A chat's status or assignee changed: here, in another dashboard, through the API, or a snooze ended.
+  const applyTriage = (t: Triage) => {
+    const { profileId: _profileId, ...fields } = t;
+    const merge = <C extends Conversation>(c: C): C => (c.id === t.id ? { ...c, ...fields } : c);
+    setConversations((prev) => prev.map(merge));
+    setSearchResults((prev) => prev?.map(merge) ?? prev);
+    setSelectedConversation((cur) => (cur ? merge(cur) : cur));
+  };
 
   useEffect(() => {
     const text = searchQuery.trim();
@@ -480,8 +514,10 @@ export default function ChatPage() {
   // message: they replace their rows, and the older pages loaded stay.
   const loadConversations = async (offset = 0) => {
     const profileId = selectedProfile;
-    const res = await api.getConversations(profileId, { offset });
-    if (profileId !== profileRef.current) return;
+    const { status, assignee } = inboxRef.current;
+    const res = await api.getConversations(profileId, { offset, ...inboxQuery(status, assignee) });
+    // A load for another profile, or for filters changed since, is dropped.
+    if (profileId !== profileRef.current || status !== inboxRef.current.status || assignee !== inboxRef.current.assignee) return;
     if (res.data) {
       const rows = res.data.conversations || [];
       const fresh = dedupeConversations(rows);
@@ -748,13 +784,12 @@ export default function ChatPage() {
 
   // The chats shown, pinned first. A search shows the server's answer, and the loaded chats that match until it comes.
   const query = searchQuery.trim().toLowerCase();
-  const filteredConversations = (query && searchResults ? searchResults : conversations.filter(conv => (
-      !query ||
+  const filteredConversations = (query && searchResults ? searchResults : conversations.filter(conv => (query ? (
       conv.name?.toLowerCase().includes(query) ||
       conv.contactName?.toLowerCase().includes(query) ||
       conv.jid?.toLowerCase().includes(query) ||
       conv.contactId?.toLowerCase().includes(query)
-    )))
+    ) : inInbox(conv, inboxStatus, inboxAssignee, meId))))
     .sort((a, b) => {
       const aPinned = (a as any).metadata?.isPinned ? 1 : 0;
       const bPinned = (b as any).metadata?.isPinned ? 1 : 0;
@@ -882,6 +917,10 @@ export default function ChatPage() {
               aria-label="Search conversations"
             />
           </div>
+          {/* A search looks through every chat, whatever its status or assignee. */}
+          {!query && (
+            <InboxFilters status={inboxStatus} assignee={inboxAssignee} onStatus={setInboxStatus} onAssignee={setInboxAssignee} />
+          )}
         </div>
 
         {/* Conversation List */}
@@ -889,7 +928,9 @@ export default function ChatPage() {
           {filteredConversations.length === 0 ? (
             <div className="p-8 text-center">
               <div className="flex items-center justify-center w-16 h-16 rounded-full bg-muted mx-auto mb-3"><MessageCircle className="w-8 h-8 text-muted-foreground" /></div>
-              <p className="text-sm text-muted-foreground">No conversations yet</p>
+              <p className="text-sm text-muted-foreground">
+                {query || (inboxStatus === 'all' && inboxAssignee === 'all') ? 'No conversations yet' : 'No chats here'}
+              </p>
             </div>
           ) : (
             filteredConversations.map(conv => (
@@ -935,6 +976,15 @@ export default function ChatPage() {
                             : 'Message')
                         : 'No messages'}
                     </p>
+                    {conv.status && conv.status !== 'open' && (inboxStatus === 'all' || query) && (
+                      <span className="ml-2 shrink-0 text-xs text-muted-foreground">{STATUS_LABEL[conv.status]}</span>
+                    )}
+                    {conv.assignedUser && (
+                      <span className="ml-2 inline-flex max-w-[7rem] shrink-0 items-center gap-1 text-xs text-muted-foreground" title={`Assigned to ${conv.assignedUser.name}`}>
+                        <UserRound className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{conv.assignedUser.id === meId ? 'You' : conv.assignedUser.name}</span>
+                      </span>
+                    )}
                     {conv.unreadCount > 0 && (
                       <Badge className="bg-primary text-primary-foreground text-xs ml-2">
                         {conv.unreadCount}
@@ -979,7 +1029,7 @@ export default function ChatPage() {
               </div>
             </div>
             {/* Chat Header */}
-            <div className="p-4 border-b border-border bg-secondary/30 flex items-center gap-4">
+            <div className="p-4 border-b border-border bg-secondary/30 flex flex-wrap items-center gap-x-4 gap-y-2">
               <Avatar className="w-10 h-10">
                 <AvatarImage src={selectedConversation.avatar} />
                 <AvatarFallback className="bg-primary/15 text-primary border border-primary/30">
@@ -994,6 +1044,7 @@ export default function ChatPage() {
                   {formatPhone(selectedConversation.jid || selectedConversation.contactId)}
                 </p>
               </div>
+              <ConversationTriage conversation={selectedConversation} members={members} agent={agent} onChange={applyTriage} />
               <div className="relative">
                 <Button variant="ghost" size="sm" onClick={() => setShowThreeDotMenu(!showThreeDotMenu)} aria-label="More options">
                   <MoreVertical className="w-5 h-5" aria-hidden="true" />

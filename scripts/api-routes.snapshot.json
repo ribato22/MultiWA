@@ -7,7 +7,7 @@
     "@ApiExcludeController()",
     "@ApiExcludeEndpoint()"
   ],
-  "routeCount": 236,
+  "routeCount": 237,
   "routes": [
     {
       "method": "DELETE",
@@ -463,6 +463,10 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/conversations/:id"
+    },
+    {
+      "method": "PATCH",
       "path": "/api/v1/conversations/:id"
     },
     {

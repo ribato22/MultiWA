@@ -8,13 +8,15 @@ import { NotFoundException } from '@nestjs/common';
 vi.mock('@multiwa/database', () => ({
   prisma: {
     workspace: { findMany: vi.fn() },
-    profile: { findMany: vi.fn() },
+    profile: { findMany: vi.fn(), findUnique: vi.fn() },
+    user: { findFirst: vi.fn() },
     conversation: {
       aggregate: vi.fn(),
       findMany: vi.fn(),
       count: vi.fn(),
       findUnique: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
     },
     contact: { findMany: vi.fn() },
     message: { findUnique: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
@@ -30,8 +32,12 @@ import { prisma } from '@multiwa/database';
 import { ConversationsService } from './conversations.service';
 import { MAX_MESSAGE_PAGE } from '../../common/page-size';
 
-function makeService(groupsStub: any = { getById: vi.fn() }): ConversationsService {
-  return new ConversationsService(groupsStub);
+function makeService(
+  groupsStub: any = { getById: vi.fn() },
+  realtime: any = { emitConversationUpdate: vi.fn() },
+  notifications: any = { create: vi.fn().mockResolvedValue({}) },
+): ConversationsService {
+  return new ConversationsService(groupsStub, realtime, notifications);
 }
 
 describe('ConversationsService', () => {
@@ -365,5 +371,130 @@ describe('ConversationsService', () => {
 
       expect(res.hasMore).toBe(true);
     });
+  });
+});
+
+describe('ConversationsService: the team inbox', () => {
+  const ROW = { id: 'c1', profileId: 'p1', status: 'open', snoozedUntil: null, assignedUserId: null, assignedUser: null, name: 'Budi', jid: '628123@s.whatsapp.net', contact: null };
+  let realtime: { emitConversationUpdate: ReturnType<typeof vi.fn> };
+  let notifications: { create: ReturnType<typeof vi.fn> };
+  let svc: ConversationsService;
+
+  beforeEach(() => {
+    for (const fn of [prisma.conversation.findUnique, prisma.conversation.update, prisma.conversation.updateMany, prisma.conversation.findMany,
+      prisma.conversation.count, prisma.profile.findUnique, prisma.user.findFirst, prisma.message.findFirst, prisma.contact.findMany]) vi.mocked(fn as any).mockReset();
+    vi.mocked(prisma.conversation.findUnique).mockResolvedValue(ROW as any);
+    vi.mocked(prisma.conversation.update).mockImplementation((({ data }: any) => Promise.resolve({ ...ROW, name: undefined, jid: undefined, contact: undefined, ...data })) as any);
+    realtime = { emitConversationUpdate: vi.fn() };
+    notifications = { create: vi.fn().mockResolvedValue({}) };
+    svc = makeService(undefined, realtime, notifications);
+  });
+
+  const written = () => vi.mocked(prisma.conversation.update).mock.calls[0][0].data;
+
+  it('resolves a chat and tells the profile', async () => {
+    const out = await svc.update('c1', { status: 'resolved' }, 'u1');
+    expect(written()).toEqual({ status: 'resolved' });
+    expect(out.status).toBe('resolved');
+    expect(realtime.emitConversationUpdate).toHaveBeenCalledWith('p1', expect.objectContaining({ id: 'c1', status: 'resolved' }));
+  });
+
+  it('snoozes until a time in the future, and refuses one without it or in the past', async () => {
+    const until = new Date(Date.now() + 3600_000).toISOString();
+    await svc.update('c1', { status: 'snoozed', snoozedUntil: until });
+    expect(written()).toEqual({ status: 'snoozed', snoozedUntil: new Date(until) });
+    await expect(svc.update('c1', { status: 'snoozed' })).rejects.toThrow('snoozedUntil in the future');
+    await expect(svc.update('c1', { status: 'snoozed', snoozedUntil: '2020-01-01T00:00:00Z' })).rejects.toThrow('snoozedUntil in the future');
+    await expect(svc.update('c1', { status: 'pending', snoozedUntil: until })).rejects.toThrow('snoozedUntil goes with status snoozed');
+  });
+
+  it('clears the snooze when the chat gets any other status', async () => {
+    vi.mocked(prisma.conversation.findUnique).mockResolvedValue({ ...ROW, status: 'snoozed', snoozedUntil: new Date(Date.now() + 60_000) } as any);
+    await svc.update('c1', { status: 'open' });
+    expect(written()).toEqual({ status: 'open', snoozedUntil: null });
+  });
+
+  it('assigns an agent of the organization and notifies them', async () => {
+    vi.mocked(prisma.profile.findUnique).mockResolvedValue({ workspace: { organizationId: 'o1' } } as any);
+    vi.mocked(prisma.user.findFirst).mockResolvedValue({ id: 'u2' } as any);
+    await svc.update('c1', { assignedUserId: 'u2' }, 'u1');
+    expect(vi.mocked(prisma.user.findFirst).mock.calls[0][0]).toMatchObject({ where: { id: 'u2', organizationId: 'o1', isActive: true, role: { in: ['owner', 'admin', 'member'] } } });
+    expect(written()).toEqual({ assignedUserId: 'u2' });
+    expect(notifications.create).toHaveBeenCalledWith(expect.objectContaining({ userId: 'u2', type: 'assignment', body: 'Budi', metadata: { profileId: 'p1', conversationId: 'c1' } }));
+  });
+
+  it('does not notify an agent who takes the chat themselves', async () => {
+    vi.mocked(prisma.profile.findUnique).mockResolvedValue({ workspace: { organizationId: 'o1' } } as any);
+    vi.mocked(prisma.user.findFirst).mockResolvedValue({ id: 'u1' } as any);
+    await svc.update('c1', { assignedUserId: 'u1' }, 'u1');
+    expect(written()).toEqual({ assignedUserId: 'u1' });
+    expect(notifications.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses an assignee who is not an agent of the organization (a viewer, someone else\'s)', async () => {
+    vi.mocked(prisma.profile.findUnique).mockResolvedValue({ workspace: { organizationId: 'o1' } } as any);
+    vi.mocked(prisma.user.findFirst).mockResolvedValue(null);
+    await expect(svc.update('c1', { assignedUserId: 'u9' })).rejects.toThrow('assignedUserId must be an active owner, admin or member');
+    expect(prisma.conversation.update).not.toHaveBeenCalled();
+  });
+
+  it('unassigns with null', async () => {
+    vi.mocked(prisma.conversation.findUnique).mockResolvedValue({ ...ROW, assignedUserId: 'u2' } as any);
+    await svc.update('c1', { assignedUserId: null });
+    expect(written()).toEqual({ assignedUserId: null });
+    expect(notifications.create).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing and tells no one when nothing differs', async () => {
+    const out = await svc.update('c1', { status: 'open', assignedUserId: null });
+    expect(prisma.conversation.update).not.toHaveBeenCalled();
+    expect(realtime.emitConversationUpdate).not.toHaveBeenCalled();
+    expect(out).toEqual({ id: 'c1', profileId: 'p1', status: 'open', snoozedUntil: null, assignedUserId: null, assignedUser: null });
+  });
+
+  it('answers 404 for an unknown conversation', async () => {
+    vi.mocked(prisma.conversation.findUnique).mockResolvedValue(null);
+    await expect(svc.update('nope', { status: 'resolved' })).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('lists by status and assignee', async () => {
+    vi.mocked(prisma.conversation.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.conversation.count).mockResolvedValue(0);
+    const whereOf = (i: number) => vi.mocked(prisma.conversation.findMany).mock.calls[i][0]!.where;
+    await svc.findAll('p1', { status: 'pending', assignee: 'me', userId: 'u1' });
+    expect(whereOf(0)).toEqual({ profileId: 'p1', status: 'pending', assignedUserId: 'u1' });
+    await svc.findAll('p1', { assignee: 'unassigned' });
+    expect(whereOf(1)).toEqual({ profileId: 'p1', assignedUserId: null });
+    await svc.findAll('p1', { assignee: 'u7' });
+    expect(whereOf(2)).toEqual({ profileId: 'p1', assignedUserId: 'u7' });
+    await expect(svc.findAll('p1', { status: 'closed' })).rejects.toThrow('status must be one of');
+    await expect(svc.findAll('p1', { assignee: 'me' })).rejects.toThrow('assignee=me');
+  });
+
+  it('opens the snoozed chats whose time has come, keeping a change made in between, and tells their profiles', async () => {
+    const now = new Date('2026-12-12T08:00:00Z');
+    vi.mocked(prisma.conversation.findMany)
+      .mockResolvedValueOnce([{ id: 'c1' }, { id: 'c2' }] as any)
+      .mockResolvedValueOnce([{ ...ROW, status: 'open' }] as any); // c2 was snoozed again by an agent in between
+    expect(await svc.openDueSnoozed(now)).toBe(1);
+    expect(prisma.conversation.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ['c1', 'c2'] }, status: 'snoozed', snoozedUntil: { lte: now } },
+      data: { status: 'open', snoozedUntil: null },
+    });
+    expect(realtime.emitConversationUpdate).toHaveBeenCalledTimes(1);
+    expect(realtime.emitConversationUpdate).toHaveBeenCalledWith('p1', expect.objectContaining({ id: 'c1', status: 'open' }));
+  });
+
+  it('logs a failed snooze run instead of throwing it', async () => {
+    const error = vi.spyOn((svc as any).logger, 'error').mockImplementation(() => undefined);
+    vi.mocked(prisma.conversation.findMany).mockRejectedValue(new Error('db down'));
+    await expect(svc.wakeSnoozed()).resolves.toBeUndefined();
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('db down'));
+  });
+
+  it('does nothing when no snooze is due', async () => {
+    vi.mocked(prisma.conversation.findMany).mockResolvedValue([]);
+    expect(await svc.openDueSnoozed(new Date())).toBe(0);
+    expect(prisma.conversation.updateMany).not.toHaveBeenCalled();
   });
 });

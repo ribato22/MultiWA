@@ -300,8 +300,12 @@ export async function handleInboundMessage(message: any, profileId: string, deps
                 // clock — resilient to host clock skew/drift on air-gapped boxes.
                 lastMessageAt: savedMessage.timestamp,
                 unreadCount: autoRead ? 0 : { increment: 1 },
+                // The customer wrote: the chat is open again, whether it was pending, snoozed or resolved.
+                status: 'open',
+                snoozedUntil: null,
               },
             }));
+            Object.assign(conversation, { status: 'open', snoozedUntil: null }); // what the realtime event below carries
           } catch (err) {
             // The message is saved. A conversation whose unread count or time is off beats a message that never
             // reaches the dashboard, the webhooks or automation.
