@@ -251,7 +251,7 @@ Live checks before agents rely on it: a test number on a profile with **Answer c
 | Backend API (NestJS) | 3000 | Main API server |
 | Admin Dashboard (Next.js) | 3001 | Admin frontend |
 | PostgreSQL | 5432 | Database |
-| Redis | 6379 | Cache & queue |
+| Redis | 6379 | Queues |
 
 ---
 

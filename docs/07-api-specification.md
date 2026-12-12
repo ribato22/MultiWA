@@ -603,7 +603,7 @@ The server's owner only (the owner of the oldest organization).
 | `GET` | `/statistics/contacts` | Contact stats |
 | `GET` | `/statistics/broadcasts` | Broadcast stats |
 | `GET` | `/statistics/automations` | Automation stats |
-| `GET` | `/statistics/response-time` | Response-time stats |
+| `GET` | `/statistics/response-time` | How long customers wait for an answer, in seconds: `averageResponseTime`, `medianResponseTime`, `percentile95`, and `byHour` (hours in UTC). A customer's turn starts with their message after one of yours, in a chat that is not a group, and your next message that did not fail answers it. `answered` counts the turns timed, `unanswered` those still waiting. Each figure is `null` when there is nothing to time |
 
 ### Audit (`/audit`)
 

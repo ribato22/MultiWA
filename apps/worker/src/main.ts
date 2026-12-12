@@ -17,10 +17,12 @@ import {
 } from '@multiwa/engine-runtime';
 import { NestFactory } from '@nestjs/core';
 import type { INestApplicationContext } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { WorkerEngineModule } from './engine/worker-engine.module';
 import { EngineManagerService } from './engine/engine-manager.service';
 import { WorkerMessagesService } from './engine/messages.service';
 import { EngineCommandProcessor } from './engine/engine-command-processor';
+import { countSends, messagesFailedTotal, messagesSentTotal } from './engine/send-metrics';
 import { WebhookProcessor, webhookDeliveriesTotal } from './processors/webhook.processor';
 import { ScheduledProcessor } from './processors/scheduled.processor';
 import { QUEUES } from './queues';
@@ -84,6 +86,8 @@ const metricsRegistry = new Registry();
 metricsRegistry.setDefaultLabels({ app: 'multiwa-worker' });
 collectDefaultMetrics({ register: metricsRegistry });
 metricsRegistry.registerMetric(webhookDeliveriesTotal);
+metricsRegistry.registerMetric(messagesSentTotal);
+metricsRegistry.registerMetric(messagesFailedTotal);
 // The send gate runs here when the worker hosts the engine (ENGINE_HOST=worker); the API counts it otherwise.
 const sendGateRejectionsTotal = new Counter({
   name: 'multiwa_send_gate_rejections_total',
@@ -242,6 +246,7 @@ const start = async () => {
 
     const engineManager = nestApp.get(EngineManagerService);
     const messages = nestApp.get(WorkerMessagesService);
+    countSends(nestApp.get(EventEmitter2));
     const commandProcessor = new EngineCommandProcessor(engineManager);
 
     // API -> worker engine commands (connect/disconnect/status/group/contacts/etc.)
