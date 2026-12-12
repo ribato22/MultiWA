@@ -112,8 +112,8 @@ The tables below mirror the `@Controller(...)` decorators in `apps/api/src/`. Us
 |--------|----------|-------------|
 | `POST` | `/auth/register` | Register an account, with its organization, and receive tokens. Open to the first user of a new server; after that it answers `403` unless [`ALLOW_REGISTRATION`](./18-configuration-reference.md#allow_registration) is `true` |
 | `GET` | `/auth/registration` | Whether registration is open: `{ "open": boolean }` (public) |
-| `POST` | `/auth/login` | Log in and receive tokens. With 2FA on, it answers `{ "requires2FA": true, "twoFactorToken": "…" }` instead |
-| `POST` | `/auth/2fa/verify` | Finish a 2FA login: `{ "twoFactorToken", "token" }`, where `token` is an authenticator or backup code. The `twoFactorToken` lasts 5 minutes, allows 5 wrong codes and is spent by the right one; after that, `401` until the password is entered again |
+| `POST` | `/auth/login` | Log in and receive tokens. With 2FA on, it answers `{ "requires2FA": true, "twoFactorToken": "…" }` instead. After 20 wrong passwords for one email within 15 minutes, from any address, that email gets `429` `TOO_MANY_FAILED_SIGN_INS` until the 15 minutes are over; the right password clears the count |
+| `POST` | `/auth/2fa/verify` | Finish a 2FA login: `{ "twoFactorToken", "token" }`, where `token` is an authenticator or backup code. An authenticator code is taken from the 30 seconds before or after too, and only once. The `twoFactorToken` lasts 5 minutes, allows 5 wrong codes and is spent by the right one; after that, `401` until the password is entered again. After 10 wrong codes for one user within 15 minutes, over any number of sign-ins, their codes get `429` `TOO_MANY_FAILED_SIGN_INS` until the 15 minutes are over |
 | `POST` | `/auth/refresh` | Exchange refresh token for a new access token |
 | `POST` | `/auth/logout` | Invalidate the current session |
 | `GET` | `/auth/me` | Get the current user |

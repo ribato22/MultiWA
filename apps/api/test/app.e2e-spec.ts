@@ -382,7 +382,9 @@ describe('API (e2e)', () => {
       expect(first.json().accessToken).toEqual(expect.any(String));
       expect((await signIn(backupCodes[0])).statusCode).toBe(401); // used
       expect((await prisma.user.findUniqueOrThrow({ where: { email } })).backupCodes).toHaveLength(7);
-      expect([200, 201]).toContain((await signIn(generateSync({ secret }))).statusCode);
+      // The code of the next 30 seconds: taken a step early, and newer than the one that turned 2FA on, which is spent.
+      const next = generateSync({ secret, epoch: Math.floor(Date.now() / 1000) + 30 });
+      expect([200, 201]).toContain((await signIn(next)).statusCode);
     });
   });
 
