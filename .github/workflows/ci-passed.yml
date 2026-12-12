@@ -1,6 +1,7 @@
 name: CI passed
 
-# Called by every workflow that publishes something (a release, images, the SDKs, the n8n node) before it publishes:
+# Called by every workflow that publishes or exports something (a release, images, the SDKs, the n8n node, an image
+# export for an air-gapped server) before it does:
 # waits for the CI and Release Gate workflows of the same commit, run on its push to main or production, and fails
 # unless both passed. A tag on a commit whose checks failed, or that never reached main, publishes nothing. After a
 # failed run is re-run green, re-run the workflow that called this one.
@@ -22,7 +23,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
         run: |
-          for attempt in $(seq 1 270); do # 90 minutes: a main CI run takes about 15, more while runners are busy
+          for attempt in $(seq 1 270); do # 90 minutes: a main CI run takes about 6, more while runners are busy
             pending=""
             for workflow in ci.yml release-gate.yml; do
               state=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$SHA&event=push&per_page=20" \
