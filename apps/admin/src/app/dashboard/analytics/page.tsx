@@ -100,6 +100,13 @@ function DonutChart({ segments, size = 120 }: { segments: { label: string; value
   );
 }
 
+/** The values of rows, summed by key (a day), in the keys' order. */
+function sumByKey<T>(rows: T[], key: (row: T) => string, value: (row: T) => number): number[] {
+  const sums = new Map<string, number>();
+  for (const row of rows) sums.set(key(row), (sums.get(key(row)) || 0) + value(row));
+  return [...sums.keys()].sort().map((k) => sums.get(k)!);
+}
+
 export default function AnalyticsPage() {
   const [loading, setLoading] = useState(true);
   const [profiles, setProfiles] = useState<Profile[]>([]);
@@ -122,15 +129,10 @@ export default function AnalyticsPage() {
       if (profilesRes.data) setProfiles(profilesRes.data);
       if (statsRes.data) setStats(statsRes.data);
 
-      // Load automations for selected or first profile
-      const targetProfileId = selectedProfile !== 'all' 
-        ? selectedProfile 
-        : (profilesRes.data && profilesRes.data.length > 0 ? profilesRes.data[0].id : null);
-      
-      if (targetProfileId) {
-        const autoRes = await api.getAutomations(targetProfileId);
-        if (autoRes.data) setAutomations(autoRes.data);
-      }
+      // The automations of the number picked, or of every number.
+      const ids = selectedProfile !== 'all' ? [selectedProfile] : (profilesRes.data || []).map((p) => p.id);
+      const lists = await Promise.all(ids.map((id) => api.getAutomations(id)));
+      setAutomations(lists.flatMap((r) => r.data || []));
     } catch (error) {
       console.error('Failed to load analytics data:', error);
     }
@@ -147,37 +149,24 @@ export default function AnalyticsPage() {
 
   const loadChartData = async () => {
     try {
-      // Use the first profile if 'all' is selected (backend requires profileId)
-      const profileId = selectedProfile !== 'all' 
-        ? selectedProfile 
-        : (profiles.length > 0 ? profiles[0].id : null);
-      
-      if (!profileId) return;
+      // The number picked, or every number: the API answers for one number at a time.
+      const ids = selectedProfile !== 'all' ? [selectedProfile] : profiles.map((p) => p.id);
+      if (ids.length === 0) return;
 
       // Calculate date range
       const days = dateRange === '7d' ? 7 : dateRange === '30d' ? 30 : 90;
       const startDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
       const endDate = new Date().toISOString();
 
-      // Fetch message trend data
-      const trendRes = await api.getMessageTrend(profileId, {
-        granularity: 'day',
-        startDate,
-        endDate,
-      });
-      if (trendRes.data && Array.isArray(trendRes.data)) {
-        setMessageChartData(trendRes.data.map((d: any) => (d.incoming || 0) + (d.outgoing || 0)));
-      } else {
-        setMessageChartData([]);
-      }
-
-      // Fetch contact growth data
-      const contactRes = await api.getContactStats(profileId);
-      if (contactRes.data?.growth && Array.isArray(contactRes.data.growth)) {
-        setContactGrowthData(contactRes.data.growth.map((d: any) => d.count || 0));
-      } else {
-        setContactGrowthData([contactRes.data?.total || 0]);
-      }
+      const [trends, contacts] = await Promise.all([
+        Promise.all(ids.map((id) => api.getMessageTrend(id, { granularity: 'day', startDate, endDate }))),
+        Promise.all(ids.map((id) => api.getContactStats(id))),
+      ]);
+      setMessageChartData(sumByKey(trends.flatMap((r) => (Array.isArray(r.data) ? r.data : [])), (d: any) => d.period, (d: any) => (d.incoming || 0) + (d.outgoing || 0)));
+      const growth = contacts.filter((r) => Array.isArray(r.data?.growth));
+      setContactGrowthData(growth.length
+        ? sumByKey(growth.flatMap((r) => r.data.growth), (d: any) => d.date, (d: any) => d.count || 0)
+        : [contacts.reduce((sum, r) => sum + (r.data?.total || 0), 0)]);
     } catch (error) {
       console.error('Failed to load chart data:', error);
     }
