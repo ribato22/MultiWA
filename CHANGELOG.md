@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The API docs show the right body for creating a profile in an account.** `POST /accounts/:accountId/profiles` was documented with the body of `POST /profiles` (`workspaceId` and `name` required, its own fields missing), because the two body classes had one name and Swagger keeps one schema per name. The account route's class now has its own name, and a test fails when two API classes share one.
 - **The chat no longer shows a refused send as sent.** When the engine refused a message, the API answered `201` with `success: false`, and the dashboard marked the message sent. A text or a file sent from the chat now shows as failed, with the reason.
 
+### Security
+
+- **A tenant's regex cannot stall the server.** A regex trigger runs on every incoming message, in the process that hosts every WhatsApp session, so a pattern that backtracks for very long (`^(a+)+$` takes over a second on 30 characters) stalled them all for every sender. The API now refuses a pattern that repeats a repetition, or is longer than 200 characters, with `400` and the reason. A pattern saved before matches nothing, and only the first 4,096 characters of a message are tested. A bulk message's variable names are no longer read as patterns.
+
 ## [2.3.0] - 2026-12-12
 
 ### Added

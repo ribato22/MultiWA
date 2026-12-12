@@ -13,6 +13,7 @@ export * from './email.service';
 export * from './push.service';
 export * from './ack-status';
 export * from './send-failure';
+export * from './tenant-regex';
 export * from './db-retry';
 export * from './inbound-media';
 export * from './calls';

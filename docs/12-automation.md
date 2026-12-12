@@ -137,6 +137,8 @@ Create complex automation workflows visually. The controller is mounted at `/aut
 | **Action** | Performs an action (send, tag, AI) |
 | **Delay** | Waits before next step |
 
+A **regex** trigger (`triggerType: "regex"`, `triggerConfig: { "pattern": "…", "flags": "i" }`) runs on every incoming message. So that one pattern cannot stall every WhatsApp session of the server, the API refuses one that is longer than 200 characters or repeats a repetition, such as `(a+)+` or `(\w+\s?)+`, with `400` and the reason. Only the first 4,096 characters of a message are tested, and the `g` and `y` flags are ignored. A pattern saved before this check matches nothing until it is changed.
+
 ### Example Flow
 
 ```

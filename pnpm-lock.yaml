@@ -525,6 +525,9 @@ importers:
       qrcode:
         specifier: ^1.5.4
         version: 1.5.4
+      safe-regex2:
+        specifier: ^5.1.2
+        version: 5.1.2
       web-push:
         specifier: ^3.6.7
         version: 3.6.7

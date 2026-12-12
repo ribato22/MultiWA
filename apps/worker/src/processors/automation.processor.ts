@@ -2,6 +2,7 @@
 import { Job } from 'bullmq';
 import { createPrismaClient } from '@multiwa/database';
 import pino from 'pino';
+import { testTenantRegex } from '@multiwa/engine-runtime';
 
 const prisma = createPrismaClient();
 const logger = pino({ name: 'automation-processor' });
@@ -71,8 +72,8 @@ export class AutomationProcessor {
             }
 
             if (condition.type === 'message_matches') {
-              const pattern = new RegExp(condition.value as string, 'i');
-              if (!pattern.test(messageBody || '')) {
+              // A pattern that could backtrack for very long (ReDoS) matches nothing (tenant-regex.ts).
+              if (!testTenantRegex(condition.value, 'i', messageBody || '')) {
                 conditionsMatched = false;
                 break;
               }

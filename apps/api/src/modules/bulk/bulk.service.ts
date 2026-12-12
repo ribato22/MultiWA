@@ -30,7 +30,9 @@ export class BulkService {
     
     let result = text;
     for (const [key, value] of Object.entries(variables)) {
-      result = result.replace(new RegExp(`\\{${key}\\}`, 'g'), value);
+      // The key as plain text: it is the caller's, and as a pattern it could run for very long. A function replacer, so
+      // a `$&` in the value stays as it is.
+      result = result.replaceAll(`{${key}}`, () => value);
     }
     return result;
   }

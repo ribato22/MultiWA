@@ -3,7 +3,7 @@
 
 import { Injectable, Inject, forwardRef, Logger } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
-import { answered, assertWebhookUrlSafe, botReply } from '@multiwa/engine-runtime';
+import { answered, assertWebhookUrlSafe, botReply, testTenantRegex } from '@multiwa/engine-runtime';
 import { WorkerAutomationService } from './automation.service';
 import { WorkerMessagesService } from './messages.service';
 import { AIService } from './ai.service';
@@ -160,14 +160,9 @@ export class WorkerRuleEngineService {
     });
   }
 
-  // Match regex trigger
+  // Match regex trigger: a pattern that could backtrack for very long (ReDoS) matches nothing (tenant-regex.ts)
   private matchRegex(text: string, config: any): boolean {
-    try {
-      const regex = new RegExp(config.pattern, config.flags || 'i');
-      return regex.test(text);
-    } catch {
-      return false;
-    }
+    return testTenantRegex(config?.pattern, config?.flags || 'i', text);
   }
 
   // Check additional conditions
