@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-12
+
 ### Added
 
 - **An upgrade guide.** [25 - Upgrading](docs/25-upgrading.md) covers moving a Docker Compose install to a newer release: back up, check out the release, rebuild, and check the schema sync in the API's log (`prisma db push` refuses a change that would drop data, and the API then starts on the old schema). It also covers checking that the install works, and rolling back to the old release with its backup.

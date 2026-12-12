@@ -20,7 +20,7 @@ The set holds the database, the WhatsApp sessions, the uploads, the call recordi
 
 ```bash
 git fetch --tags
-git checkout v2.2.1   # the release you move to
+git checkout v2.3.0   # the release you move to
 ```
 
 ## 3. Rebuild and restart

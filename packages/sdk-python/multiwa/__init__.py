@@ -21,7 +21,7 @@ from .types import (
 )
 from .webhooks import verify_webhook_signature
 
-__version__ = "2.2.1"
+__version__ = "2.3.0"
 __all__ = [
     "AsyncMultiWA",
     "AudioFile",
