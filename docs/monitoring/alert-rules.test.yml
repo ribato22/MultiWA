@@ -228,3 +228,93 @@ tests:
       - eval_time: 15m
         alertname: MultiWADiskAlmostFull
         exp_alerts: []
+
+  - name: the api cannot reach Redis
+    interval: 1m
+    input_series:
+      - series: 'multiwa_dependency_up{dependency="redis", job="multiwa-api", instance="api:3333"}'
+        values: '1 1 0x10'
+      - series: 'multiwa_dependency_up{dependency="postgres", job="multiwa-api", instance="api:3333"}'
+        values: '1x12'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: MultiWADependencyDown
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: MultiWADependencyDown
+        exp_alerts:
+          - exp_labels: { severity: critical, dependency: redis, job: multiwa-api, instance: "api:3333" }
+            exp_annotations:
+              summary: "The API cannot reach redis"
+              description: "redis has not answered the API's check for over 2 minutes. Look at its container's logs and the disk it writes to."
+
+  - name: Redis nears its memory limit
+    interval: 1m
+    input_series:
+      - series: 'multiwa_redis_memory_bytes{kind="used", job="multiwa-api", instance="api:3333"}'
+        values: '500 950x10'
+      - series: 'multiwa_redis_memory_bytes{kind="max", job="multiwa-api", instance="api:3333"}'
+        values: '1000x11'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: MultiWARedisMemoryAlmostFull
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: MultiWARedisMemoryAlmostFull
+        exp_alerts:
+          - exp_labels: { severity: warning, job: multiwa-api, instance: "api:3333" }
+            exp_annotations:
+              summary: "Redis is near its memory limit"
+              description: "Redis uses 95% of its maxmemory. At the limit it refuses every write, so no webhook or queued send is added. Look for a queue that piles up, or raise REDIS_MAXMEMORY."
+
+  - name: Redis has no memory limit
+    interval: 1m
+    input_series:
+      - series: 'multiwa_redis_memory_bytes{kind="used", job="multiwa-api", instance="api:3333"}'
+        values: '950x10'
+      - series: 'multiwa_redis_memory_bytes{kind="max", job="multiwa-api", instance="api:3333"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: MultiWARedisMemoryAlmostFull
+        exp_alerts: []
+
+  - name: jobs wait and none runs, as two workers report
+    interval: 1m
+    input_series:
+      - series: 'multiwa_bullmq_jobs{queue="webhooks", state="waiting", job="multiwa-worker", instance="worker-1:3002"}'
+        values: '3x20'
+      - series: 'multiwa_bullmq_jobs{queue="webhooks", state="active", job="multiwa-worker", instance="worker-1:3002"}'
+        values: '0x20'
+      - series: 'multiwa_bullmq_jobs{queue="webhooks", state="waiting", job="multiwa-worker", instance="worker-2:3002"}'
+        values: '3x20'
+      - series: 'multiwa_bullmq_jobs{queue="webhooks", state="active", job="multiwa-worker", instance="worker-2:3002"}'
+        values: '0x20'
+      # An idle queue: nothing waits.
+      - series: 'multiwa_bullmq_jobs{queue="scheduled", state="waiting", job="multiwa-worker", instance="worker-1:3002"}'
+        values: '0x20'
+      - series: 'multiwa_bullmq_jobs{queue="scheduled", state="active", job="multiwa-worker", instance="worker-1:3002"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: MultiWAQueueStalled
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: MultiWAQueueStalled
+        exp_alerts:
+          - exp_labels: { severity: critical, queue: webhooks }
+            exp_annotations:
+              summary: "Nothing takes the webhooks queue"
+              description: "At least 3 jobs have waited in webhooks for 15 minutes, and none ran. Restart the process that runs the queue: the worker, or for outbound-send with ENGINE_HOST=api, the api."
+
+  - name: a busy queue has jobs waiting, and one runs every few minutes
+    interval: 1m
+    input_series:
+      - series: 'multiwa_bullmq_jobs{queue="outbound-send", state="waiting", job="multiwa-worker", instance="worker:3002"}'
+        values: '40x30'
+      - series: 'multiwa_bullmq_jobs{queue="outbound-send", state="active", job="multiwa-worker", instance="worker:3002"}'
+        values: '1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: MultiWAQueueStalled
+        exp_alerts: []

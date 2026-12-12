@@ -72,6 +72,19 @@ describe('API (e2e)', () => {
     expect(res.statusCode).toBeLessThan(500);
   });
 
+  // Against this run's PostgreSQL and Redis: the readiness check and the dependency metrics share their checks.
+  it('reports PostgreSQL and Redis up at /health/ready and /metrics, with the memory Redis uses', async () => {
+    const ready = await app.inject({ method: 'GET', url: '/api/v1/health/ready' });
+    expect(ready.statusCode).toBe(200);
+    expect(ready.json().checks).toEqual({ database: 'ok', redis: 'ok' });
+
+    const metrics = (await app.inject({ method: 'GET', url: '/metrics' })).body;
+    expect(metrics).toMatch(/^multiwa_dependency_up\{[^}]*dependency="postgres"[^}]*\} 1$/m);
+    expect(metrics).toMatch(/^multiwa_dependency_up\{[^}]*dependency="redis"[^}]*\} 1$/m);
+    expect(metrics).toMatch(/^multiwa_redis_memory_bytes\{[^}]*kind="used"[^}]*\} [1-9]\d*$/m);
+    expect(metrics).toMatch(/^multiwa_redis_memory_bytes\{[^}]*kind="max"[^}]*\} \d+$/m);
+  });
+
   // X-Request-Id is the reqId of Fastify's log lines for the request: a failed call's id finds them.
   it('answers every request with an X-Request-Id, and keeps a tidy one it was sent', async () => {
     const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;

@@ -7,8 +7,8 @@ dashboard.
 
 | Process | Metrics endpoint | Notes |
 |---|---|---|
-| API | `http://<api>:3333/metrics` | Default Node/process metrics + HTTP RED series |
-| Worker | `http://<worker>:3002/metrics` | Default metrics + `multiwa_bullmq_jobs` queue gauge + webhook deliveries |
+| API | `http://<api>:3333/metrics` | Default Node/process metrics + HTTP RED series + whether PostgreSQL and Redis answer |
+| Worker | `http://<worker>:3002/metrics` | Default metrics + jobs per queue (`multiwa_bullmq_jobs`) + webhook deliveries |
 
 Both are public like `/health` — **restrict `/metrics` at your proxy/firewall.**
 
@@ -77,6 +77,23 @@ multiwa_disk_available_bytes / multiwa_disk_size_bytes
 On one Docker host, the named volumes share the host's disk, so these also show the database's room. A database on
 another disk or host needs a watch of its own, such as node_exporter's `node_filesystem_avail_bytes`.
 
+## PostgreSQL, Redis and queue metrics
+
+| Metric | Process | Type | Labels | Meaning |
+|---|---|---|---|---|
+| `multiwa_dependency_up` | API | gauge | `dependency` | 1 when `postgres` or `redis` answered the API's check at this scrape, within 2 seconds; 0 when not. `GET /api/v1/health/ready` runs the same checks |
+| `multiwa_redis_memory_bytes` | API | gauge | `kind` | the memory Redis uses (`used`), and its `maxmemory` (`max`, 0 for none). Absent while Redis does not answer |
+| `multiwa_bullmq_jobs` | worker | gauge | `queue`, `state` | the jobs of each queue by `state`: `waiting`, `active`, `delayed`, `completed` and `failed`, the last two as many as Redis keeps. The queues: `webhooks`, `outbound-send` (queued sends), `engine-commands` (the API's commands to the engines with `ENGINE_HOST=worker`) and `scheduled` |
+
+The queue counts come from Redis, so every worker reports the same numbers.
+
+```promql
+# Share of its memory limit Redis uses
+multiwa_redis_memory_bytes{kind="used"} / ignoring(kind) (multiwa_redis_memory_bytes{kind="max"} > 0)
+# Jobs waiting, by queue
+max by (queue) (multiwa_bullmq_jobs{state="waiting"})
+```
+
 ## Send gate and webhook metrics
 
 | Metric | Process | Type | Labels | Meaning |
@@ -141,6 +158,9 @@ actually took MultiWA down and were invisible until a human noticed:
 |---|---|---|
 | `MultiWAApiDown` / `MultiWAWorkerDown` | scrape target unreachable | critical |
 | `MultiWADiskAlmostFull` | under 10% of the filesystem of a directory the API writes to is free, for 5m | warning |
+| `MultiWADependencyDown` | PostgreSQL or Redis has not answered the API for 2m | critical |
+| `MultiWARedisMemoryAlmostFull` | Redis uses over 90% of its `maxmemory` for 5m; at the limit it refuses writes | warning |
+| `MultiWAQueueStalled` | jobs have waited in a queue for 15m and none ran | critical |
 | `WhatsAppAllProfilesDisconnected` | `multiwa_connected_profiles == 0` for 3m | critical |
 | `WhatsAppSendingStalled` | a profile is connected, and for 15m every send tried **fails or times out** while none goes out (the "sending dead" incident); a quiet spell with nothing to send does not fire it | critical |
 | `WhatsAppHighSendFailureRate` | send failure ratio > 20% for 10m (3 failures, below 10 sends in 10m) | warning |
