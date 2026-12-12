@@ -20,7 +20,7 @@ const client = new MultiWAClient({
   // Required to point at the API prefix. Pick one:
   //   Local dev: http://localhost:3000/api/v1   (default if omitted)
   //   Docker:    http://localhost:3333/api/v1
-  //   Prod:      https://your-host/api/v1
+  //   Prod:      https://multiwa.example.com/api/v1
   baseUrl: 'http://localhost:3333/api/v1',
 });
 
@@ -132,7 +132,7 @@ const stats = await client.broadcasts.getStats(id);
 ```typescript
 const webhook = await client.webhooks.create({
   profileId,
-  url: 'https://your-server.com/webhook',
+  url: 'https://example.com/webhook',
   events: ['message.received', 'message.sent'],
 });
 
@@ -150,7 +150,7 @@ const automation = await client.automations.create({
   name: 'Welcome Message',
   triggerType: 'keyword',
   triggerConfig: { keywords: ['hi', 'hello'], matchMode: 'contains' },
-  actions: [{ type: 'reply', config: { text: 'Welcome!' } }],
+  actions: [{ type: 'reply', message: 'Welcome!' }],
 });
 
 // Test

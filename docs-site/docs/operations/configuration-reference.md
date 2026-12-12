@@ -8,6 +8,8 @@ custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/18-configura
 
 Complete documentation of environment variables for MultiWA Gateway.
 
+Under Docker Compose, a container sees only the variables its service lists under `environment:`. Many variables below are not listed in the stock compose files: add one to the service that reads it (or to an override file) for it to take effect. The sections say which process reads a variable where that matters: the API, the worker, or both.
+
 ## Quick Reference
 
 | Variable | Required | Default | Description |
@@ -16,12 +18,14 @@ Complete documentation of environment variables for MultiWA Gateway.
 | `REDIS_URL` | ✅ | - | Redis connection string |
 | `JWT_SECRET` | ✅ | - | Secret key for JWT access tokens |
 | `JWT_REFRESH_SECRET` | ✅ | - | Secret key for JWT refresh tokens |
+| `JWT_REFRESH_EXPIRES_IN` | ❌ | `30d` | How long a refresh token is valid |
 | `ALLOW_REGISTRATION` | ❌ | `false` | Anyone may register (create an organization) after the first owner |
 | `SESSIONS_DIR` | ❌ | `./sessions` (`/data/sessions` in Docker) | WhatsApp session storage path (env name in compose is `SESSIONS_DIR`) |
 | `API_PORT` | ❌ | `3000` (code) / `3333` (Docker compose) | API server port |
 | `API_HOST` | ❌ | `0.0.0.0` | API bind address |
 | `API_BASE_URL` | ❌ | `http://localhost:<API_PORT>/api/v1` | This API's own base URL, `/api/v1` included. Uploaded files are linked under it, and MultiWA fetches such a link itself when it is sent, so it must reach the API from the server. With `ENGINE_HOST=worker`, give the api and the worker one both reach, such as `http://api:3333/api/v1` |
 | `NODE_ENV` | ❌ | `development` | Environment mode |
+| `DEMO_MODE` | ❌ | `false` | Read-only API for a public demo: every write except signing in answers `403` |
 | `CORS_ORIGINS` | ❌ | `http://localhost:3001,http://localhost:3333` (Docker) | Comma-separated allowed origins |
 | `ADMIN_URL` | ❌ | `http://localhost:3001` | The dashboard's address, as people open it: password reset links point at it |
 | `TRUST_PROXY` | ❌ | - (`172.16.0.0/12` in `docker-compose.production.yml`) | Address of the reverse proxy in front of the API, so rate limits and logins see the client's address |
@@ -32,13 +36,21 @@ Complete documentation of environment variables for MultiWA Gateway.
 | `DURABLE_SEND` | ❌ | `false` | Enqueue outbound sends in Redis (BullMQ) with retry |
 | `OUTBOUND_SEND_CONCURRENCY` | ❌ | `10` | Max concurrent durable send deliveries |
 | `SEND_TIMEOUT_MS` | ❌ | `60000` | The longest one WhatsApp send may take before it fails with `504 SEND_TIMEOUT` |
+| `SEND_REPEAT_SUPPRESS_MS` | ❌ | `60000` | A text identical to one sent to the same recipient within this long is refused with `429`; `0` = off |
+| `OTP_FALLBACK_URL` | ❌ | - | The second channel of `POST /messages/otp`; unset, there is none |
 | `WWEBJS_MEMORY_LIMIT_MB` | ❌ | `2500` | Memory (MB) above which a profile's Chromium is restarted from its session; `0` = off |
+| `HISTORY_SYNC_ON_CONNECT` | ❌ | `true` | Load a profile's recent chats into the dashboard when it comes online |
+| `AUTO_READ_ON_RECEIVE` | ❌ | `false` | Mark each incoming message read on WhatsApp |
+| `MAX_INBOUND_MEDIA_BYTES` | ❌ | `5242880` (5 MB) | The largest incoming file stored with its message |
 | `WEBHOOK_TIMEOUT_MS` | ❌ | `30000` | Webhook delivery timeout |
+| `WEBHOOK_LOG_PAYLOAD_MAX_BYTES` | ❌ | `512` | Characters of message text the webhook delivery log keeps; `0` keeps no payload |
 | `WEBHOOK_LOG_RETENTION_DAYS` | ❌ | `30` | Days of webhook delivery log kept; `0` keeps it all |
 | `WEBHOOK_ALLOW_PRIVATE_TARGETS` | ❌ | `false` | Allow webhook, reply webhook and customer lookup targets on private networks (SSRF guard) |
 | `MEDIA_ALLOW_PRIVATE_TARGETS` | ❌ | `false` | Allow the `url` of a media send to be on a private network (SSRF guard) |
 | `OPENAI_API_KEY` | for AI | - | The server's OpenAI key: AI routes, AI Reply actions and the auto-reply AI hook |
 | `OPENAI_BASE_URL` | ❌ | `https://api.openai.com/v1` | An OpenAI-compatible API to use instead |
+| `SMTP_HOST` | for email | - | The mail server for password reset and notification emails, with `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM` ([Email](#email-smtp)) |
+| `WORKER_HEALTH_PORT` | ❌ | `3002` | The worker's health check and metrics port |
 | `QUIET_ALARM_ACTIVE_HOURS` | ❌ | `07:00-22:00` | Daily window in which a connected profile's silence counts toward its quiet-profile alarm |
 | `QUIET_ALARM_TIMEZONE` | ❌ | `Asia/Jakarta` | Time zone of that window |
 | `CALL_RING_TIMEOUT_MS` | ❌ | `90000` | A call still ringing after this long is closed as `unknown` |
@@ -113,6 +125,11 @@ JWT_EXPIRES_IN=7d   # 7 days
 JWT_EXPIRES_IN=24h  # 24 hours
 ```
 
+### `JWT_REFRESH_EXPIRES_IN`
+**Optional** | String | Default: `30d`
+
+How long a refresh token is valid, in the same format as `JWT_EXPIRES_IN`. Each `POST /auth/refresh` uses up the refresh token it gets and returns a new pair, so a client that refreshes within this time stays signed in. Read by the API.
+
 ### `ENCRYPTION_KEY`
 **Required in production** | 64 hex characters (32 bytes); any other value is hashed into a key
 
@@ -127,6 +144,11 @@ Keep it for the life of the database, with its backups. Under another key the st
 ```sql
 UPDATE users SET "twoFactorEnabled" = false, "twoFactorSecret" = NULL, "backupCodes" = '{}' WHERE email = 'user@example.com';
 ```
+
+### `MULTIWA_SECRETS_FILE`
+**Optional** | Path | Default: `/data/sessions/.multiwa-secrets.env` | Docker API image only
+
+Where the API image keeps the secrets it generates. At each start, a `JWT_SECRET`, `JWT_REFRESH_SECRET` or `ENCRYPTION_KEY` that is unset, or a known placeholder such as `CHANGE_ME`, is read from this file, or generated (48 random bytes in base64 for the JWT secrets, 32 bytes in hex for the key) and written to it. A strong value you set yourself always wins. Keep the file on a persistent volume, and back it up with the database: it holds the encryption key.
 
 ### `ALLOW_REGISTRATION`
 
@@ -145,6 +167,11 @@ Port for the NestJS API server. The Docker Compose file overrides this to `3333`
 **Optional** | String | Default: `0.0.0.0`
 
 Host binding for the API server.
+
+### `PORT`
+**Optional** | Number
+
+The port the API listens on when `API_PORT` is unset, as a hosting platform such as Render sets it. It also gives the port of the default `API_BASE_URL`. The Docker images set `API_PORT=3333`, so `PORT` changes nothing there.
 
 ### `ADMIN_URL`
 **Optional** | URL | Default: `http://localhost:3001`
@@ -175,6 +202,21 @@ Only the hop that connects to the API is trusted, and only from a listed address
 # nginx on a Docker network of the stock compose files
 TRUST_PROXY=172.16.0.0/12
 ```
+
+### `SWAGGER_SERVER_URL`
+**Optional** | URL | Default: `/`
+
+The server the API reference (Swagger UI, `/api/docs`) sends its "Try it out" requests to. By default that is the address the page was opened on. Set it to the API's origin, without `/api/v1`, such as `https://api.example.com`, when people read the reference through another address than the one that reaches the API.
+
+### `DEMO_MODE`
+**Optional** | `true` / `false` | Default: `false`
+
+Makes the API read-only, for a public demo. With `true` (in any case), every `POST`, `PUT`, `PATCH` and `DELETE` answers `403` with `"error": "Demo Mode"` and `"demoMode": true`, except signing in: `POST /auth/login`, `/auth/2fa/verify` and `/auth/refresh`. Reads still work. The dashboard's demo banner is a separate switch, `NEXT_PUBLIC_DEMO_MODE=true`, read when the dashboard is built. Read by the API.
+
+### `PLUGINS_DIR`
+**Optional** | Path | Default: `plugins` in the API's working directory (`/app/apps/api/plugins` in the Docker image, not on a volume)
+
+Where the API loads plugins from when it starts. Each subdirectory with an entry file (the `main` of its `package.json`, else `index.ts`, `index.js` or `index.mjs`) is imported into the API process; a plugin that exports no `name` or no `events` list is skipped. A missing directory is created. A plugin runs inside the API with all of its access, so load only code you trust. `plugins/example-logger` in the repository is an example.
 
 ---
 
@@ -231,18 +273,17 @@ minute: MultiWA fetches an upload from it when it sends one, and the dashboard's
 
 ## Worker
 
-### `WORKER_CONCURRENCY`
-**Optional** | Number | Default: `10`
+How many jobs of each queue the worker runs at once is set in code, not by an environment variable: messages 10, automation 5, webhook deliveries 20 and scheduled messages 1, plus, with `ENGINE_HOST=worker`, engine commands 20 and queued sends 1. (`WORKER_CONCURRENCY`, which this page used to list, is not read.)
 
-Number of concurrent jobs processed by the worker.
+### `WORKER_HEALTH_PORT`
+**Optional** | Port | Default: `3002`
 
-```env
-# Low-resource server
-WORKER_CONCURRENCY=5
+The worker's only HTTP port. `GET /` answers `200` with `{"status":"ok","redis":"ready"}` while the worker's Redis connection is ready, and `503` otherwise; `GET /metrics` serves Prometheus metrics; any other method gets `405`. The worker image's health check calls it on this port. `docker-compose.yml` sets it to `3002` and its own health check calls `3002`, so change both together. No compose file publishes it: scrape it from the Docker network.
 
-# High-performance server
-WORKER_CONCURRENCY=20
-```
+### `WORKER_COMMAND_TIMEOUT_MS`
+**Optional** | Number (milliseconds) | Default: `30000`
+
+Only with `ENGINE_HOST=worker`. The engine commands the API sends the worker (connecting a profile, its status, groups, contacts and the like) run as jobs whose lock is this value plus 10 seconds (BullMQ `lockDuration`). The API waits a fixed time for each command, 5 to 60 seconds depending on the command, and does not read this variable.
 
 ---
 
@@ -274,6 +315,9 @@ A profile on the `whatsapp-web-js` engine runs its own headless Chromium. When t
 browser dies (for example when the host runs out of memory and the kernel kills it), the profile's engine is
 restarted from its stored session automatically, without a QR, and the other profiles are not touched.
 
+The variables of this section are read by the process that hosts the engines: the API, or the worker with
+`ENGINE_HOST=worker`.
+
 ### `WWEBJS_MEMORY_LIMIT_MB`
 **Optional** | Number (MB) | Default: `2500`
 
@@ -289,6 +333,71 @@ that time.
 ```env
 WWEBJS_MEMORY_LIMIT_MB=2500
 ```
+
+### `PUPPETEER_EXECUTABLE_PATH`
+**Optional** | Path | Default: the browser Puppeteer downloaded
+
+The Chromium or Chrome the engine launches. The Docker images and compose files set `/usr/bin/chromium`. Outside Docker, set it when Puppeteer has no browser of its own. The engine always runs the browser headless and with `--no-sandbox`; `PUPPETEER_HEADLESS` and `PUPPETEER_NO_SANDBOX`, which older example files set, are not read.
+
+### `WWEBJS_WEB_VERSION`
+**Optional** | Version | Default: unset
+
+Pins the WhatsApp Web version a profile loads, such as `2.3000.1012345678`. Unset, whatsapp-web.js loads the version WhatsApp serves. With a pin, the page of that version is downloaded from `WWEBJS_WEB_VERSION_URL` (default `https://raw.githubusercontent.com/wppconnect-team/wa-version/main/html/{version}.html`, with the pin in place of `{version}`), so the server must reach that address. A pin stays until you remove it: set one only to get past a problem with the current version.
+
+---
+
+## Baileys Engine
+
+### `BAILEYS_WA_VERSION`
+**Optional** | `x.y.z` | Default: unset
+
+The WhatsApp Web version a `baileys` profile presents, such as `2.3000.1012345678`. Unset, each connect fetches the current version from GitHub (`raw.githubusercontent.com`); when that fails, Baileys uses the version it was released with, which WhatsApp may refuse. Set it on a server that cannot reach GitHub. A value that is not three groups of digits is ignored. Read by the process that hosts the engines.
+
+---
+
+## Profile Connections
+
+Timers of the process that hosts the engines (the API, or the worker with `ENGINE_HOST=worker`). The stock compose files do not pass them. `0`, or a value that is not a number, means the default.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `READY_TIMEOUT_MS` | `120000` | A connecting profile must show a QR code or sign in within this long, and once signed in, come online within this long again. Past it, its engine is restarted. |
+| `READY_TIMEOUT_MAX_RETRIES` | `3` | How many such restarts in a row before the profile is left `disconnected`, with a `connection.disconnected` webhook (`"reason": "ready-timeout: recovery exhausted"`) and a notification. |
+| `QR_WAIT_TIMEOUT_MS` | `600000` | How long a QR code may wait to be scanned. Then the engine stops and the profile is `disconnected`, without a webhook; Connect shows a new QR code. |
+| `RECONNECT_SWEEP_INTERVAL_MS` | `180000` | How often the profiles that are `disconnected` but still hold a valid session are reconnected, 2 seconds apart. A profile someone disconnected is left alone. A negative value turns the sweep off; `0` does not. |
+
+---
+
+## Incoming Messages
+
+Read by the process that hosts the engines (the API, or the worker with `ENGINE_HOST=worker`). The stock compose files do not pass them.
+
+### `AUTO_READ_ON_RECEIVE`
+**Optional** | `true` / `false` | Default: `false`
+
+`true` marks each incoming message read on WhatsApp as it arrives, so the sender sees it read, and keeps the chat's unread count in the dashboard at 0.
+
+### `MAX_INBOUND_MEDIA_BYTES`
+**Optional** | Number (bytes) | Default: `5242880` (5 MB)
+
+An incoming file up to this size is stored with its message, as a `data:` URL in `content.url`, and the chat shows it. A larger one is not stored: the message gets `mediaOmitted: true` and the size in `mediaBytes`, and the chat says it was too large. A value that is not a positive number means the default.
+
+### History sync
+
+When a `whatsapp-web-js` profile comes online, the engine host loads its most recent chats and their last messages into the dashboard, in the background, skipping messages it already has. No automation, webhook or notification runs for them. Baileys profiles have no history sync.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `HISTORY_SYNC_ON_CONNECT` | `true` | Only `false` turns the sync off |
+| `HISTORY_SYNC_CHATS` | `20` | How many chats, 1 to 100 |
+| `HISTORY_SYNC_MESSAGES` | `20` | How many messages per chat, 1 to 100 |
+| `WEBHOOK_BACKFILL_ON_RECONNECT` | `false` | `true` (in any case): the incoming messages the sync adds, which MultiWA did not receive live (such as those that arrived while the profile was offline), also go to the webhooks as `message.received` with `"backfilled": true`, oldest first, at most 200 per sync. Automation does not run for them. Needs the sync. |
+| `WEBHOOK_BACKFILL_WINDOW_HOURS` | `24` | Only the messages of the last this-many hours (at least 1) are sent |
+
+### `RECONCILE_LID`
+**Optional** | `run`, or any other value for a dry run | Default: unset
+
+A one-off repair of chats stored under a WhatsApp `@lid` address instead of a phone number. When it is set, the first time each profile comes online after the process starts, before the history sync, each `@lid` chat whose phone number WhatsApp gives is merged into the chat of that number (its messages and unread count move there and the `@lid` chat is deleted), or, when there is none, takes the phone number as its address and keeps the `@lid` in `metadata.lidJid`. Group chats get their current subject as their name. `run` writes the changes; any other value only logs what it would do. Remove it once the repair is done.
 
 ---
 
@@ -310,12 +419,38 @@ SEND_TIMEOUT_MS=60000
 
 ---
 
+## Send Gate
+
+Every send goes through its profile's send gate ([10 - Messaging](<../features/messaging.md#send-gate-pacing--daily-limit>)). The API and the worker both read these variables, so set them on both. The stock compose files do not pass them.
+
+### `SEND_REPEAT_SUPPRESS_MS`
+**Optional** | Number (milliseconds) | Default: `60000`
+
+A text identical to one the profile sent the same recipient within this long is refused with `429` `{ "error": "REPEAT_SUPPRESSED", "retryInMs": … }`, so an automation that answers every message with the same text cannot use up the daily limit. Only plain text counts, and only a send that went out. `0`, or a value that is not a number, turns it off. Each process keeps its own memory of recent texts, and a restart clears it.
+
+### Cold sends
+
+A send to a person who has not written to or called the profile within its service window (`serviceWindowHours`, 24 hours by default) is a cold send. Cold sends have a daily cap of their own and a circuit breaker; replies within the window have neither. Sends to groups and to `@broadcast` and `@newsletter` addresses are never cold. `0`, or a value that is not a number, means the default.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `COLD_DEFAULT_DAILY_LIMIT` | `250` | The daily cap of cold sends for a profile that sets neither `coldDailyLimit` nor `dailyMessageLimit`. Past it, cold sends are refused with `429 COLD_DAILY_LIMIT_REACHED`. |
+| `COLD_CIRCUIT_WINDOW` | `10` | The breaker looks at the profile's last this-many cold sends that WhatsApp settled (delivered, read, played or unknown). |
+| `COLD_CIRCUIT_MIN_SAMPLES` | `5` | It decides nothing on fewer than this many. |
+| `COLD_CIRCUIT_MIN_SUCCESS` | `0.4` | It opens when less than this share of them was delivered. While it is open, cold sends are refused with `429 COLD_CIRCUIT_OPEN`; replies still go. |
+| `COLD_CIRCUIT_COOLDOWN_MS` | `1800000` | How long it stays open. Then cold sends go again, and the first one WhatsApp settles closes the breaker when it was delivered, or opens it for another cooldown when it was not. |
+
+---
+
 ## Durable Sending
 
 Outbound sends are synchronous by default. When `DURABLE_SEND=true` they are
 enqueued in Redis (BullMQ) and delivered by an in-process consumer with retry —
-the API returns `202 { status: "queued" }` immediately and delivery is reported
-via `message.status` and `message.sent`/`message.failed` webhooks.
+the API returns `201` with `status: "queued"` immediately, and the outcome lands
+in the message's `status` and in the `message.sent` / `message.failed` webhooks.
+With `ENGINE_HOST=worker`, every send is queued the same way, whatever
+`DURABLE_SEND` is, and the worker delivers it. The stock compose files pass
+neither variable below.
 
 ### `DURABLE_SEND`
 **Optional** | Boolean | Default: `false`
@@ -327,7 +462,7 @@ DURABLE_SEND=true
 ### `OUTBOUND_SEND_CONCURRENCY`
 **Optional** | Number | Default: `10`
 
-Maximum concurrent deliveries from the durable send queue.
+Maximum concurrent deliveries from the durable send queue, in the API (`ENGINE_HOST=api`). A worker that hosts the engines delivers queued sends one at a time and does not read it.
 
 ```env
 OUTBOUND_SEND_CONCURRENCY=10
@@ -335,10 +470,45 @@ OUTBOUND_SEND_CONCURRENCY=10
 
 ---
 
+## OTP Failover
+
+`POST /messages/otp` sends a one-time code from the profile's number and, when WhatsApp does not deliver it in time, sends it again through a second channel: the HTTP endpoint of a template-message provider you choose. The API reads these variables; the stock compose files do not pass them.
+
+1. When the profile's cold circuit is open, the code goes straight to the second channel.
+2. Otherwise it is sent from the profile. A send that is refused or fails goes to the second channel at once.
+3. The API then waits up to `OTP_ACK_TIMEOUT_MS` for WhatsApp to report the message delivered or read. When it does not, the message is deleted for everyone (best effort) and the code goes to the second channel.
+
+When the code needs the second channel and there is none (no `OTP_FALLBACK_URL`), or the recipient has no phone number (a group or an `@lid` address), or the endpoint does not answer `2xx`, the API answers `502 OTP_DELIVERY_FAILED`. This assumes synchronous sends: with `DURABLE_SEND=true` or `ENGINE_HOST=worker` the first message is only queued, cannot be deleted, and the code may arrive twice.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `OTP_ACK_TIMEOUT_MS` | `8000` | How long to wait for WhatsApp to report the code delivered or read |
+| `OTP_FALLBACK_URL` | - | The second channel's endpoint. Unset: no second channel |
+| `OTP_FALLBACK_COMPANY_UUID`, `OTP_FALLBACK_TEMPLATE_UUID`, `OTP_FALLBACK_CHATBOT_UUID` | - | Sent as `company_uuid`, `template_uuid` and `chat_bot_uuid` |
+| `OTP_FALLBACK_VAR_KEY` | `{{1}}` | The name of the template variable that gets the code |
+| `OTP_FALLBACK_AUTH_HEADER`, `OTP_FALLBACK_TOKEN` | - | A header and its value for the request, such as `Authorization` and `Bearer <token>`; sent only when both are set |
+| `OTP_FALLBACK_TIMEOUT_MS` | `10000` | How long to wait for the endpoint's answer |
+
+MultiWA posts this JSON body to `OTP_FALLBACK_URL`, with the recipient's number in digits, and counts any `2xx` answer as sent. The shape is fixed.
+
+```json
+{
+  "company_uuid": "<OTP_FALLBACK_COMPANY_UUID>",
+  "template_uuid": "<OTP_FALLBACK_TEMPLATE_UUID>",
+  "chat_bot_uuid": "<OTP_FALLBACK_CHATBOT_UUID>",
+  "contacts": [{ "number": "6281234567890", "variabel": { "{{1}}": "563842" } }]
+}
+```
+
+---
+
 ## Webhook
 
-> Delivery knobs: the retry policy (attempts/backoff) and per-attempt timeout
-> are read from these env vars by the worker's webhook dispatcher/processor.
+> The worker delivers webhooks: it reads `WEBHOOK_TIMEOUT_MS` and
+> `WEBHOOK_LOG_PAYLOAD_MAX_BYTES`. The retry policy (`WEBHOOK_RETRY_ATTEMPTS`,
+> `WEBHOOK_RETRY_DELAY_MS`) is read where a delivery is queued: by the API, and by
+> the worker too with `ENGINE_HOST=worker`, so set it on both. The API deletes old
+> log rows (`WEBHOOK_LOG_RETENTION_DAYS`).
 
 ### `WEBHOOK_TIMEOUT_MS`
 **Optional** | Number | Default: `30000`
@@ -362,6 +532,14 @@ historical fixed policy of 30s.
 
 Days of webhook delivery log kept. Every delivery attempt writes a row (`webhook_logs`); each night at 03:00 server
 time the API deletes the rows older than this. `0` keeps every row.
+
+### `WEBHOOK_LOG_PAYLOAD_MAX_BYTES`
+**Optional** | Number | Default: `512`
+
+How much message text the webhook delivery log keeps. When it logs a delivery, the worker cuts the `body`, `text`,
+`caption` and `message` fields of the event's `data`, where they are text, to this many characters. `0` keeps no
+payload at all (`{}`); a negative value, or one that is not a number, keeps it whole. The webhook itself always
+carries the whole payload. The stock compose files pass it to the worker.
 
 ### `WEBHOOK_ALLOW_PRIVATE_TARGETS`
 **Optional** | Boolean | Default: `false`
@@ -697,6 +875,11 @@ NEXT_PUBLIC_API_URL=https://multiwa.example.com
 NEXT_PUBLIC_API_URL=https://api.example.com
 ```
 
+### `INTERNAL_API_URL`
+**Optional** | URL | Default: `NEXT_PUBLIC_API_URL`, else `http://localhost:3333` (`http://api:3333` in the admin image and `docker-compose.yml`)
+
+Where the dashboard's own server forwards requests to `/api/...`: they go to `<INTERNAL_API_URL>/api/...`. Set it to an address the admin container reaches, such as the API's service name on the Docker network. Like `NEXT_PUBLIC_API_URL`, it is read when the dashboard is built, so rebuild the admin image after you change it.
+
 ---
 
 ## Optional Services
@@ -733,6 +916,36 @@ Uploaded media goes to `STORAGE_PATH` (`STORAGE_TYPE=local`, the default; `/data
 | `S3_PUBLIC_URL` | `S3_ENDPOINT` | The address in media links, when browsers reach the bucket elsewhere |
 
 With `STORAGE_TYPE=s3` and the endpoint or a key missing, the API stops at start and names the setting.
+
+### Email (SMTP)
+
+The mail server for password reset links and notification emails. The server's owner can set it in the dashboard's Settings instead; what is saved there wins, field by field, and these variables fill in the rest. Without a host, a user and a password, no email is sent. The API reads them. A worker that hosts the engines (`ENGINE_HOST=worker`) reads them too, for the notification emails it sends, and does not see the dashboard's settings. The stock compose files do not pass them.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `SMTP_HOST` | none | The mail server |
+| `SMTP_PORT` | `587` | Its port. With `465` the connection uses TLS from the start |
+| `SMTP_USER`, `SMTP_PASS` | none | The login |
+| `SMTP_FROM` | `SMTP_USER` | The sender address |
+
+---
+
+## Docker Compose
+
+The compose files read these to fill in the services' settings and published ports. MultiWA itself does not read them.
+
+| Variable | Compose file | Default | Description |
+|----------|--------------|---------|-------------|
+| `DB_PASSWORD` | both | `multiwa123`; required in `docker-compose.production.yml` | PostgreSQL's password, set when its volume is created, and part of the `DATABASE_URL` the compose file builds |
+| `DB_NAME` | both | `multiwa` | The database |
+| `DB_USER` | `docker-compose.production.yml` | `multiwa` | The database user |
+| `DB_PORT` | `docker-compose.yml` | `5433` | The host port of PostgreSQL, on `127.0.0.1` |
+| `REDIS_PORT` | `docker-compose.yml` | `6380` | The host port of Redis, on `127.0.0.1` |
+| `REDIS_PASSWORD` | `docker-compose.production.yml` | required | Redis's password, and part of the `REDIS_URL` the compose file builds |
+| `REDIS_MAXMEMORY` | `docker-compose.production.yml` | `512mb` | Redis's memory limit. Past it Redis refuses writes (`noeviction`) instead of dropping queued jobs |
+| `API_PORT` | `docker-compose.yml` | `3333` | The host port of the API; inside its container the API always listens on 3333 |
+| `ADMIN_PORT` | `docker-compose.yml` | `3001` | The host port of the dashboard |
+| `API_URL` | `docker-compose.production.yml` | `https://api.example.com` | The dashboard's `NEXT_PUBLIC_API_URL`, baked in when the admin image is built |
 
 ---
 

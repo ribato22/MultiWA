@@ -145,9 +145,6 @@ Then:
 
    `GET /api/v1/profiles` lists your numbers and their IDs.
 
-> [!TIP]
-> `docker compose --profile full up -d` also starts S3-compatible storage and an Nginx reverse proxy.
-
 To work on MultiWA itself, see the [development setup](CONTRIBUTING.md#development-setup).
 
 ## SDKs and integrations

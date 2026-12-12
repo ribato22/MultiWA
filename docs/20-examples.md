@@ -135,8 +135,14 @@ verify the `X-MultiWA-Signature` header. `events` lists event names — there is
 
 ## 2. Advanced automation rules
 
-Automations pair a **trigger** with an **action**. Create them via
-`POST /api/v1/automation` (or visually in the dashboard's Flow Builder).
+An automation rule pairs a **trigger** with a list of **actions**, and can add **conditions**. Create one with
+`POST /api/v1/automation`, or in the dashboard's Flow Builder, which saves the same rules. Owners and admins create
+them; an API key needs no scope list for these routes ([API-key scopes](./07-api-specification.md#api-key-scopes)).
+
+The API drops a field it does not know without an error, in the rule and in each action and condition, so check the
+rule it returns. Every active rule whose trigger and conditions match runs, in priority order. `cooldownSecs` and
+`maxTriggersPerDay` limit a rule as a whole, not per contact: after a rule runs, it does not run again for anyone
+until `cooldownSecs` have passed, and it runs at most `maxTriggersPerDay` times a day.
 
 ### Keyword → AI reply
 
@@ -144,15 +150,40 @@ Automations pair a **trigger** with an **action**. Create them via
 {
   "profileId": "profile-uuid",
   "name": "Pricing auto-responder",
-  "trigger": { "type": "keyword", "value": ["price", "pricing", "harga"] },
-  "action": {
-    "type": "ai_reply",
-    "knowledgeBase": true,
-    "fallback": "Thanks! Our team will follow up with pricing shortly."
-  },
-  "enabled": true
+  "triggerType": "keyword",
+  "triggerConfig": { "keywords": ["price", "pricing", "harga"], "matchMode": "contains" },
+  "actions": [
+    { "type": "ai_reply", "systemPrompt": "You answer pricing questions for Example Store. Keep it short." }
+  ]
 }
 ```
+
+The API answers `201` with the stored rule:
+
+```json
+{
+  "id": "automation-uuid",
+  "profileId": "profile-uuid",
+  "name": "Pricing auto-responder",
+  "isActive": true,
+  "priority": 1,
+  "triggerType": "keyword",
+  "triggerConfig": { "keywords": ["price", "pricing", "harga"], "matchMode": "contains" },
+  "conditions": [],
+  "actions": [
+    { "type": "ai_reply", "systemPrompt": "You answer pricing questions for Example Store. Keep it short." }
+  ],
+  "cooldownSecs": 0,
+  "maxTriggersPerDay": null,
+  "stats": { "triggerCount": 0, "lastTriggered": null, "todayCount": 0 },
+  "createdAt": "2026-12-12T03:00:00.000Z",
+  "updatedAt": "2026-12-12T03:00:00.000Z"
+}
+```
+
+`ai_reply` answers with the server's OpenAI key ([`OPENAI_API_KEY`](./18-configuration-reference.md#openai_api_key)).
+When it sends nothing, the message goes on to the profile's reply webhook and AI hook
+([12 - Automation](./12-automation.md#one-answer-per-message)).
 
 ### Regex trigger → tag + templated reply
 
@@ -160,14 +191,18 @@ Automations pair a **trigger** with an **action**. Create them via
 {
   "profileId": "profile-uuid",
   "name": "Order status",
-  "trigger": { "type": "regex", "value": "#\\d{4,6}" },
+  "triggerType": "regex",
+  "triggerConfig": { "pattern": "#\\d{4,6}", "flags": "i" },
   "actions": [
-    { "type": "add_tag", "value": "order-inquiry" },
-    { "type": "send", "message": { "type": "text", "text": "Got it — checking order {{match}} now." } }
-  ],
-  "enabled": true
+    { "type": "add_tag", "tags": ["order-inquiry"] },
+    { "type": "reply", "message": "Thanks {{name}}! We are checking your order now." }
+  ]
 }
 ```
+
+A pattern longer than 200 characters, or one that repeats a repetition such as `(a+)+`, is refused with `400`
+([12 - Automation](./12-automation.md#visual-flow-builder)). `add_tag` tags the sender's contact when the profile has
+one; a private chat gets its contact with its first message.
 
 ### New-contact welcome with a delay
 
@@ -175,17 +210,53 @@ Automations pair a **trigger** with an **action**. Create them via
 {
   "profileId": "profile-uuid",
   "name": "Welcome new contacts",
-  "trigger": { "type": "new_contact" },
+  "triggerType": "new_contact",
+  "triggerConfig": {},
+  "conditions": [{ "type": "is_private" }],
   "actions": [
-    { "type": "delay", "ms": 3000 },
-    { "type": "send", "message": { "type": "text", "text": "👋 Welcome to MultiWA! Reply MENU to see options." } }
-  ],
-  "enabled": true
+    { "type": "delay", "seconds": 3 },
+    { "type": "reply", "message": "Welcome to Example Store! Reply MENU to see options." }
+  ]
 }
 ```
 
-> Triggers: `keyword`, `regex`, `new_contact`, `schedule`.
-> Actions: `send`, `ai_reply`, `add_tag`, `webhook`, `delay`.
+`new_contact` matches a message whose sender is not yet a contact of the profile. Group members never become
+contacts, so the `is_private` condition keeps the rule out of groups.
+
+### Triggers, conditions and actions
+
+| Trigger (`triggerType`) | `triggerConfig` |
+|-------------------------|-----------------|
+| `keyword` | `keywords` (a list), `matchMode` (`contains`, the default, `exact`, `startsWith`, `endsWith` or `word`), `caseSensitive` |
+| `regex` | `pattern`, `flags` (default `i`) |
+| `new_contact` | `{}` |
+| `message_type` | `types`, a list of message types as the engine names them, such as `["image", "document"]` |
+| `all` | `{}`: every incoming message |
+
+The API stores any other `triggerType` too, such as `schedule` or `webhook`, but nothing runs it.
+
+| Condition (`type`) | Fields |
+|--------------------|--------|
+| `match_text` | `operator` (`contains`, the default, `equals`, `not_equals`, `not_contains`, `startsWith` or `endsWith`) and `value`; case is ignored |
+| `is_private`, `not_group` | none |
+| `is_group` | `value`: `true` |
+| `time_range` | `startHour` and `endHour`: from the start hour up to, not including, the end hour, in the server's time zone |
+| `day_of_week` | `days`, with `0` for Sunday, in the server's time zone |
+| `contact_tag` | `tags`: the sender's contact has one of them |
+
+| Action (`type`) | Fields |
+|-----------------|--------|
+| `reply` | `message`. `{{name}}`, `{{phone}}`, `{{message}}`, `{{time}}` and `{{date}}` are filled in |
+| `send_image`, `send_video`, `send_audio`, `send_document` | `url` or `base64`, and `mimetype`; `caption` (not for audio), `filename` (documents), `ptt` (audio as a voice note) |
+| `send_poll` | `question`, `options` |
+| `send_location` | `latitude`, `longitude`, `name`, `address` |
+| `send_contact` | `contactName`, `contactPhone` |
+| `add_tag`, `remove_tag` | `tags` |
+| `webhook` | `url`, `method` (default `POST`). The JSON body's `message` is the incoming message, as the [reply webhook](./12-automation.md#reply-webhook) gets it. The URL passes the webhooks' address check |
+| `assign_agent` | `assignedUserId` |
+| `ai_reply` | `systemPrompt` |
+| `delay` | `seconds` |
+| `stop_processing` | none: the rules after this one do not run |
 
 ---
 

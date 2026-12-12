@@ -71,7 +71,7 @@ curl -X POST http://localhost:3333/api/v1/messages/poll \
     "to": "628123456789",
     "question": "What is your favorite color?",
     "options": ["Red", "Blue", "Green"],
-    "allowMultiple": false
+    "allowMultipleAnswers": false
   }'
 ```
 
@@ -92,16 +92,24 @@ For groups, use the full JID: `123456789-123456@g.us`
 
 ## Response
 
+A send answers `201`:
+
 ```json
 {
   "success": true,
-  "data": {
-    "messageId": "true_628xxx_3EB0ABC",
-    "status": "sent",
-    "timestamp": "2026-02-05T10:00:00.000Z"
-  }
+  "messageId": "message-uuid",
+  "conversationId": "conversation-uuid",
+  "waMessageId": "true_628123456789@c.us_3EB0ABC",
+  "status": "sent"
 }
 ```
+
+`messageId` is the message's id in MultiWA, and `waMessageId` its id in WhatsApp.
+When the engine refuses the send, the answer is still `201`, with
+`"success": false`, `"status": "failed"` and the reason in `error`. A profile
+that is not connected answers `409` with `"error": "PROFILE_DISCONNECTED"`. A
+queued send ([Durable Sending](#durable-sending-optional)) answers
+`"status": "queued"` and has no `waMessageId` yet.
 
 ---
 
@@ -146,8 +154,8 @@ twice. The gateway never retries one itself: with `DURABLE_SEND=true` it ends
 By default, `POST /messages/...` sends synchronously and returns the result
 (`status: "sent"`). Set **`DURABLE_SEND=true`** to make sending durable:
 
-- The API enqueues the send to a Redis-backed queue and returns **`202`** with
-  `{ "success": true, "status": "queued", "messageId": "<id>" }` immediately.
+- The API enqueues the send to a Redis-backed queue and returns **`201`** with
+  `{ "success": true, "messageId": "<id>", "conversationId": "<id>", "status": "queued" }` immediately.
 - An in-process consumer drains the queue and performs the actual send through the
   send gate. Jobs survive an API restart and are retried (3 attempts, exponential
   backoff) on transient failure.
@@ -158,10 +166,14 @@ By default, `POST /messages/...` sends synchronously and returns the result
   a rare race, a queued send can instead end as `status: "failed"` with a
   `message.failed` event.
 
-> Contract note: when `DURABLE_SEND=true`, send endpoints return `202 queued`
-> rather than a synchronous `sent` result. Consumers should track delivery via
-> `message.status` or webhook events. `OUTBOUND_SEND_CONCURRENCY` (default 10)
-> tunes throughput; per-profile ordering and pacing are preserved regardless.
+With `ENGINE_HOST=worker`, every send is queued this way, and the worker sends
+it instead of the API.
+
+> Contract note: when sends are queued, send endpoints return `201` with
+> `status: "queued"` rather than a synchronous `sent` result. Consumers should
+> track delivery via `message.status` or webhook events. `OUTBOUND_SEND_CONCURRENCY`
+> (default 10) tunes the API's consumer; the worker sends one at a time.
+> Per-profile ordering and pacing are preserved regardless.
 
 ## Global Rate Limit
 

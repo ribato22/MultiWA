@@ -1,5 +1,5 @@
 ---
-sidebar_position: 1
+sidebar_position: 2
 title: "Python SDK"
 custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/13-sdk-python.md
 ---

@@ -71,12 +71,20 @@ The [development guide](docs/17-development.md) has more: per-package tests, the
 
 ## Making a change
 
-Every change lands through a pull request, the maintainers' own included. `main` is protected: direct pushes are rejected, and a pull request merges only after CI and the Release Gate pass and a maintainer has reviewed it.
+Every change lands through a pull request, the maintainers' own included. A repository ruleset protects `main`, and nobody bypasses it, maintainers included: it rejects direct pushes, force pushes and deleting `main`, and lets a pull request merge only when these checks pass:
+
+- `CI result`, which passes only when every job of [`ci.yml`](.github/workflows/ci.yml) passed
+- `Analyze (javascript-typescript)` and `CodeQL`
+- `Dependency audit (pnpm)` and `Secret scan (gitleaks)`
+- `Commit and PR policy`
+- `Public boundary and API contract checks`, the Release Gate
+
+The ruleset requires no approval, but a maintainer still reviews each pull request and merges it.
 
 1. **Branch off `main`** with a prefix that says what the change is: `feat/`, `fix/`, `docs/`, `chore/`, `refactor/` or `test/`, followed by a short slug.
 2. **Keep it focused.** One logical change per pull request is easier to review and to revert.
 3. **Test what you change.** Add or update tests for the behavior you change.
-4. **Update the docs** in [`docs/`](docs/) when behavior changes, then run `pnpm sync:docsite`. The documentation site mirrors `docs/`, and the Release Gate fails when the two drift.
+4. **Update the docs** in [`docs/`](docs/) when behavior changes, then run `pnpm sync:docsite`. The documentation site mirrors `docs/`, and `pnpm check:release` fails when the two drift.
 5. **Add a changelog entry** under `Unreleased` in [CHANGELOG.md](CHANGELOG.md) for anything a user or an operator would notice.
 6. **Run the [checks](#checks)** and review your own diff.
 7. **Open the pull request** and fill in the template. Write `Closes #123` for each issue it resolves; GitHub closes them when the pull request merges.
@@ -96,7 +104,7 @@ pnpm test
 pnpm check:release
 ```
 
-`pnpm check:release` is the Release Gate ([`release-gate.yml`](.github/workflows/release-gate.yml)). It needs no running server and no credentials:
+`pnpm check:release` runs the checks below. It needs no running server and no credentials. The Release Gate ([`release-gate.yml`](.github/workflows/release-gate.yml)) runs the first three on every pull request:
 
 | Check | What it catches |
 | --- | --- |

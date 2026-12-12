@@ -6,6 +6,9 @@
  *
  *     <sidebar frontmatter> + docs/<NN-...>.md
  *
+ * The one exception is the TypeScript SDK page, whose source is the package's
+ * own README (packages/sdk/README.md), so npm and the site show the same text.
+ *
  * with the internal `./NN-*.md` cross-links rewritten to paths that resolve
  * within docs-site/docs/ (Docusaurus resolves relative links against the
  * current page's directory), and GitHub alerts (`> [!WARNING]`) turned into
@@ -56,9 +59,10 @@ const PAGES = [
   { src: '12-automation.md', dst: 'features/automation.md', title: 'Automation', pos: 3 },
   { src: '23-calls.md', dst: 'features/calls.md', title: 'Calls', pos: 4 },
   { src: '24-customers.md', dst: 'features/customers.md', title: 'Customers', pos: 5 },
-  { src: '13-sdk-python.md', dst: 'sdks/python-sdk.md', title: 'Python SDK', pos: 1 },
-  { src: '14-sdk-php.md', dst: 'sdks/php-sdk.md', title: 'PHP SDK', pos: 2 },
-  { src: '15-n8n-integration.md', dst: 'sdks/n8n-integration.md', title: 'n8n Integration', pos: 3 },
+  { src: '../packages/sdk/README.md', dst: 'sdks/typescript-sdk.md', title: 'TypeScript SDK', pos: 1 },
+  { src: '13-sdk-python.md', dst: 'sdks/python-sdk.md', title: 'Python SDK', pos: 2 },
+  { src: '14-sdk-php.md', dst: 'sdks/php-sdk.md', title: 'PHP SDK', pos: 3 },
+  { src: '15-n8n-integration.md', dst: 'sdks/n8n-integration.md', title: 'n8n Integration', pos: 4 },
   { src: '16-deployment-docker.md', dst: 'operations/deployment-docker.md', title: 'Docker Deployment', pos: 1 },
   { src: '17-development.md', dst: 'operations/development.md', title: 'Development', pos: 2 },
   { src: '18-configuration-reference.md', dst: 'operations/configuration-reference.md', title: 'Configuration Reference', pos: 3 },
@@ -72,7 +76,7 @@ const PAGES = [
 // "Edit this page" opens the docs/ source: an edit to the generated copy would be overwritten by the next sync.
 function frontmatter(p) {
   return `---\nsidebar_position: ${p.pos}\ntitle: "${p.title}"\n` +
-    `custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/${p.src}\n---\n\n`;
+    `custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/${path.posix.join('docs', p.src)}\n---\n\n`;
 }
 
 /** Rewrite `./NN-xx.md(#anchor)` and `./README.md` links to docs-site links. */
