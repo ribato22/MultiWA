@@ -33,6 +33,12 @@ interface EngineInstance {
   status: 'connecting' | 'connected' | 'disconnected';
 }
 
+/** RECONNECT_SWEEP_INTERVAL_MS: 0 or below turns the sweep off; unset, empty or not a number, it runs every 3 minutes. */
+export function sweepInterval(value: string | undefined): number {
+  const ms = Number(value?.trim() || NaN);
+  return Number.isNaN(ms) ? 180_000 : ms;
+}
+
 // The two filesystem helpers stay module-private, and their paths come from database rows only: a directory is never
 // named by a method argument.
 /**
@@ -123,10 +129,10 @@ export abstract class EngineManager {
 
   // Periodic reconnect sweep: a safety net that reconnects profiles stuck
   // 'disconnected' but still holding a valid session (a network/hang outage that
-  // outlasted the inline retries). RECONNECT_SWEEP_INTERVAL_MS=0 disables it.
+  // outlasted the inline retries). RECONNECT_SWEEP_INTERVAL_MS=0 turns it off.
   private reconnectSweepTimer: NodeJS.Timeout | null = null;
   private sweeping = false;
-  private readonly RECONNECT_SWEEP_INTERVAL_MS = Number(process.env.RECONNECT_SWEEP_INTERVAL_MS) || 180000;
+  private readonly RECONNECT_SWEEP_INTERVAL_MS = sweepInterval(process.env.RECONNECT_SWEEP_INTERVAL_MS);
   // Profiles the operator disconnected on purpose — the sweep must NOT bring these
   // back. Added on manual disconnect, cleared on manual (re)connect.
   private manuallyDisconnected = new Set<string>();

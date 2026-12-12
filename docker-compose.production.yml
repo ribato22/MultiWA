@@ -108,7 +108,6 @@ services:
       # to the worker, and must not open the sessions itself (each profile would run twice, on the same sessions volume).
       ENGINE_HOST: ${ENGINE_HOST:-api}
       DEFAULT_ENGINE: ${DEFAULT_ENGINE:-whatsapp-web-js}
-      CHROMIUM_PATH: /usr/bin/chromium
       # WhatsApp sessions are written under SESSIONS_DIR (see engine-manager +
       # whatsapp-web.js LocalAuth dataPath). Must match the volume mount below,
       # or logins are lost on every container recreate.

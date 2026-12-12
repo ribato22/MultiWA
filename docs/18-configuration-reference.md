@@ -358,7 +358,7 @@ Timers of the process that hosts the engines (the API, or the worker with `ENGIN
 | `READY_TIMEOUT_MS` | `120000` | A connecting profile must show a QR code or sign in within this long, and once signed in, come online within this long again. Past it, its engine is restarted. |
 | `READY_TIMEOUT_MAX_RETRIES` | `3` | How many such restarts in a row before the profile is left `disconnected`, with a `connection.disconnected` webhook (`"reason": "ready-timeout: recovery exhausted"`) and a notification. |
 | `QR_WAIT_TIMEOUT_MS` | `600000` | How long a QR code may wait to be scanned. Then the engine stops and the profile is `disconnected`, without a webhook; Connect shows a new QR code. |
-| `RECONNECT_SWEEP_INTERVAL_MS` | `180000` | How often the profiles that are `disconnected` but still hold a valid session are reconnected, 2 seconds apart. A profile someone disconnected is left alone. A negative value turns the sweep off; `0` does not. |
+| `RECONNECT_SWEEP_INTERVAL_MS` | `180000` | How often the profiles that are `disconnected` but still hold a valid session are reconnected, 2 seconds apart. A profile someone disconnected is left alone. `0`, or a negative value, turns the sweep off. |
 
 ---
 
