@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { HttpException, HttpStatus } from '@nestjs/common';
 
 vi.mock('@multiwa/database', () => ({
-  prisma: { message: { update: vi.fn(), findUnique: vi.fn() } },
+  prisma: { message: { update: vi.fn(), findUnique: vi.fn() }, $executeRaw: vi.fn() },
 }));
 
 // Stub the engine-manager module so importing MessagesService does not pull in
@@ -44,6 +44,7 @@ function makeService(over: { engine?: any; gate?: any } = {}) {
 describe('MessagesService.deliverQueued', () => {
   beforeEach(() => {
     vi.mocked(prisma.message.update).mockReset().mockResolvedValue({} as any);
+    vi.mocked(prisma.$executeRaw).mockReset().mockResolvedValue(1 as any);
     // deliverQueued reads the persisted lane to gate cold vs service.
     vi.mocked(prisma.message.findUnique).mockReset().mockResolvedValue({ lane: null } as any);
   });
@@ -62,14 +63,14 @@ describe('MessagesService.deliverQueued', () => {
   it('throws (to retry) when the profile is not connected and it is not the last attempt', async () => {
     const { svc } = makeService({ engine: null });
     await expect(svc.deliverQueued(JOB, false)).rejects.toThrow(/not connected/);
-    expect(prisma.message.update).not.toHaveBeenCalled();
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
   });
 
   it('marks failed (no throw) when not connected on the last attempt', async () => {
     const { svc, eventEmitter } = makeService({ engine: null });
     await expect(svc.deliverQueued(JOB, true)).resolves.toBeUndefined();
-    expect(prisma.message.update).toHaveBeenCalledWith(expect.objectContaining({ data: { status: 'failed' } }));
-    expect(eventEmitter.emit).toHaveBeenCalledWith(AppEvents.MESSAGE.FAILED, expect.objectContaining({ messageId: 'm1', error: 'Profile not connected' }));
+    expect(prisma.$executeRaw).toHaveBeenCalledWith(expect.anything(), expect.stringContaining('"code":"PROFILE_DISCONNECTED"'), 'm1');
+    expect(eventEmitter.emit).toHaveBeenCalledWith(AppEvents.MESSAGE.FAILED, expect.objectContaining({ messageId: 'm1', error: 'Profile not connected', code: 'PROFILE_DISCONNECTED' }));
   });
 
   it('marks failed without retry on a daily-limit 429 (permanent)', async () => {
@@ -80,8 +81,8 @@ describe('MessagesService.deliverQueued', () => {
     };
     const { svc, eventEmitter } = makeService({ gate });
     await expect(svc.deliverQueued(JOB, false)).resolves.toBeUndefined(); // not last attempt, but still no retry
-    expect(prisma.message.update).toHaveBeenCalledWith(expect.objectContaining({ data: { status: 'failed' } }));
-    expect(eventEmitter.emit).toHaveBeenCalledWith(AppEvents.MESSAGE.FAILED, expect.objectContaining({ error: 'DAILY_LIMIT_REACHED' }));
+    expect(prisma.$executeRaw).toHaveBeenCalledWith(expect.anything(), expect.stringContaining('"code":"DAILY_LIMIT_REACHED"'), 'm1');
+    expect(eventEmitter.emit).toHaveBeenCalledWith(AppEvents.MESSAGE.FAILED, expect.objectContaining({ error: 'DAILY_LIMIT_REACHED', code: 'DAILY_LIMIT_REACHED' }));
   });
 
   it('marks failed without retry on a SEND_TIMEOUT 504, as the engine may still deliver it', async () => {
@@ -92,16 +93,16 @@ describe('MessagesService.deliverQueued', () => {
     };
     const { svc, eventEmitter } = makeService({ gate });
     await expect(svc.deliverQueued(JOB, false)).resolves.toBeUndefined(); // a retry could send it twice
-    expect(prisma.message.update).toHaveBeenCalledWith(expect.objectContaining({ data: { status: 'failed' } }));
-    expect(eventEmitter.emit).toHaveBeenCalledWith(AppEvents.MESSAGE.FAILED, expect.objectContaining({ error: 'SEND_TIMEOUT' }));
+    expect(prisma.$executeRaw).toHaveBeenCalledWith(expect.anything(), expect.stringContaining('"code":"SEND_TIMEOUT"'), 'm1');
+    expect(eventEmitter.emit).toHaveBeenCalledWith(AppEvents.MESSAGE.FAILED, expect.objectContaining({ error: 'SEND_TIMEOUT', code: 'SEND_TIMEOUT' }));
   });
 
   it('marks failed, not sent, when the engine answers { success: false }', async () => {
     const engine = { sendText: vi.fn().mockResolvedValue({ success: false, error: 'Client not ready' }) };
     const { svc, eventEmitter } = makeService({ engine });
     await expect(svc.deliverQueued(JOB, false)).resolves.toBeUndefined(); // no retry: the error may be ambiguous
-    expect(prisma.message.update).toHaveBeenCalledWith(expect.objectContaining({ data: { status: 'failed' } }));
-    expect(eventEmitter.emit).toHaveBeenCalledWith(AppEvents.MESSAGE.FAILED, expect.objectContaining({ error: 'Client not ready' }));
+    expect(prisma.$executeRaw).toHaveBeenCalledWith(expect.anything(), expect.stringContaining('"reason":"Client not ready"'), 'm1');
+    expect(eventEmitter.emit).toHaveBeenCalledWith(AppEvents.MESSAGE.FAILED, expect.objectContaining({ error: 'Client not ready', code: 'ENGINE_ERROR' }));
     expect(eventEmitter.emit).not.toHaveBeenCalledWith(AppEvents.MESSAGE.SENT, expect.anything());
   });
 
@@ -109,14 +110,14 @@ describe('MessagesService.deliverQueued', () => {
     const gate = { executeWithGate: vi.fn().mockRejectedValue(new Error('engine boom')) };
     const { svc } = makeService({ gate });
     await expect(svc.deliverQueued(JOB, false)).rejects.toThrow('engine boom');
-    expect(prisma.message.update).not.toHaveBeenCalled();
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
   });
 
   it('marks failed on a transient error on the last attempt', async () => {
     const gate = { executeWithGate: vi.fn().mockRejectedValue(new Error('engine boom')) };
     const { svc, eventEmitter } = makeService({ gate });
     await expect(svc.deliverQueued(JOB, true)).resolves.toBeUndefined();
-    expect(prisma.message.update).toHaveBeenCalledWith(expect.objectContaining({ data: { status: 'failed' } }));
-    expect(eventEmitter.emit).toHaveBeenCalledWith(AppEvents.MESSAGE.FAILED, expect.objectContaining({ error: 'engine boom' }));
+    expect(prisma.$executeRaw).toHaveBeenCalledWith(expect.anything(), expect.stringContaining('"reason":"engine boom"'), 'm1');
+    expect(eventEmitter.emit).toHaveBeenCalledWith(AppEvents.MESSAGE.FAILED, expect.objectContaining({ error: 'engine boom', code: 'ENGINE_ERROR' }));
   });
 });

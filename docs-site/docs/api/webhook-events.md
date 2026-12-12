@@ -76,6 +76,28 @@ MultiWA generates the signing secret itself; a `secret` field in the request is 
 }
 ```
 
+### Failed messages
+
+`message.failed` says why in `data.code`, beside the `error` text it always carried:
+
+```json
+{
+  "event": "message.failed",
+  "timestamp": "2026-12-12T08:00:00.000Z",
+  "profileId": "profile-123",
+  "data": {
+    "profileId": "profile-123",
+    "messageId": "5f0c6a3e-8d1b-4b7e-9a51-2f4d0c9e7b10",
+    "to": "628123456789@s.whatsapp.net",
+    "type": "text",
+    "error": "Client not ready",
+    "code": "ENGINE_ERROR"
+  }
+}
+```
+
+The codes are listed under [Messages](<api-specification.md#messages-messages>). The message keeps the same code, with the reason in words, in `metadata.failure`. A failure that WhatsApp reports after the send (`ACK_ERROR`) updates the message but sends no `message.failed`.
+
 ### Call events
 
 An incoming WhatsApp call produces `call.received`, `call.answered`, `call.rejected`, `call.ended` and `call.updated`; subscribe to them by name, like any other event. All five carry the same `data`: the call as it stands when the event is sent.

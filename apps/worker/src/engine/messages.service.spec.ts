@@ -19,6 +19,7 @@ vi.mock('@multiwa/database', () => {
     profile: { findUnique: vi.fn() },
     conversation: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
     message: { create: vi.fn(), update: vi.fn(), findUnique: vi.fn() },
+    $executeRaw: vi.fn(),
   };
   return { prisma, createPrismaClient: () => prisma };
 });
@@ -52,6 +53,7 @@ beforeEach(() => {
   vi.mocked(prisma.conversation.update).mockReset().mockResolvedValue({} as any);
   vi.mocked(prisma.message.create).mockReset().mockResolvedValue({ id: 'm1' } as any);
   vi.mocked(prisma.message.update).mockReset().mockResolvedValue({} as any);
+  vi.mocked(prisma.$executeRaw).mockReset().mockResolvedValue(1 as any);
 });
 
 afterEach(() => {
@@ -79,13 +81,14 @@ describe('WorkerMessagesService: send through a profile with no live engine', ()
 
     await svc.sendText(DTO);
 
-    expect(prisma.message.update).toHaveBeenCalledWith({ where: { id: 'm1' }, data: { status: 'failed' } });
+    expect(prisma.$executeRaw).toHaveBeenCalledWith(expect.anything(), expect.stringContaining('"code":"PROFILE_DISCONNECTED"'), 'm1');
     expect(eventEmitter.emit).toHaveBeenCalledWith(AppEvents.MESSAGE.FAILED, {
       profileId: 'p1',
       messageId: 'm1',
       to: '628123456789@s.whatsapp.net',
       type: 'text',
       error: 'Profile not connected',
+      code: 'PROFILE_DISCONNECTED',
     });
     expect(eventEmitter.emit).not.toHaveBeenCalledWith(AppEvents.MESSAGE.SENT, expect.anything());
   });
@@ -126,13 +129,14 @@ describe('WorkerMessagesService: an engine that answers { success: false }', () 
 
     await svc.sendText(DTO);
 
-    expect(prisma.message.update).toHaveBeenCalledWith({ where: { id: 'm1' }, data: { status: 'failed' } });
+    expect(prisma.$executeRaw).toHaveBeenCalledWith(expect.anything(), expect.stringContaining('"reason":"Client not ready"'), 'm1');
     expect(eventEmitter.emit).toHaveBeenCalledWith(AppEvents.MESSAGE.FAILED, {
       profileId: 'p1',
       messageId: 'm1',
       to: '628123456789@s.whatsapp.net',
       type: 'text',
       error: 'Client not ready',
+      code: 'ENGINE_ERROR',
     });
     expect(eventEmitter.emit).not.toHaveBeenCalledWith(AppEvents.MESSAGE.SENT, expect.anything());
   });
@@ -150,8 +154,8 @@ describe('WorkerMessagesService.deliverQueued: a send that timed out', () => {
 
     await expect(svc.deliverQueued(job, false)).resolves.toBeUndefined(); // not the last attempt, still no retry
 
-    expect(prisma.message.update).toHaveBeenCalledWith({ where: { id: 'm1' }, data: { status: 'failed' } });
-    expect(eventEmitter.emit).toHaveBeenCalledWith(AppEvents.MESSAGE.FAILED, expect.objectContaining({ messageId: 'm1', error: 'SEND_TIMEOUT' }));
+    expect(prisma.$executeRaw).toHaveBeenCalledWith(expect.anything(), expect.stringContaining('"code":"SEND_TIMEOUT"'), 'm1');
+    expect(eventEmitter.emit).toHaveBeenCalledWith(AppEvents.MESSAGE.FAILED, expect.objectContaining({ messageId: 'm1', error: 'SEND_TIMEOUT', code: 'SEND_TIMEOUT' }));
   });
 });
 
@@ -164,7 +168,7 @@ describe('WorkerMessagesService.deliverQueued: an engine that answers { success:
 
     await expect(svc.deliverQueued(job, false)).resolves.toBeUndefined();
 
-    expect(prisma.message.update).toHaveBeenCalledWith({ where: { id: 'm1' }, data: { status: 'failed' } });
+    expect(prisma.$executeRaw).toHaveBeenCalledWith(expect.anything(), expect.stringContaining('"reason":"Client not ready"'), 'm1');
     expect(eventEmitter.emit).toHaveBeenCalledWith(AppEvents.MESSAGE.FAILED, expect.objectContaining({ messageId: 'm1', error: 'Client not ready' }));
     expect(eventEmitter.emit).not.toHaveBeenCalledWith(AppEvents.MESSAGE.SENT, expect.anything());
   });

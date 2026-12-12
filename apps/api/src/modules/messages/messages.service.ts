@@ -28,6 +28,10 @@ import {
   isSystemMessageType,
   repeatDedupeText,
   resolveOutboundMedia,
+  failureOf,
+  markSendFailed,
+  sendFailure,
+  type SendFailure,
 } from '@multiwa/engine-runtime';
 import { AppEvents, isWhatsAppRecipient, normalizePhone } from '@multiwa/core';
 import {
@@ -260,7 +264,7 @@ export class MessagesService {
       // Reuses the lane classified once above.
       // Cold circuit breaker: reject synchronously while open.
       if (isCold && isColdCircuitBlocking((profile as any).coldCircuitState, (profile as any).coldCircuitOpenedAt, now)) {
-        await prisma.message.update({ where: { id: message.id }, data: { status: 'failed' } });
+        await markSendFailed(message.id, sendFailure('COLD_CIRCUIT_OPEN'));
         throw reportSendGateRejection(
           new HttpException(
             { error: 'COLD_CIRCUIT_OPEN', lane: 'cold', retryAt: new Date(((profile as any).coldCircuitOpenedAt?.getTime() ?? now.getTime()) + COLD_CIRCUIT_COOLDOWN_MS) },
@@ -271,7 +275,7 @@ export class MessagesService {
       const laneCap = effectiveCapForLane(profile, isCold, now);
       const laneCount = isCold ? (profile.coldMessageCount ?? 0) : (profile.dailyMessageCount ?? 0);
       if (laneCap != null && !resetDue && laneCount >= laneCap) {
-        await prisma.message.update({ where: { id: message.id }, data: { status: 'failed' } });
+        await markSendFailed(message.id, sendFailure(isCold ? 'COLD_DAILY_LIMIT_REACHED' : 'DAILY_LIMIT_REACHED'));
         throw reportSendGateRejection(
           new HttpException(
             {
@@ -311,10 +315,8 @@ export class MessagesService {
       // `pending` row, so answering success here lost the message while the caller
       // believed it was queued. Fail it visibly instead: row, event, log and a 409.
       // (The queued paths above retry a bounded number of times, then do the same.)
-      await prisma.message.update({
-        where: { id: message.id },
-        data: { status: 'failed' },
-      });
+      const failure = sendFailure('PROFILE_DISCONNECTED');
+      await markSendFailed(message.id, failure);
       this.eventEmitter.emit(AppEvents.MESSAGE.FAILED, {
         profileId,
         messageId: message.id,
@@ -322,6 +324,7 @@ export class MessagesService {
         type,
         conversationId: conversation.id,
         error: 'Profile not connected',
+        code: failure.code,
       });
       // Only DB-generated uuids are interpolated: the recipient and the body never
       // reach the log (CodeQL js/log-injection).
@@ -346,10 +349,8 @@ export class MessagesService {
         repeatDedupeText(type, content),
       );
     } catch (error: any) {
-      await prisma.message.update({
-        where: { id: message.id },
-        data: { status: 'failed' },
-      });
+      const failure = failureOf(error);
+      await markSendFailed(message.id, failure);
       this.eventEmitter.emit(AppEvents.MESSAGE.FAILED, {
         profileId,
         messageId: message.id,
@@ -357,18 +358,16 @@ export class MessagesService {
         type,
         conversationId: conversation.id,
         error: error?.message,
+        code: failure.code,
       });
       // Daily-limit (429) and other HTTP errors propagate to the caller so the
       // API returns the real status code; engine send failures keep the existing
       // soft { success:false } contract.
       if (error instanceof HttpException) {
-        // Log BEFORE rethrowing. Everything above already marked the row
-        // `failed`, and `messages` has no error column while `metadata` stays
-        // null — so without this line a gate rejection leaves NO trace anywhere.
-        // In production that made "why did 7% of sends fail?" unanswerable: the
-        // failed rows were there, the logs were empty. The gate reason lives in
-        // the exception body (DAILY_LIMIT_REACHED, COLD_DAILY_LIMIT_REACHED,
-        // COLD_CIRCUIT_OPEN, REPEAT_SUPPRESSED, SEND_TIMEOUT), which is what makes it useful.
+        // Log BEFORE rethrowing. The row now keeps the gate's code in
+        // metadata.failure; the log line keeps the whole exception body
+        // (DAILY_LIMIT_REACHED, COLD_DAILY_LIMIT_REACHED, COLD_CIRCUIT_OPEN,
+        // REPEAT_SUPPRESSED, SEND_TIMEOUT, with its limit, count or retry time).
         // message.id is a generated uuid and the body is our own object, so
         // there is no untrusted text to sanitise here.
         this.logger.warn(`Send gate rejected message ${message.id}: ${JSON.stringify(error.getResponse())}`);
@@ -389,10 +388,8 @@ export class MessagesService {
     // this guard the code below still marks the message 'sent' and returns success:true, so the
     // UI shows a delivered message that never actually went out. Treat it as a real failure.
     if (result && result.success === false) {
-      await prisma.message.update({
-        where: { id: message.id },
-        data: { status: 'failed' },
-      });
+      const failure = sendFailure('ENGINE_ERROR', result.error);
+      await markSendFailed(message.id, failure);
       this.eventEmitter.emit(AppEvents.MESSAGE.FAILED, {
         profileId,
         messageId: message.id,
@@ -400,6 +397,7 @@ export class MessagesService {
         type,
         conversationId: conversation.id,
         error: result.error,
+        code: failure.code,
       });
       this.logger.warn(`Engine reported send failure for ${message.id}: ${result.error}`);
       return {
@@ -484,7 +482,7 @@ export class MessagesService {
     const engine = this.engineManager.getEngine(profileId);
     if (!engine) {
       if (isLastAttempt) {
-        await this.markQueuedFailed(messageDbId, profileId, to, type, 'Profile not connected');
+        await this.markQueuedFailed(messageDbId, profileId, to, type, sendFailure('PROFILE_DISCONNECTED'), 'Profile not connected');
         return;
       }
       throw new Error(`Profile ${profileId} not connected; retrying queued send`);
@@ -505,7 +503,7 @@ export class MessagesService {
       // The engine reports most failures by returning { success: false }. Fail it
       // without retry: the error may be ambiguous (a puppeteer timeout can still send).
       if (result?.success === false) {
-        await this.markQueuedFailed(messageDbId, profileId, to, type, result.error);
+        await this.markQueuedFailed(messageDbId, profileId, to, type, sendFailure('ENGINE_ERROR', result.error), result.error);
         return;
       }
       await prisma.message.update({
@@ -522,42 +520,45 @@ export class MessagesService {
     } catch (error: any) {
       // Daily-limit rejection is permanent for today — fail without retry.
       if (error instanceof HttpException && error.getStatus?.() === HttpStatus.TOO_MANY_REQUESTS) {
-        await this.markQueuedFailed(messageDbId, profileId, to, type, 'DAILY_LIMIT_REACHED');
+        await this.markQueuedFailed(messageDbId, profileId, to, type, failureOf(error), 'DAILY_LIMIT_REACHED');
         return;
       }
       // A media URL MultiWA refuses (400) is refused again on a retry: fail it now.
       if (error instanceof HttpException && error.getStatus?.() === HttpStatus.BAD_REQUEST) {
-        await this.markQueuedFailed(messageDbId, profileId, to, type, error.message);
+        await this.markQueuedFailed(messageDbId, profileId, to, type, failureOf(error), error.message);
         return;
       }
       // A timed-out send may still be delivered by the engine, so a retry could send it
       // twice: fail it without retry (at most once).
       if (error instanceof HttpException && error.getStatus?.() === HttpStatus.GATEWAY_TIMEOUT) {
-        await this.markQueuedFailed(messageDbId, profileId, to, type, 'SEND_TIMEOUT');
+        await this.markQueuedFailed(messageDbId, profileId, to, type, failureOf(error), 'SEND_TIMEOUT');
         return;
       }
       if (isLastAttempt) {
-        await this.markQueuedFailed(messageDbId, profileId, to, type, error?.message);
+        await this.markQueuedFailed(messageDbId, profileId, to, type, failureOf(error), error?.message);
         return;
       }
       throw error; // transient: let BullMQ retry with backoff
     }
   }
 
+  /** Fails a queued send: the row keeps the failure, and message.failed carries the error it always did, and its code. */
   private async markQueuedFailed(
     messageId: string,
     profileId: string,
     to: string,
     type: string,
+    failure: SendFailure,
     errorMsg?: string,
   ): Promise<void> {
-    await prisma.message.update({ where: { id: messageId }, data: { status: 'failed' } });
+    await markSendFailed(messageId, failure);
     this.eventEmitter.emit(AppEvents.MESSAGE.FAILED, {
       profileId,
       messageId,
       to,
       type,
       error: errorMsg,
+      code: failure.code,
     });
   }
 

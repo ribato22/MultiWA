@@ -19,6 +19,7 @@ vi.mock('@multiwa/database', () => ({
     profile: { findUnique: vi.fn() },
     conversation: { findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
     message: { create: vi.fn(), update: vi.fn(), findMany: vi.fn() },
+    $executeRaw: vi.fn(),
     scheduledMessage: { findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     automation: { findMany: vi.fn() },
     contact: { findFirst: vi.fn() },

@@ -223,6 +223,14 @@ A scheduled message is `pending` until it is due, `sending` while it goes out, t
 
 > **Send timeout.** The same endpoints answer **`504 Gateway Timeout`** with `"error": "SEND_TIMEOUT"` when the WhatsApp engine has not finished the send after `SEND_TIMEOUT_MS` (60 s by default). The message is stored as `failed` and `message.failed` is emitted, but WhatsApp may still deliver it, so a retry can send it twice. See [Send Gate](./10-messaging.md#send-gate-pacing--daily-limit).
 
+> **Why a message failed.** A failed message keeps the reason in `metadata.failure`, which `GET /messages/:id` and the message lists return:
+>
+> ```json
+> { "failure": { "code": "DAILY_LIMIT_REACHED", "reason": "The profile's daily message limit was reached", "at": "2026-12-12T08:00:00.000Z" } }
+> ```
+>
+> `code` is one of: a send-gate code (`DAILY_LIMIT_REACHED`, `COLD_DAILY_LIMIT_REACHED`, `COLD_CIRCUIT_OPEN`, `REPEAT_SUPPRESSED`, `SEND_TIMEOUT`); `MEDIA_URL_REFUSED` or `MEDIA_URL_UNAVAILABLE` (a media URL MultiWA would not fetch, or could not); `PROFILE_DISCONNECTED`; `INVALID_REQUEST`; `ENGINE_ERROR` (the engine refused the send or threw, and `reason` is its error); or `ACK_ERROR` (WhatsApp reported the message failed after it was sent). The message's other metadata is kept. A message that went out after all, such as a timed-out send that WhatsApp delivered later, keeps its `failure` but has the newer status. Messages that failed before this was added have no `failure`.
+
 ### Bulk Messaging (`/bulk`)
 
 Every role reads batches. Sending a batch and cancelling one are for owners and admins. An API key with a scope list needs `broadcast:write` for every bulk route, the reads included. A member sends one message at a time ([Messages](#messages-messages)).

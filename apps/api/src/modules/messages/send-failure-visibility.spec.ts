@@ -55,7 +55,7 @@ describe('a failed send always leaves a reason behind', () => {
     // The catch that writes status:'failed' — currently latent because wagw runs
     // ENGINE_HOST=api, but this fork drifts from the api copy and has bitten
     // before, so hold both to the same rule.
-    const idx = src.indexOf("data: { status: 'failed' } });");
+    const idx = src.indexOf('await this.markFailed(message.id, profileId, jid, type, failureOf(error)');
     expect(idx, "the worker's failed-marking catch should still exist").toBeGreaterThan(-1);
 
     const window = src.slice(idx, idx + 900);

@@ -64,6 +64,8 @@ interface Message {
   status: 'pending' | 'sent' | 'delivered' | 'read' | 'failed' | 'received';
   timestamp: string;
   senderName?: string;
+  /** Why a failed message was not sent (metadata.failure on the API's message). */
+  metadata?: { failure?: { code?: string; reason?: string } } | null;
 }
 
 // Format phone number for display
@@ -633,16 +635,18 @@ export default function ChatPage() {
         text: messageText,
       });
 
-      if (res.data) {
+      // A send the engine refused still answers 200, with { success: false, error }.
+      if (res.data && res.data.success !== false) {
         // Update message with real data including WhatsApp messageId for ack matching
         setMessages(prev => prev.map(m => 
           m.id === tempId ? { ...m, id: res.data.messageId || tempId, messageId: res.data.waMessageId, status: 'sent' } : m
         ));
       } else {
+        const reason: string = res.data?.error || res.error || 'The message was not sent';
         setMessages(prev => prev.map(m => 
-          m.id === tempId ? { ...m, status: 'failed' } : m
+          m.id === tempId ? { ...m, id: res.data?.messageId || tempId, status: 'failed', metadata: { failure: { reason } } } : m
         ));
-        toast({ title: 'Failed to send message', variant: 'destructive' });
+        toast({ title: 'Failed to send message', description: reason, variant: 'destructive' });
       }
     } catch (error) {
       setMessages(prev => prev.map(m => 
@@ -700,19 +704,22 @@ export default function ChatPage() {
           break;
       }
 
-      if (res.data) {
-        setMessages(prev => prev.map(m =>
-          m.id === tempId ? { ...m, id: res.data.id, status: 'sent', content: { ...m.content, url: mediaUrl, text: undefined } } : m
-        ));
-        toast({ title: `${msgType.charAt(0).toUpperCase() + msgType.slice(1)} sent` });
-      } else {
-        throw new Error('Send failed');
+      // A send the engine refused still answers 200, with { success: false, error }.
+      if (!res.data || res.data.success === false) {
+        throw new Error(res.data?.error || res.error || 'The message was not sent');
       }
-    } catch (error) {
       setMessages(prev => prev.map(m =>
-        m.id === tempId ? { ...m, status: 'failed', content: { text: `Failed to send ${file.name}` } } : m
+        m.id === tempId
+          ? { ...m, id: res.data.messageId || tempId, messageId: res.data.waMessageId, status: 'sent', content: { ...m.content, url: mediaUrl, text: undefined } }
+          : m
       ));
-      toast({ title: `Failed to send ${file.name}`, variant: 'destructive' });
+      toast({ title: `${msgType.charAt(0).toUpperCase() + msgType.slice(1)} sent` });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'The message was not sent';
+      setMessages(prev => prev.map(m =>
+        m.id === tempId ? { ...m, status: 'failed', content: { text: `Failed to send ${file.name}` }, metadata: { failure: { reason } } } : m
+      ));
+      toast({ title: `Failed to send ${file.name}`, description: reason, variant: 'destructive' });
     }
   };
 
@@ -1384,6 +1391,9 @@ export default function ChatPage() {
                         </span>
                         {msg.direction === 'outgoing' && <MessageStatus status={msg.status} />}
                       </div>
+                      {msg.direction === 'outgoing' && msg.status === 'failed' && msg.metadata?.failure?.reason && (
+                        <p className="mt-0.5 text-right text-xs text-destructive break-words">{msg.metadata.failure.reason}</p>
+                      )}
                     </div>
                   </div>
                   </Fragment>

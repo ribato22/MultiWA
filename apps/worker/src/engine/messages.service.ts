@@ -9,7 +9,16 @@
 import { Injectable, Logger, HttpException, HttpStatus, Inject, forwardRef } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { prisma } from '@multiwa/database';
-import { SendGateService, classifyColdSend, repeatDedupeText, resolveOutboundMedia } from '@multiwa/engine-runtime';
+import {
+  SendGateService,
+  classifyColdSend,
+  failureOf,
+  markSendFailed,
+  repeatDedupeText,
+  resolveOutboundMedia,
+  sendFailure,
+  type SendFailure,
+} from '@multiwa/engine-runtime';
 import { AppEvents, isWhatsAppRecipient, normalizePhone } from '@multiwa/core';
 import { EngineManagerService } from './engine-manager.service';
 
@@ -97,7 +106,7 @@ export class WorkerMessagesService {
       // believed it was sent. Fail it visibly: row, event, log and the soft failure
       // (the worker has no HTTP layer). Only DB-generated ids reach the log; the
       // recipient and the body never do (CodeQL js/log-injection).
-      await this.markFailed(message.id, profileId, jid, type, 'Profile not connected');
+      await this.markFailed(message.id, profileId, jid, type, sendFailure('PROFILE_DISCONNECTED'), 'Profile not connected');
       this.logger.warn(`Profile ${profile.id} is not connected; message ${message.id} marked failed`);
       return { success: false, messageId: message.id, conversationId: conversation.id, status: 'failed', error: 'Profile not connected' };
     }
@@ -115,7 +124,7 @@ export class WorkerMessagesService {
       // as it was and the caller got success: true plus a message.sent event for a
       // message that never went out. Same guard as the api copy.
       if (result && result.success === false) {
-        await this.markFailed(message.id, profileId, jid, type, result.error);
+        await this.markFailed(message.id, profileId, jid, type, sendFailure('ENGINE_ERROR', result.error), result.error);
         this.logger.warn(`Engine reported send failure for ${message.id}: ${result.error}`);
         return { success: false, messageId: message.id, conversationId: conversation.id, status: 'failed', error: result.error || 'Engine send failed' };
       }
@@ -125,16 +134,13 @@ export class WorkerMessagesService {
       this.eventEmitter.emit(AppEvents.MESSAGE.SENT, { profileId, messageId: message.id, waMessageId: result?.messageId, to: jid, type, conversationId: conversation.id });
       return { success: true, messageId: message.id, conversationId: conversation.id, waMessageId: result?.messageId, status: 'sent' };
     } catch (error: any) {
-      await prisma.message.update({ where: { id: message.id }, data: { status: 'failed' } });
-      // Same reason as the api copy: the row is now `failed`, `messages` has no
-      // error column and `metadata` stays null, so without a log line the
-      // failure is invisible. Send-gate rejections arrive here as HttpException
-      // and their body carries the reason (DAILY_LIMIT_REACHED,
-      // COLD_DAILY_LIMIT_REACHED, COLD_CIRCUIT_OPEN, REPEAT_SUPPRESSED, SEND_TIMEOUT).
-      // message.id is a generated uuid, so there is no untrusted text to sanitise.
+      await this.markFailed(message.id, profileId, jid, type, failureOf(error), error?.message);
+      // The row keeps the code in metadata.failure; the log line keeps the whole
+      // send-gate body (DAILY_LIMIT_REACHED, COLD_DAILY_LIMIT_REACHED,
+      // COLD_CIRCUIT_OPEN, REPEAT_SUPPRESSED, SEND_TIMEOUT, with its limit, count or
+      // retry time). message.id is a generated uuid, so there is no untrusted text to sanitise.
       const reason = typeof error?.getResponse === 'function' ? JSON.stringify(error.getResponse()) : error?.message;
       this.logger.warn(`Send failed for message ${message.id}: ${reason}`);
-      this.eventEmitter.emit(AppEvents.MESSAGE.FAILED, { profileId, messageId: message.id, to: jid, type, error: error?.message });
       return { success: false, messageId: message.id, conversationId: conversation.id, status: 'failed', error: error?.message };
     }
   }
@@ -145,7 +151,7 @@ export class WorkerMessagesService {
     const engine = this.engineManager.getEngine(profileId);
     if (!engine) {
       if (isLastAttempt) {
-        await this.markFailed(messageDbId, profileId, to, type, 'Profile not connected');
+        await this.markFailed(messageDbId, profileId, to, type, sendFailure('PROFILE_DISCONNECTED'), 'Profile not connected');
         return;
       }
       throw new Error(`Profile ${profileId} not connected; retrying queued send`);
@@ -163,7 +169,7 @@ export class WorkerMessagesService {
       // The engine reports most failures by returning { success: false }. Fail it
       // without retry, as the api copy does: the error may be ambiguous.
       if (result?.success === false) {
-        await this.markFailed(messageDbId, profileId, to, type, result.error);
+        await this.markFailed(messageDbId, profileId, to, type, sendFailure('ENGINE_ERROR', result.error), result.error);
         return;
       }
       await prisma.message.update({
@@ -173,31 +179,32 @@ export class WorkerMessagesService {
       this.eventEmitter.emit(AppEvents.MESSAGE.SENT, { profileId, messageId: messageDbId, waMessageId: result?.messageId, to, type });
     } catch (error: any) {
       if (error instanceof HttpException && error.getStatus?.() === HttpStatus.TOO_MANY_REQUESTS) {
-        await this.markFailed(messageDbId, profileId, to, type, 'DAILY_LIMIT_REACHED');
+        await this.markFailed(messageDbId, profileId, to, type, failureOf(error), 'DAILY_LIMIT_REACHED');
         return;
       }
       // A media URL MultiWA refuses (400) is refused again on a retry: fail it now. Same rule as the api copy.
       if (error instanceof HttpException && error.getStatus?.() === HttpStatus.BAD_REQUEST) {
-        await this.markFailed(messageDbId, profileId, to, type, error.message);
+        await this.markFailed(messageDbId, profileId, to, type, failureOf(error), error.message);
         return;
       }
       // A timed-out send may still be delivered by the engine, so a retry could send it
       // twice: fail it without retry (at most once). Same rule as the api copy.
       if (error instanceof HttpException && error.getStatus?.() === HttpStatus.GATEWAY_TIMEOUT) {
-        await this.markFailed(messageDbId, profileId, to, type, 'SEND_TIMEOUT');
+        await this.markFailed(messageDbId, profileId, to, type, failureOf(error), 'SEND_TIMEOUT');
         return;
       }
       if (isLastAttempt) {
-        await this.markFailed(messageDbId, profileId, to, type, error?.message);
+        await this.markFailed(messageDbId, profileId, to, type, failureOf(error), error?.message);
         return;
       }
       throw error;
     }
   }
 
-  private async markFailed(messageId: string, profileId: string, to: string, type: string, errorMsg?: string): Promise<void> {
-    await prisma.message.update({ where: { id: messageId }, data: { status: 'failed' } });
-    this.eventEmitter.emit(AppEvents.MESSAGE.FAILED, { profileId, messageId, to, type, error: errorMsg });
+  /** Fails a send: the row keeps the failure, and message.failed carries the error it always did, and its code. */
+  private async markFailed(messageId: string, profileId: string, to: string, type: string, failure: SendFailure, errorMsg?: string): Promise<void> {
+    await markSendFailed(messageId, failure);
+    this.eventEmitter.emit(AppEvents.MESSAGE.FAILED, { profileId, messageId, to, type, error: errorMsg, code: failure.code });
   }
 
   private async dispatchToEngine(engine: any, type: string, jid: string, content: any, quotedMessageId?: string): Promise<any> {
