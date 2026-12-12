@@ -107,6 +107,10 @@ export default function BroadcastPage() {
   // Broadcasts are an owner's or admin's to create, send and delete; everyone sees them.
   const [admin] = useState(() => canConfigure(currentUser()?.role));
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  const numberName = (id: string) => {
+    const p = profiles.find((x) => x.id === id);
+    return p ? p.displayName || p.name || p.phone || 'Unnamed' : 'A deleted number';
+  };
   const [broadcasts, setBroadcasts] = useState<Broadcast[]>([]);
   const [loading, setLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -173,14 +177,17 @@ export default function BroadcastPage() {
       description: 'The server sends them a few seconds apart, and goes on if you close this page.',
     });
 
-  const fetchBroadcasts = async (profileId = profiles[0]?.id) => {
-    if (!profileId) return;
+  // The broadcasts of every number, newest first. If one number's list fails, the list stays as it is.
+  const fetchBroadcasts = async (numbers = profiles) => {
+    if (numbers.length === 0) return;
     try {
-      const res = await apiFetch(`/broadcast?profileId=${profileId}`);
-      if (res.ok) {
+      const lists = await Promise.all(numbers.map(async (p) => {
+        const res = await apiFetch(`/broadcast?profileId=${p.id}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        setBroadcasts(Array.isArray(data) ? data : (data.data || []));
-      }
+        return (Array.isArray(data) ? data : (data.data || [])) as Broadcast[];
+      }));
+      setBroadcasts(lists.flat().sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
     } catch {
       // Keep the list as it is
     }
@@ -213,8 +220,7 @@ export default function BroadcastPage() {
         setProfiles(allProfiles);
         if (allProfiles.length > 0) {
           setNewBroadcast(prev => ({ ...prev, profileId: allProfiles[0].id }));
-          // The first profile's broadcasts
-          await fetchBroadcasts(allProfiles[0].id);
+          await fetchBroadcasts(allProfiles);
         }
       }
     } catch (error) {
@@ -1039,7 +1045,9 @@ export default function BroadcastPage() {
                 <div className="min-w-0">
                   <div className="font-medium text-foreground truncate">{broadcast.name}</div>
                   <div className="text-sm text-muted-foreground">
-                    {recipientCount} recipients · <span title={formatFull(broadcast.createdAt)}>{formatRelative(broadcast.createdAt)}</span>
+                    {recipientCount} recipient{recipientCount === 1 ? '' : 's'}
+                    {profiles.length > 1 && <> · {numberName(broadcast.profileId)}</>}
+                    {' · '}<span title={formatFull(broadcast.createdAt)}>{formatRelative(broadcast.createdAt)}</span>
                   </div>
                 </div>
                 <div className="flex items-center gap-3 flex-shrink-0">
