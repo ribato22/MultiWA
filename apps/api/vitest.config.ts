@@ -28,11 +28,16 @@ export default defineConfig({
       // coverage grows. CI is the gate: a local run skips the specs that need the browser and reads lower.
       // Unlike `include`, these globs match the path from `root` (./src).
       thresholds: {
-        // Measured on main at 9b9f42b (2026-12-11): lines/statements 63.49, functions 64.15, branches 88.54.
-        'modules/**': { lines: 62, statements: 62, functions: 63, branches: 87 },
-        // Measured on test/engine-coverage (2026-12-12): lines/statements 84.93, functions 88.43, branches 85.67.
-        '../../../packages/engine-runtime/src/**': { lines: 83, statements: 83, functions: 86, branches: 84 },
-        // Same run: lines/statements 52.14, functions 34.13, branches 89.11.
+        // Measured on refactor/one-engine-manager (2026-12-12): lines/statements 65.86, functions 65.52, branches 88.9.
+        // It rose when the API's engine manager, one of its least covered files, moved to engine-runtime.
+        'modules/**': { lines: 64, statements: 64, functions: 64, branches: 87 },
+        // Same run, every file but the engine manager: lines/statements 85.1, functions 88.52, branches 85.73.
+        '../../../packages/engine-runtime/src/**/!(engine-manager).ts': { lines: 83, statements: 83, functions: 86, branches: 84 },
+        // The engine manager the API and the worker share, on its own floor: lines/statements 38.83, functions 55.77,
+        // branches 70.83. Most of it drives a live engine, which the e2e suite runs (test/send-path.e2e-spec.ts)
+        // without measuring it.
+        '../../../packages/engine-runtime/src/engine-manager.ts': { lines: 37, statements: 37, functions: 54, branches: 69 },
+        // Measured on test/engine-coverage (2026-12-12): lines/statements 52.14, functions 34.13, branches 89.11.
         '../../../packages/engines/dist/**': { lines: 50, statements: 50, functions: 32, branches: 87 },
       },
     },

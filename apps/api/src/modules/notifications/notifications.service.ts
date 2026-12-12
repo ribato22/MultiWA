@@ -3,19 +3,10 @@
 
 import { Injectable, Logger } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
-import { EmailService, PushService } from '@multiwa/engine-runtime';
+import { EmailService, PushService, NotificationType } from '@multiwa/engine-runtime';
 import { pageSize } from '../../common/page-size';
 
-export enum NotificationType {
-  MESSAGE = 'message',
-  CONNECTION = 'connection',
-  DISCONNECTION = 'disconnection',
-  BROADCAST = 'broadcast',
-  AUTOMATION = 'automation',
-  SYSTEM = 'system',
-  SECURITY = 'security',
-  CALL = 'call',
-}
+export { NotificationType };
 
 export interface CreateNotificationDto {
   userId: string;

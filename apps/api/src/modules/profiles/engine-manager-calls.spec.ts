@@ -11,8 +11,9 @@ import { HttpException } from '@nestjs/common';
 vi.mock('@multiwa/database', () => ({ prisma: { profile: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn() } } }));
 vi.mock('../automation/rule-engine.service', () => ({ RuleEngineService: class {} }));
 vi.mock('../messages/messages.service', () => ({ MessagesService: class {} }));
-vi.mock('@multiwa/engine-runtime', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@multiwa/engine-runtime')>()),
+// The engine manager lives in @multiwa/engine-runtime and imports the calls runtime from its own module there.
+vi.mock('../../../../../packages/engine-runtime/src/calls', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   handleEngineCall: vi.fn(),
   handleCallLog: vi.fn(),
   closeStaleRingingCalls: vi.fn(),
@@ -57,7 +58,6 @@ async function connect() {
   const engine = { initialize: vi.fn().mockResolvedValue(undefined), connect: vi.fn().mockResolvedValue(undefined), destroy: vi.fn() };
   (ctx.svc as any).engines = new Map();
   vi.spyOn(EngineFactory, 'create').mockReturnValue(engine as any);
-  vi.spyOn(ctx.svc as any, 'cleanupStaleLockFiles').mockResolvedValue(undefined);
   vi.spyOn((ctx.svc as any).watchdog, 'start').mockImplementation(() => undefined);
   db.profile.findUnique.mockResolvedValueOnce({ id: P, engine: null, displayName: 'Line 1' });
   await ctx.svc.connectProfile(P);
@@ -281,6 +281,47 @@ describe('an engine lost to a temporary disconnect', () => {
 
 // The server switch for answering calls in the dashboard: only the exact string 'true' launches WhatsApp Web with
 // the call-media hooks.
+describe('once the engine is ready', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  // Both rewrite conversations: the one-off @lid and group-name reconciliation (RECONCILE_LID) and the history sync.
+  async function ready(steps: { lid?: () => Promise<void> } = {}) {
+    const ctx = await connect();
+    const order: string[] = [];
+    const step = (name: string, run?: () => Promise<void>) => async (_id: string, dryRun?: boolean) => {
+      order.push(dryRun === undefined ? name : `${name}(${dryRun ? 'dry' : 'run'})`);
+      await run?.();
+    };
+    vi.spyOn(ctx.svc as any, 'reconcileLid').mockImplementation(step('lid', steps.lid));
+    vi.spyOn(ctx.svc as any, 'reconcileGroupNames').mockImplementation(step('groups'));
+    vi.spyOn(ctx.svc as any, 'syncRecentHistory').mockImplementation(step('history'));
+    await ctx.config.onReady!('6281234567890', 'Line 1');
+    return { ...ctx, order };
+  }
+
+  it('RECONCILE_LID reconciles the conversations first, then the history sync runs: the two never race', async () => {
+    vi.stubEnv('RECONCILE_LID', 'run');
+    const lidDone = deferred<void>();
+    const { order } = await ready({ lid: () => lidDone.promise });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(order).toEqual(['lid(run)']); // nothing else starts while the @lid reconciliation runs
+    lidDone.resolve();
+    await vi.waitFor(() => expect(order).toEqual(['lid(run)', 'groups(run)', 'history']));
+  });
+
+  it('a reconciliation that fails is logged, and the rest still runs', async () => {
+    vi.stubEnv('RECONCILE_LID', 'dry');
+    const { order, warn } = await ready({ lid: () => Promise.reject(new Error('boom')) });
+    await vi.waitFor(() => expect(order).toEqual(['lid(dry)', 'groups(dry)', 'history']));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('reconcile-lid failed: boom'));
+  });
+
+  it('without RECONCILE_LID only the history sync runs', async () => {
+    const { order } = await ready();
+    await vi.waitFor(() => expect(order).toEqual(['history']));
+  });
+});
+
 describe('the call media server switch', () => {
   it.each([
     [undefined, false],
