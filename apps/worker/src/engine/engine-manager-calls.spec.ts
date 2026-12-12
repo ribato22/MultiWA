@@ -24,9 +24,8 @@ vi.mock('../../../../packages/engine-runtime/src/calls', async (importOriginal) 
 import { prisma } from '@multiwa/database';
 import { EngineFactory } from '@multiwa/engines';
 import type { EngineConfig } from '@multiwa/engines';
-import { handleEngineCall, handleCallLog, closeStaleRingingCalls, rejectCallByAgent, toCallPayload } from '@multiwa/engine-runtime';
+import { handleEngineCall, handleCallLog, closeStaleRingingCalls, rejectCallByAgent, toCallPayload, NotificationType } from '@multiwa/engine-runtime';
 import { EngineManagerService } from './engine-manager.service';
-import { NotificationType } from './notifications.service';
 
 const P = '1eb28399-5fe1-40ed-bd0a-39a4b8ad4858';
 const db = prisma as any;

@@ -17,6 +17,8 @@ import { generateSync } from 'otplib';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.factory';
 import { EngineManagerService } from '../src/modules/profiles/engine-manager.service';
+import { NotificationsService } from '../src/modules/notifications/notifications.service';
+import { EmailService, PushService } from '@multiwa/engine-runtime';
 
 const engineStub = {
   onModuleInit: () => undefined,
@@ -70,6 +72,14 @@ describe('API (e2e)', () => {
   it('boots and answers the root route', async () => {
     const res = await app.inject({ method: 'GET', url: '/' });
     expect(res.statusCode).toBeLessThan(500);
+  });
+
+  // NotificationsService has no constructor of its own: Nest injects it through the one it inherits from Notifier. Without
+  // the services, the app would still boot, and no notification would go out by email or push.
+  it('gives the notifications service its email and push services', () => {
+    const notifications = app.get(NotificationsService) as unknown as { emailService: unknown; pushService: unknown };
+    expect(notifications.emailService).toBe(app.get(EmailService));
+    expect(notifications.pushService).toBe(app.get(PushService));
   });
 
   // Against this run's PostgreSQL and Redis: the readiness check and the dependency metrics share their checks.

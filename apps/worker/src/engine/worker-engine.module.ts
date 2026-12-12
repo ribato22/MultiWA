@@ -17,8 +17,7 @@ import { RealtimePublisherService } from './realtime-publisher.service';
 import { EngineManagerService } from './engine-manager.service';
 import { WorkerMessagesService } from './messages.service';
 import { WorkerRuleEngineService } from './rule-engine.service';
-import { WorkerNotificationsService } from './notifications.service';
-import { AIService, EmailService, PushService } from '@multiwa/engine-runtime';
+import { AIService, EmailService, Notifier, PushService } from '@multiwa/engine-runtime';
 import { WorkerWebhookDispatcherService, WORKER_WEBHOOK_QUEUE } from './webhook-dispatcher.service';
 
 @Module({
@@ -35,7 +34,7 @@ import { WorkerWebhookDispatcherService, WORKER_WEBHOOK_QUEUE } from './webhook-
     WorkerMessagesService,
     AIService,
     WorkerRuleEngineService,
-    WorkerNotificationsService,
+    Notifier,
     EmailService,
     PushService,
     WorkerWebhookDispatcherService,
