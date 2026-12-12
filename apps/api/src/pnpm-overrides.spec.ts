@@ -22,6 +22,9 @@
 //     the process. 6.0's one breaking change refuses a data connection to a host other than the
 //     server's unless allowSeparateTransferHost is set; the calls get-uri makes are unchanged
 //     (tested below).
+//   - "vitest>tinypool": vitest 3.2 asks for tinypool ^1.1.1, a line with no fix for two critical
+//     prototype-pollution advisories (GHSA-5gmw-xhrv-c9v3, GHSA-85c8-ppgw-ccpr). 2.0's one breaking
+//     change drops Node 18, which this repo does not run on; every vitest suite here runs on it.
 //   - The two https tarballs are the SSH-lockfile guard (see the Dependabot lockfile notes).
 //
 // Remove an entry once every parent asks for a range that already excludes the vulnerable
@@ -74,6 +77,12 @@ describe('pnpm.overrides', () => {
     const wav = path.join(__dirname, 'modules', 'calls', 'recordings', 'fixtures', 'tone.wav'); // one second
     expect(await getAudioDuration(readFileSync(wav))).toBeCloseTo(1, 3); // parseBuffer
     expect(await getAudioDuration(wav)).toBeCloseTo(1, 3); // parseStream
+  });
+
+  it('give vitest the tinypool with the prototype-pollution fixes', () => {
+    const store = createRequire(path.join(REPO_ROOT, 'node_modules', '.pnpm', 'node_modules', 'index.js'));
+    const fromVitest = createRequire(store.resolve('vitest/package.json'));
+    expect(fromVitest('tinypool/package.json').version).toBe(overrides['vitest>tinypool']);
   });
 
   it('give get-uri a basic-ftp 6 that it still connects with', async () => {
