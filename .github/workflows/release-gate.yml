@@ -52,6 +52,9 @@ jobs:
       - name: API contract drift check
         run: pnpm run check:api-contract
 
+      - name: The docs site matches docs/
+        run: pnpm run check:docsite
+
       - name: Every action is pinned to a commit
         # A tag can be moved to other code; a commit cannot. Dependabot updates the pins and their version comments.
         run: |

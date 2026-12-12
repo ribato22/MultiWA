@@ -23,7 +23,9 @@ how decisions are made and how the project is maintained.
 1. Open an issue describing the change (or claim an existing one).
 2. Fork, branch (see [CONTRIBUTING.md](./CONTRIBUTING.md) for conventions), and
    open a PR. All changes ship via PR — never direct-to-`main`.
-3. CI must pass; a maintainer reviews and merges.
+3. The required checks must pass: a repository ruleset protects `main`, and nobody
+   bypasses it, maintainers included. The ruleset requires no approval; a
+   maintainer reviews and merges.
 
 ## Releases
 

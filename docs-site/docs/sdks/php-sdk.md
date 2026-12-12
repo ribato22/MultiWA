@@ -1,5 +1,5 @@
 ---
-sidebar_position: 2
+sidebar_position: 3
 title: "PHP SDK"
 custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/14-sdk-php.md
 ---

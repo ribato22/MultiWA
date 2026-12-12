@@ -11,6 +11,7 @@ on:
     paths:
       - 'docs-site/**'
       - 'docs/**'
+      - 'packages/sdk/README.md'
       - 'landing/**'
       - 'scripts/sync-docsite.mjs'
       - '.github/workflows/docs-deploy.yml'

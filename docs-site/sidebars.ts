@@ -53,6 +53,7 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'SDKs & Integrations',
       items: [
+        'sdks/typescript-sdk',
         'sdks/python-sdk',
         'sdks/php-sdk',
         'sdks/n8n-integration',
@@ -67,6 +68,7 @@ const sidebars: SidebarsConfig = {
         'operations/configuration-reference',
         'operations/demo-mode',
         'operations/database-backup',
+        'operations/upgrading',
         'operations/releasing-and-distribution',
         'operations/air-gapped-deploy',
       ],

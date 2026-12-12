@@ -52,7 +52,7 @@ POST /api/v1/autoreply
 | `response` | ✅ | The reply. `{{name}}`, `{{phone}}`, `{{message}}`, `{{time}}` and `{{date}}` are filled in |
 | `matchMode` | ❌ | `contains` (default), `exact` or `startsWith`. Case is ignored |
 | `privateOnly` | ❌ | Answer in private chats only, not in groups |
-| `cooldownSecs` | ❌ | Seconds before the rule answers the same contact again. Default `60` |
+| `cooldownSecs` | ❌ | Seconds after the rule answers before it answers again, anyone: the cooldown is the rule's, not each contact's. Default `60` |
 | `isActive` | ❌ | Default `true` |
 
 A keyword rule is stored as an automation rule named `Autoreply: <its first keywords>…`, so `GET /automation` lists it too. For an AI answer to some keywords only, use a flow with an AI Reply action ([Visual Flow Builder](#visual-flow-builder)).
@@ -132,47 +132,53 @@ A shortcut the profile already has: `409`.
 
 ## Visual Flow Builder
 
-Create complex automation workflows visually. The controller is mounted at `/automation`; flows live directly under that prefix — there is no `/flows` segment.
+Build automation rules by drawing them. The controller is mounted at `/automation`; rules live directly under that prefix — there is no `/flows` segment.
 
 ### Node Types
 
 | Node | Description |
 |------|-------------|
-| **Trigger** | Starts the flow (message, keyword, schedule) |
-| **Condition** | Branches based on message content |
-| **Action** | Performs an action (send, tag, AI) |
-| **Delay** | Waits before next step |
+| **Trigger** | Starts a rule: All Messages, Keyword Match, Pattern Match (regex) or New Contact |
+| **Condition** | A check the message must pass, such as on its text or on whether the chat is a group |
+| **Action** | Sends text, media, a poll, a location or a contact card; adds or removes tags; assigns the chat; calls a webhook; answers with AI |
+| **Delay** | Waits before the next action |
+
+Saving turns each Trigger node into one automation rule. The Condition nodes it leads to become the rule's conditions, which must all hold, and the Action and Delay nodes become its actions, run in order. There are no branches: a rule runs all of its actions or none. A Trigger without an Action saves with a reply that says `Auto-reply from Flow Builder`. Each save creates its rules anew, without changing the rules an earlier save made, and the drawing itself is kept in your browser only.
 
 A **regex** trigger (`triggerType: "regex"`, `triggerConfig: { "pattern": "…", "flags": "i" }`) runs on every incoming message. So that one pattern cannot stall every WhatsApp session of the server, the API refuses one that is longer than 200 characters or repeats a repetition, such as `(a+)+` or `(\w+\s?)+`, with `400` and the reason. Only the first 4,096 characters of a message are tested, and the `g` and `y` flags are ignored. A pattern saved before this check matches nothing until it is changed.
 
 ### Example Flow
 
 ```
-[Message Received] 
-    → [Contains "order"?]
-        → Yes → [Send Order Confirmation] → [Add Tag "customer"]
-        → No  → [AI Reply]
+[Keyword "order"] → [Private chat?] → [Reply "Thanks, we got your order"] → [Add Tag "customer"]
 ```
+
+This saves as one rule, the same as the request below.
 
 ### API
 
 ```bash
-# Create flow
+# Create a rule
 POST   /api/v1/automation
 {
   "profileId": "profile-123",
-  "name": "Order Flow",
-  "nodes": [...],
-  "edges": [...]
+  "name": "Order replies",
+  "triggerType": "keyword",
+  "triggerConfig": { "keywords": ["order"], "matchMode": "contains" },
+  "conditions": [{ "type": "is_private" }],
+  "actions": [
+    { "type": "reply", "message": "Thanks {{name}}, we got your order." },
+    { "type": "add_tag", "tags": ["customer"] }
+  ]
 }
 
-# List flows (filter by profile via query string)
+# List rules (filter by profile via query string)
 GET    /api/v1/automation?profileId=xxx
 
 # Get one
 GET    /api/v1/automation/:id
 
-# Update
+# Update: the fields of a create except profileId, each optional, plus priority
 PUT    /api/v1/automation/:id
 
 # Delete
@@ -181,15 +187,19 @@ DELETE /api/v1/automation/:id
 # Toggle active flag
 PUT    /api/v1/automation/:id/toggle
 
-# Test a flow with a sample payload
+# Try the rule's keyword or regex trigger on a text
 POST   /api/v1/automation/:id/test
+{ "message": "I want to order" }
 
 # Read execution stats
 GET    /api/v1/automation/:id/stats
 
-# Reorder flows
+# Reorder: rule ids of the profile in their new order; the first gets priority 1
 POST   /api/v1/automation/reorder
+{ "profileId": "profile-123", "order": ["rule-id-1", "rule-id-2"] }
 ```
+
+The test answers `matches`, `matchDetails` and the actions that would run. It checks no condition and sends nothing. The triggers, conditions and actions, with their fields, are listed in [20 - Examples](<../guides/examples.md#triggers-conditions-and-actions>).
 
 ---
 
