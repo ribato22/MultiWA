@@ -11,7 +11,7 @@ import { ADMIN_ROLES } from '../auth/roles';
 import { RequireScope } from '../auth/decorators/require-scope.decorator';
 import { TenantGuard } from '../../common/tenant/tenant.guard';
 import { RequireTenant } from '../../common/tenant/require-tenant.decorator';
-import { CreateAccountDto, UpdateAccountDto, CreateProfileDto } from './dto';
+import { CreateAccountDto, UpdateAccountDto, CreateAccountProfileDto } from './dto';
 
 @ApiTags('Accounts')
 @Controller('accounts')
@@ -85,7 +85,7 @@ export class AccountsController {
   @ApiNotFound('Account')
   async createProfile(
     @Param('accountId') accountId: string,
-    @Body() dto: CreateProfileDto,
+    @Body() dto: CreateAccountProfileDto,
   ) {
     return this.accountsService.createProfile(accountId, dto);
   }
