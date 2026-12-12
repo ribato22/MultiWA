@@ -5,7 +5,7 @@ import { NotFoundException } from '@nestjs/common';
 
 vi.mock('@multiwa/database', () => ({
   prisma: {
-    automation: { count: vi.fn(), update: vi.fn((args) => args), updateMany: vi.fn((args) => args) },
+    automation: { count: vi.fn(), findUnique: vi.fn(), update: vi.fn((args) => args), updateMany: vi.fn((args) => args) },
     $transaction: vi.fn(async (ops) => ops),
   },
 }));
@@ -37,5 +37,28 @@ describe('AutomationService.reorder', () => {
     ]);
     expect(A.update).not.toHaveBeenCalled();
     expect(transaction).toHaveBeenCalledTimes(1);
+  });
+});
+
+// POST /automation/:id/test answers as the rule engine matches: every keyword mode, and the all trigger.
+describe('AutomationService.testRule', () => {
+  const service = new AutomationService();
+  const rule = (triggerType: string, triggerConfig: object) =>
+    A.findUnique.mockResolvedValueOnce({ id: 'a1', name: 'r', triggerType, triggerConfig, actions: [{ type: 'reply', message: 'hi' }] });
+
+  it('matches a keyword at the end, or as a whole word', async () => {
+    rule('keyword', { keywords: ['thanks'], matchMode: 'endsWith' });
+    expect(await service.testRule('a1', 'ok, thanks')).toMatchObject({ matches: true, matchDetails: { matchedKeyword: 'thanks' } });
+    rule('keyword', { keywords: ['price'], matchMode: 'word' });
+    expect(await service.testRule('a1', 'what is the price?')).toMatchObject({ matches: true });
+    rule('keyword', { keywords: ['price'], matchMode: 'word' });
+    expect(await service.testRule('a1', 'pricelist')).toMatchObject({ matches: false });
+  });
+
+  it('matches any message with the all trigger, and says nothing runs a trigger the engine does not run', async () => {
+    rule('all', {});
+    expect(await service.testRule('a1', 'anything')).toMatchObject({ matches: true });
+    rule('webhook', {});
+    expect(await service.testRule('a1', 'anything')).toMatchObject({ matches: false, matchDetails: { note: 'Nothing runs this trigger type' } });
   });
 });

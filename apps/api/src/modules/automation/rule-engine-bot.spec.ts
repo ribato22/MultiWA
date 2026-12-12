@@ -1,6 +1,6 @@
 // RuleEngineService and the profile's bot: one answer per message. A message an automation rule answered never reaches
 // the bot; one no rule answered goes to the reply webhook, then to the AI hook with the profile's prompt and model. The
-// worker's copy of the rule engine has the same specs (apps/worker/src/engine/rule-engine.service.spec.ts).
+// worker binds the same rule engine (apps/worker/src/engine/rule-engine.service.spec.ts).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -12,7 +12,7 @@ vi.mock('../../../../../packages/engine-runtime/src/webhook-safety', async (impo
 });
 vi.mock('@multiwa/database', () => ({
   prisma: {
-    automation: { findMany: vi.fn() },
+    automation: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
     contact: { findFirst: vi.fn() },
     message: { findMany: vi.fn() },
     profile: { findUnique: vi.fn() },
@@ -46,13 +46,8 @@ function engine(rules: object[]) {
   vi.mocked(prisma.automation.findMany).mockResolvedValue(
     rules.map((action, i) => ({ id: `a${i}`, triggerType: 'all', triggerConfig: {}, conditions: [], actions: [action] })) as any,
   );
-  const automationService = {
-    checkCooldown: vi.fn().mockResolvedValue(true),
-    checkDailyLimit: vi.fn().mockResolvedValue(true),
-    incrementTrigger: vi.fn().mockResolvedValue(undefined),
-  };
   const aiService = { isConfigured: () => true, generateAutoReply };
-  return new RuleEngineService(automationService as any, { sendText } as any, aiService as any, {} as any);
+  return new RuleEngineService({ sendText } as any, aiService as any, {} as any);
 }
 
 beforeEach(() => {

@@ -145,10 +145,11 @@ An automation rule pairs a **trigger** with a list of **actions**, and can add *
 `POST /api/v1/automation`, or in the dashboard's Flow Builder, which saves the same rules. Owners and admins create
 them; an API key needs no scope list for these routes ([API-key scopes](<../api/api-specification.md#api-key-scopes>)).
 
-The API drops a field it does not know without an error, in the rule and in each action and condition, so check the
-rule it returns. Every active rule whose trigger and conditions match runs, in priority order. `cooldownSecs` and
-`maxTriggersPerDay` limit a rule as a whole, not per contact: after a rule runs, it does not run again for anyone
-until `cooldownSecs` have passed, and it runs at most `maxTriggersPerDay` times a day.
+The API refuses a condition or an action whose `type` the rules do not run, with `400`, and drops a field it does not
+know without an error, so check the rule it returns. Every active rule whose trigger and conditions match runs, in
+priority order. `cooldownSecs` is per contact: after a rule runs for a contact, it does not run for that contact again
+until `cooldownSecs` have passed, and it still answers the others. `maxTriggersPerDay` counts the runs of the rule for
+every contact together, in the server's day.
 
 ### Keyword → AI reply
 
@@ -243,9 +244,11 @@ The API stores any other `triggerType` too, such as `schedule` or `webhook`, but
 
 | Condition (`type`) | Fields |
 |--------------------|--------|
-| `match_text` | `operator` (`contains`, the default, `equals`, `not_equals`, `not_contains`, `startsWith` or `endsWith`) and `value`; case is ignored |
+| `match_text` | `operator` (`contains`, the default, `equals`, `not_equals`, `not_contains`, `startsWith` or `endsWith`) and `value`; case is ignored unless `caseSensitive` is `true` |
+| `message_matches` | `value`: a regex the text matches, case ignored. A pattern longer than 200 characters, or one that repeats a repetition, is refused with `400` |
+| `message_type` | `types`, a list of message types as the engine names them (`value` also takes one or a list) |
 | `is_private`, `not_group` | none |
-| `is_group` | `value`: `true` |
+| `is_group` | none; `value: false` means a chat that is not a group |
 | `time_range` | `startHour` and `endHour`: from the start hour up to, not including, the end hour, in the server's time zone |
 | `day_of_week` | `days`, with `0` for Sunday, in the server's time zone |
 | `contact_tag` | `tags`: the sender's contact has one of them |
@@ -260,9 +263,12 @@ The API stores any other `triggerType` too, such as `schedule` or `webhook`, but
 | `add_tag`, `remove_tag` | `tags` |
 | `webhook` | `url`, `method` (default `POST`). The JSON body's `message` is the incoming message, as the [reply webhook](<../features/automation.md#reply-webhook>) gets it. The URL passes the webhooks' address check |
 | `assign_agent` | `assignedUserId` |
-| `ai_reply` | `systemPrompt` |
+| `ai_reply` | `systemPrompt`; `model`, an OpenAI model instead of the server's default |
 | `delay` | `seconds` |
 | `stop_processing` | none: the rules after this one do not run |
+
+Any action also takes `simulateTyping: true`, which shows "typing…" in the chat for `typingDuration` seconds (3 by
+default) before it.
 
 ---
 

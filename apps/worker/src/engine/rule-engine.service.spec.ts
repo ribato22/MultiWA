@@ -16,7 +16,7 @@ vi.mock('../../../../packages/engine-runtime/src/webhook-safety', async (importO
 });
 vi.mock('@multiwa/database', () => {
   const prisma = {
-    automation: { findMany: vi.fn() },
+    automation: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
     contact: { findFirst: vi.fn() },
     message: { findMany: vi.fn() },
     profile: { findUnique: vi.fn() },
@@ -35,6 +35,7 @@ const INCOMING = {
   profileId: 'p1',
   conversationId: 'c1',
   senderJid: '628123456789@s.whatsapp.net',
+  senderName: 'Ana',
   messageType: 'text',
   content: { text: 'hi' },
   timestamp: new Date(),
@@ -45,17 +46,12 @@ const INCOMING = {
 const NOT_SENT = { success: false, messageId: 'm1', conversationId: 'c1', status: 'failed', error: 'Client not ready' };
 
 function makeEngine(sendText: unknown) {
-  const automationService = {
-    checkCooldown: vi.fn().mockResolvedValue(true),
-    checkDailyLimit: vi.fn().mockResolvedValue(true),
-    incrementTrigger: vi.fn().mockResolvedValue(undefined),
-  };
   const messagesService = { sendText };
   const aiService = {
     isConfigured: vi.fn().mockReturnValue(true),
     generateAutoReply: vi.fn().mockResolvedValue({ success: true, content: 'ai text' }),
   };
-  return new WorkerRuleEngineService(automationService as any, messagesService as any, aiService as any, {} as any);
+  return new WorkerRuleEngineService(messagesService as any, aiService as any, {} as any);
 }
 
 function runWithAction(action: object) {
@@ -149,7 +145,7 @@ describe("WorkerRuleEngineService: the profile's bot", () => {
     const results = await engine.processMessage(INCOMING);
 
     expect(results).toEqual([expect.objectContaining({ action: 'ai_reply', success: true })]);
-    expect((engine as any).aiService.generateAutoReply).toHaveBeenCalledWith('hi', expect.objectContaining({ customPrompt: 'Be brief.', model: 'gpt-4o' }));
+    expect((engine as any).ai.generateAutoReply).toHaveBeenCalledWith('hi', expect.objectContaining({ customPrompt: 'Be brief.', model: 'gpt-4o' }));
     expect(sendText).toHaveBeenCalledWith(expect.objectContaining({ text: 'ai text' }));
   });
 });

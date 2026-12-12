@@ -52,7 +52,7 @@ POST /api/v1/autoreply
 | `response` | ✅ | The reply. `{{name}}`, `{{phone}}`, `{{message}}`, `{{time}}` and `{{date}}` are filled in |
 | `matchMode` | ❌ | `contains` (default), `exact` or `startsWith`. Case is ignored |
 | `privateOnly` | ❌ | Answer in private chats only, not in groups |
-| `cooldownSecs` | ❌ | Seconds after the rule answers before it answers again, anyone: the cooldown is the rule's, not each contact's. Default `60` |
+| `cooldownSecs` | ❌ | Seconds after the rule answers a contact before it answers that contact again; it still answers the others. Default `60` |
 | `isActive` | ❌ | Default `true` |
 
 A keyword rule is stored as an automation rule named `Autoreply: <its first keywords>…`, so `GET /automation` lists it too. For an AI answer to some keywords only, use a flow with an AI Reply action ([Visual Flow Builder](#visual-flow-builder)).

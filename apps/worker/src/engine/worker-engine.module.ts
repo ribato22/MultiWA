@@ -16,7 +16,6 @@ import { SendGateService } from '@multiwa/engine-runtime';
 import { RealtimePublisherService } from './realtime-publisher.service';
 import { EngineManagerService } from './engine-manager.service';
 import { WorkerMessagesService } from './messages.service';
-import { WorkerAutomationService } from './automation.service';
 import { AIService } from './ai.service';
 import { WorkerRuleEngineService } from './rule-engine.service';
 import { WorkerNotificationsService } from './notifications.service';
@@ -35,7 +34,6 @@ import { WorkerWebhookDispatcherService, WORKER_WEBHOOK_QUEUE } from './webhook-
     SendGateService,
     EngineManagerService,
     WorkerMessagesService,
-    WorkerAutomationService,
     AIService,
     WorkerRuleEngineService,
     WorkerNotificationsService,

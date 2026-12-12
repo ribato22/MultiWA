@@ -33,3 +33,4 @@ export * from './sessions-dir';
 export * from './notification-type';
 export * from './internal-engine-events';
 export * from './engine-manager';
+export * from './rule-engine';

@@ -2,7 +2,8 @@
 // apps/api/src/modules/automation/dto/index.ts
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsOptional, IsNotEmpty, IsBoolean, IsArray, IsObject, IsNumber, ValidateNested, ArrayMaxSize } from 'class-validator';
+import { IsString, IsOptional, IsNotEmpty, IsBoolean, IsArray, IsObject, IsNumber, ValidateNested, ArrayMaxSize, IsIn } from 'class-validator';
+import { ACTION_TYPES, CONDITION_TYPES } from '@multiwa/engine-runtime';
 import { Type } from 'class-transformer';
 
 // Trigger configuration types
@@ -40,17 +41,25 @@ export class RegexTriggerConfig {
 
 // Condition types
 export class AutomationCondition {
-  @ApiProperty({ 
-    example: 'is_group',
-    enum: ['is_group', 'not_group', 'is_private', 'message_type', 'time_range', 'day_of_week', 'contact_tag', 'match_text']
-  })
-  @IsString()
-  @IsNotEmpty()
+  // A rule with a condition the engine cannot check would never run, so the API refuses it.
+  @ApiProperty({ example: 'is_group', enum: CONDITION_TYPES })
+  @IsIn(CONDITION_TYPES)
   type: string;
 
-  @ApiPropertyOptional({ description: 'Condition value (varies by type)' })
+  @ApiPropertyOptional({ description: 'Condition value: the text of match_text, the regex of message_matches, false for is_group to mean not a group, or the types of message_type' })
   @IsOptional()
   value?: any;
+
+  @ApiPropertyOptional({ example: ['image', 'document'], description: 'message_type: the message types, as the engine names them' })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  types?: string[];
+
+  @ApiPropertyOptional({ example: false, description: 'match_text: compare with case' })
+  @IsOptional()
+  @IsBoolean()
+  caseSensitive?: boolean;
 
   @ApiPropertyOptional({ description: 'Condition field (e.g. message.text)' })
   @IsOptional()
@@ -87,13 +96,20 @@ export class AutomationCondition {
 
 // Action types
 export class AutomationAction {
-  @ApiProperty({ 
-    example: 'reply',
-    enum: ['reply', 'send_image', 'send_video', 'send_audio', 'send_document', 'send_poll', 'send_location', 'send_contact', 'add_tag', 'remove_tag', 'webhook', 'assign_agent', 'ai_reply', 'delay', 'stop_processing']
-  })
-  @IsString()
-  @IsNotEmpty()
+  @ApiProperty({ example: 'reply', enum: ACTION_TYPES })
+  @IsIn(ACTION_TYPES)
   type: string;
+
+  // Shows "typing…" before the action, for typingDuration seconds (3 by default).
+  @ApiPropertyOptional({ example: false })
+  @IsOptional()
+  @IsBoolean()
+  simulateTyping?: boolean;
+
+  @ApiPropertyOptional({ example: 3 })
+  @IsOptional()
+  @IsNumber()
+  typingDuration?: number;
 
   // For reply / send_text action
   @ApiPropertyOptional({ example: 'Hello {{name}}! Thanks for contacting us.' })
@@ -162,6 +178,11 @@ export class AutomationAction {
   @IsOptional()
   @IsString()
   systemPrompt?: string;
+
+  @ApiPropertyOptional({ example: 'gpt-4o-mini', description: "ai_reply: the OpenAI model, instead of the server's default" })
+  @IsOptional()
+  @IsString()
+  model?: string;
 
   // For assign_agent action
   @ApiPropertyOptional({ example: 'user-uuid' })

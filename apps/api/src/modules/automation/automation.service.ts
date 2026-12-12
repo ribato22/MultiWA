@@ -3,7 +3,7 @@
 
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
-import { MAX_TENANT_REGEX_INPUT, tenantRegex, unsafePatternReason } from '@multiwa/engine-runtime';
+import { MAX_TENANT_REGEX_INPUT, matchedKeyword, tenantRegex, unsafePatternReason } from '@multiwa/engine-runtime';
 import { CreateAutomationDto, UpdateAutomationDto } from './dto';
 
 /**
@@ -113,28 +113,11 @@ export class AutomationService {
 
     switch (automation.triggerType) {
       case 'keyword': {
-        const keywords = config.keywords || [];
-        const matchMode = config.matchMode || 'contains';
-        const caseSensitive = config.caseSensitive || false;
-
-        const testMsg = caseSensitive ? message : message.toLowerCase();
-
-        for (const keyword of keywords) {
-          const testKeyword = caseSensitive ? keyword : keyword.toLowerCase();
-
-          if (matchMode === 'exact' && testMsg === testKeyword) {
-            matches = true;
-            matchDetails.matchedKeyword = keyword;
-            break;
-          } else if (matchMode === 'startsWith' && testMsg.startsWith(testKeyword)) {
-            matches = true;
-            matchDetails.matchedKeyword = keyword;
-            break;
-          } else if (matchMode === 'contains' && testMsg.includes(testKeyword)) {
-            matches = true;
-            matchDetails.matchedKeyword = keyword;
-            break;
-          }
+        // The rule engine's own matching (rule-engine.ts), every match mode.
+        const keyword = matchedKeyword(message, config);
+        if (keyword !== undefined) {
+          matches = true;
+          matchDetails.matchedKeyword = keyword;
         }
         break;
       }
@@ -152,19 +135,24 @@ export class AutomationService {
         break;
       }
 
+      case 'all':
+      case 'all_messages':
+      case 'message.received':
+        matches = true;
+        matchDetails.note = 'This trigger fires on every incoming message';
+        break;
+
       case 'new_contact':
-        matches = true; // Always matches for new contacts
+        matches = true;
         matchDetails.note = 'This trigger fires for new contacts only';
         break;
 
-      case 'schedule':
-        matches = false;
-        matchDetails.note = 'Schedule triggers cannot be tested with messages';
+      case 'message_type':
+        matchDetails.note = 'This trigger fires on the type of a message, not on its text';
         break;
 
-      case 'webhook':
-        matches = true;
-        matchDetails.note = 'This trigger fires from external webhooks';
+      default:
+        matchDetails.note = 'Nothing runs this trigger type';
         break;
     }
 
@@ -212,54 +200,5 @@ export class AutomationService {
 
     await prisma.$transaction(updates);
     return { success: true };
-  }
-
-  // Increment trigger count (called by rule engine)
-  async incrementTrigger(id: string) {
-    const automation = await this.findOne(id);
-    const stats = automation.stats as any;
-
-    // Reset today count if needed
-    const today = new Date().toDateString();
-    const lastDate = stats.lastTriggered ? new Date(stats.lastTriggered).toDateString() : null;
-    const todayCount = lastDate === today ? (stats.todayCount || 0) + 1 : 1;
-
-    await prisma.automation.update({
-      where: { id },
-      data: {
-        stats: {
-          triggerCount: (stats.triggerCount || 0) + 1,
-          lastTriggered: new Date().toISOString(),
-          todayCount,
-        },
-      },
-    });
-  }
-
-  // Check cooldown
-  async checkCooldown(id: string, _contactJid: string): Promise<boolean> {
-    const automation = await this.findOne(id);
-    if (!automation.cooldownSecs) return true;
-
-    // In production, this would check a cooldown cache (Redis)
-    // For now, just check last triggered time globally
-    const stats = automation.stats as any;
-    if (!stats.lastTriggered) return true;
-
-    const elapsed = (Date.now() - new Date(stats.lastTriggered).getTime()) / 1000;
-    return elapsed >= automation.cooldownSecs;
-  }
-
-  // Check daily limit
-  async checkDailyLimit(id: string): Promise<boolean> {
-    const automation = await this.findOne(id);
-    if (!automation.maxTriggersPerDay) return true;
-
-    const stats = automation.stats as any;
-    const today = new Date().toDateString();
-    const lastDate = stats.lastTriggered ? new Date(stats.lastTriggered).toDateString() : null;
-    
-    if (lastDate !== today) return true;
-    return (stats.todayCount || 0) < automation.maxTriggersPerDay;
   }
 }
