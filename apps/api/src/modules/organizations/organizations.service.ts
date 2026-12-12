@@ -5,6 +5,7 @@ import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { withoutLookupSecret } from '../customers/customer-settings';
 import { EventsGateway } from '../events/events.gateway';
+import { createResetToken } from '../auth/password-reset-token';
 
 // Roles that may be assigned through member-management endpoints. `owner` is
 // deliberately excluded: ownership is set when the org is created and is not
@@ -155,5 +156,26 @@ export class OrganizationsService {
     // After the delete: a socket closed before it could reconnect as the member.
     this.gateway.disconnectUser(memberId);
     return { success: true };
+  }
+
+  /**
+   * A password reset link's token, for the owner or an admin to send a member who gets no email from this server. The
+   * team rules hold: never the owner's (they reset theirs by email or on the server), an admin's by the owner only, and
+   * never your own (you change it in your account).
+   */
+  async passwordResetLink(organizationId: string, requester: Requester, memberId: string) {
+    if (requester.id === memberId) {
+      throw new BadRequestException('Change your own password in your account settings');
+    }
+    const member = await prisma.user.findFirst({ where: { id: memberId, organizationId } });
+    if (!member) throw new NotFoundException('Member not found');
+    if (member.role === 'owner') {
+      throw new ForbiddenException('The organization owner resets their password by email or on the server');
+    }
+    if (member.role === 'admin' && requester.role !== 'owner') {
+      throw new ForbiddenException("Only the owner resets an admin's password");
+    }
+    if (!member.isActive) throw new BadRequestException('This member is deactivated');
+    return createResetToken(member.id);
   }
 }

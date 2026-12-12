@@ -456,6 +456,16 @@ class ApiClient {
     return this.request<{ open: boolean }>('/auth/registration');
   }
 
+  /** Public: emails a reset link if the address has an account. `email: false`: the server sends no email. */
+  async forgotPassword(email: string) {
+    return this.request<{ email: boolean }>('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
+  }
+
+  /** Public: a reset link's new password. */
+  async resetPassword(token: string, password: string) {
+    return this.request<{ success: true }>('/auth/reset-password', { method: 'POST', body: JSON.stringify({ token, password }) });
+  }
+
   // Dashboard
   async getDashboardStats(organizationId: string) {
     return this.request<DashboardStats>(`/statistics/dashboard?organizationId=${organizationId}`);
@@ -902,6 +912,11 @@ class ApiClient {
     return this.request<any>(`/organizations/members/${memberId}`, {
       method: 'DELETE',
     });
+  }
+
+  /** A member's password reset link token, to send them: it works once, until `expiresAt`. */
+  async memberPasswordResetLink(memberId: string) {
+    return this.request<{ token: string; expiresAt: string }>(`/organizations/members/${memberId}/password-reset`, { method: 'POST' });
   }
 
   // ─── Notifications ─────────────────────────────────

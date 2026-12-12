@@ -8,12 +8,15 @@ import { ApiAuthErrors, ApiValidationError, ApiNotFound } from '../../common/dec
 import { AuthService } from './auth.service';
 import { TwoFactorService } from './two-factor.service';
 import { SessionsService } from './sessions.service';
+import { PasswordResetService } from './password-reset.service';
 import {
   ChangePasswordDto,
+  ForgotPasswordDto,
   LoginDto,
   PasswordConfirmDto,
   RefreshTokenDto,
   RegisterDto,
+  ResetPasswordDto,
   TokenResponseDto,
   TwoFactorCodeDto,
   UpdatePreferencesDto,
@@ -31,6 +34,7 @@ export class AuthController {
     private readonly authService: AuthService,
     private readonly twoFactorService: TwoFactorService,
     private readonly sessionsService: SessionsService,
+    private readonly passwordReset: PasswordResetService,
   ) {}
 
   @Post('register')
@@ -64,6 +68,28 @@ export class AuthController {
     const ip = req.ip || req.socket?.remoteAddress;
     const ua = req.headers?.['user-agent'];
     return this.authService.login(dto, ip, ua);
+  }
+
+  @Post('forgot-password')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @ApiOperation({
+    summary: 'Email a password reset link',
+    description:
+      'The link works once, for an hour. The answer is the same whether or not the address has an account, and one email a minute goes to an account at most. `email: false`: this server sends no email (no SMTP), so an owner or admin makes the link in the dashboard.',
+  })
+  @ApiResponse({ status: 201, description: '{ email: boolean }' })
+  @ApiValidationError()
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.passwordReset.request(dto.email);
+  }
+
+  @Post('reset-password')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @ApiOperation({ summary: "Set a new password with a reset link's token", description: 'Spends the link and signs every session of the user out, refresh tokens included.' })
+  @ApiResponse({ status: 201, description: 'Password changed' })
+  @ApiResponse({ status: 400, description: 'The link is invalid, used or expired, or the password is shorter than 12 characters' })
+  async resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.passwordReset.reset(dto.token, dto.password);
   }
 
   @Post('2fa/verify')

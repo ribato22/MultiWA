@@ -92,6 +92,10 @@ model User {
   twoFactorEnabled Boolean  @default(false)
   backupCodes      String[] @default([])
 
+  // The password reset link: its token's SHA-256 and when it stops working. One link at a time; using it clears both.
+  passwordResetHash      String?   @unique
+  passwordResetExpiresAt DateTime?
+
   organization        Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   apiKeys             ApiKey[]
   userRoles           UserRole[]
