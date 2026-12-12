@@ -38,7 +38,6 @@ import { AIModule } from './modules/ai/ai.module';
 import { SettingsModule } from './modules/settings/settings.module';
 
 // Infrastructure modules
-import { CacheModule } from './modules/cache/cache.module';
 import { PluginsModule } from './modules/plugins/plugins.module';
 
 
@@ -84,7 +83,6 @@ import { MetricsModule } from './metrics/metrics.module';
     }),
 
     // Infrastructure modules
-    CacheModule,       // Config-driven cache (Redis/Memory)
     PluginsModule,     // Plugin loader (scans plugins/ directory)
     
     

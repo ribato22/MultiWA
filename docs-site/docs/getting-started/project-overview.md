@@ -72,8 +72,7 @@ Provide a robust, scalable, and developer-friendly WhatsApp API that rivals comm
 |-------|------------|
 | **Backend** | NestJS + Fastify |
 | **Database** | PostgreSQL + Prisma ORM |
-| **Cache** | Redis |
-| **Queue** | BullMQ (durable webhook delivery + background jobs) |
+| **Queue** | Redis + BullMQ (durable webhook delivery + background jobs) |
 | **Frontend** | Next.js 14 + Shadcn UI |
 | **WhatsApp** | WhatsApp-Web.js (default) + Baileys (experimental) |
 | **Real-time** | Socket.IO |
