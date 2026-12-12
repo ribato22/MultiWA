@@ -4,7 +4,7 @@
 import { prisma } from '@multiwa/database';
 import { createResetToken, resetLink } from '../modules/auth/password-reset-token';
 
-export async function passwordResetLink(email: string | undefined, now = new Date()): Promise<string> {
+export async function resetLinkFor(email: string | undefined, now = new Date()): Promise<string> {
   if (!email) throw new Error('Usage: node dist/cli/password-reset-link.js <email>');
   const user = await prisma.user.findUnique({ where: { email }, select: { id: true, isActive: true } });
   if (!user?.isActive) throw new Error(`No active account has the email ${email}`);
@@ -13,7 +13,7 @@ export async function passwordResetLink(email: string | undefined, now = new Dat
 }
 
 if (require.main === module) {
-  passwordResetLink(process.argv[2])
+  resetLinkFor(process.argv[2])
     .then(
       (out) => console.log(out),
       (err) => {

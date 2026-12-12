@@ -30,7 +30,7 @@ const db = vi.hoisted(() => {
 vi.mock('@multiwa/database', () => ({ prisma: db.prisma }));
 
 import { PasswordResetService } from './password-reset.service';
-import { passwordResetLink } from '../../cli/password-reset-link';
+import { resetLinkFor } from '../../cli/password-reset-link';
 
 const NOW = new Date('2026-12-12T03:00:00.000Z');
 const later = (ms: number) => new Date(NOW.getTime() + ms);
@@ -139,15 +139,15 @@ describe('setting a new password with the link', () => {
 describe('the command-line link, for a server without email', () => {
   it('prints a link to the reset page on ADMIN_URL that works once, for an hour', async () => {
     process.env.ADMIN_URL = 'https://wa.example.com';
-    const out = await passwordResetLink('ada@example.com', NOW);
+    const out = await resetLinkFor('ada@example.com', NOW);
     const token = tokenIn(out);
     expect(out).toBe(`https://wa.example.com/auth/reset-password#token=${token}\nIt works once, until 2026-12-12T04:00:00.000Z.`);
     expect(db.users[0].passwordResetHash).toBe(sha256(token));
   });
 
   it('names the problem: no email given, or no active account with it', async () => {
-    await expect(passwordResetLink(undefined)).rejects.toThrow(/^Usage:/);
-    await expect(passwordResetLink('nobody@example.com')).rejects.toThrow('No active account has the email nobody@example.com');
-    await expect(passwordResetLink('gone@example.com')).rejects.toThrow(/No active account/);
+    await expect(resetLinkFor(undefined)).rejects.toThrow(/^Usage:/);
+    await expect(resetLinkFor('nobody@example.com')).rejects.toThrow('No active account has the email nobody@example.com');
+    await expect(resetLinkFor('gone@example.com')).rejects.toThrow(/No active account/);
   });
 });
