@@ -42,7 +42,7 @@ env=(-e "DATABASE_URL=postgresql://multiwa:smoke@$(address db):5432/multiwa" -e 
 
 start api "${env[@]}" -p 127.0.0.1::3333 "multiwa-api:$tag"
 within 180 curl -fsS "http://127.0.0.1:$(port api 3333)/api/v1/health/ready"
-echo "✓ api: ready (it reached the database and Redis, after pushing the schema to the empty database)"
+echo "✓ api: ready (it reached the database and Redis, after applying the migrations to the empty database)"
 
 start worker "${env[@]}" -p 127.0.0.1::3002 "multiwa-worker:$tag"
 within 90 curl -fsS "http://127.0.0.1:$(port worker 3002)/"

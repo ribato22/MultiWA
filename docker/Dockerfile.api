@@ -197,8 +197,8 @@ EXPOSE 3333
 WORKDIR /app/apps/api
 
 # Entrypoint bootstraps strong secrets on first boot (so the stack boots
-# securely with no committed secret), then runs `prisma db push` (no migrations
-# dir) and hands off to the API.
+# securely with no committed secret), then applies the database migrations
+# (`prisma migrate deploy`) and hands off to the API.
 COPY docker/entrypoint-api.sh docker/drop-root.sh /usr/local/bin/
 RUN chmod +x /usr/local/bin/entrypoint-api.sh /usr/local/bin/drop-root.sh
 ENTRYPOINT ["/usr/local/bin/drop-root.sh"]

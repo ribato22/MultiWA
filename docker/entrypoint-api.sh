@@ -83,7 +83,31 @@ if [ "$GENERATED" = 1 ]; then
   echo "   Override any of JWT_SECRET / JWT_REFRESH_SECRET / ENCRYPTION_KEY via env to use your own."
 fi
 
-# Sync the DB schema before booting. No migrations directory exists, so use
-# `prisma db push` (idempotent: creates tables on a fresh DB, no-op if matched).
-cd /app/packages/database && pnpm exec prisma db push || echo 'prisma db push failed; starting API anyway'
+# Bring the database up to date with the migrations in packages/database/prisma/migrations.
+# A database that MultiWA 2.3.0 or older created with `prisma db push` has the tables but no
+# migration history, and `migrate deploy` refuses it (P3005). It is baselined once: the same
+# `db push` those versions ran on every boot brings it to the current schema, which is what the
+# migrations add up to, and each migration is then recorded as applied. A schema step that fails
+# stops the container (Docker restarts it): an API on a schema it does not match would fail at
+# its first query instead.
+cd /app/packages/database
+if ! out=$(pnpm exec prisma migrate deploy 2>&1); then
+  echo "$out"
+  case "$out" in
+    *P3005*)
+      echo '🗄️  [entrypoint] the database has tables but no migration history (prisma db push): baselining it'
+      pnpm exec prisma db push
+      for dir in prisma/migrations/*/; do
+        pnpm exec prisma migrate resolve --applied "$(basename "$dir")"
+      done
+      pnpm exec prisma migrate deploy
+      ;;
+    *)
+      echo '❌ [entrypoint] prisma migrate deploy failed; the API does not start'
+      exit 1
+      ;;
+  esac
+else
+  echo "$out"
+fi
 cd /app/apps/api && exec node dist/main.js

@@ -258,10 +258,14 @@ jobs:
       - name: Run worker tests (with coverage gate)
         run: pnpm --filter @multiwa/worker run test:cov
 
-      # Create the schema in the test DB (no migrations dir → db push), same mechanism
-      # as the Prisma generate step above. Kept out of vitest so it runs in a full shell.
+      # Create the schema in the test DB the way the API's entrypoint does: apply the
+      # migrations. The result must then match schema.prisma (`--exit-code` fails the step
+      # on any difference), so a schema change without its migration fails here. Kept out
+      # of vitest so it runs in a full shell.
       - name: Prepare e2e database
-        run: pnpm --filter database exec prisma db push --accept-data-loss
+        run: |
+          pnpm --filter database exec prisma migrate deploy
+          pnpm --filter database exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/multiwa_test
 

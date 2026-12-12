@@ -1,8 +1,8 @@
 # MultiWA — Render Blueprint (one-click deploy)
 #
 # Deploys the full stack from the published GHCR images: managed Postgres +
-# Key Value (Redis) + api/admin (web) + worker. The API entrypoint runs
-# `prisma db push` on boot, so the schema is created automatically.
+# Key Value (Redis) + api/admin (web) + worker. The API entrypoint applies the
+# database migrations on boot, so the schema is created automatically.
 #
 # Prerequisites:
 #   1. The GHCR images must be PUBLIC (ghcr.io/ribato22/multiwa-{api,admin,worker}).

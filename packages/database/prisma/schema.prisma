@@ -150,7 +150,7 @@ model Profile {
   // Warm-up ramp: when enabled, the effective daily cap climbs from
   // warmupStartPerDay up to dailyMessageLimit over warmupRampDays days, anchored
   // at warmupStartedAt (WIB day boundaries). Reduces cold-outreach risk for new
-  // or recovering numbers. All nullable so `prisma db push` applies them safely.
+  // or recovering numbers. All nullable, so existing rows need no backfill.
   warmupEnabled     Boolean  @default(false)
   warmupStartPerDay Int?
   warmupRampDays    Int?
@@ -523,7 +523,7 @@ model Automation {
 // RBAC (Role-Based Access Control)
 // ============================================
 
-// Unused since the /rbac routes were removed; kept so that the boot-time prisma db push drops no data.
+// Unused since the /rbac routes were removed; kept until a migration drops the table and its rows.
 model Role {
   id             String   @id @default(uuid())
   organizationId String
