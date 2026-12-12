@@ -733,36 +733,4 @@ export class BroadcastService implements OnModuleInit {
         return 0;
     }
   }
-
-  // Update broadcast stats (called by worker)
-  async updateStats(id: string, updates: Partial<{
-    sent: number;
-    delivered: number;
-    read: number;
-    failed: number;
-  }>) {
-    const broadcast = await this.findOne(id);
-    const currentStats = broadcast.stats as any;
-
-    const newStats = {
-      ...currentStats,
-      ...Object.fromEntries(
-        Object.entries(updates).map(([k, v]) => [k, (currentStats[k] || 0) + v])
-      ),
-    };
-    
-    newStats.pending = newStats.total - newStats.sent - newStats.failed;
-
-    // Check if completed
-    const isComplete = newStats.pending <= 0;
-
-    return prisma.broadcast.update({
-      where: { id },
-      data: {
-        stats: newStats,
-        status: isComplete ? 'completed' : broadcast.status,
-        completedAt: isComplete ? new Date() : undefined,
-      },
-    });
-  }
 }

@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **The API's unused cache module.** Nothing read or wrote its cache, but with `REDIS_URL` set each API process still opened a Redis connection for it. The broadcast service's `updateStats`, which nothing called, goes too.
 - **The worker's `messages` and `automation` queues.** Nothing added a job to either: sends and automations run in the process that hosts the engines. The worker no longer watches them.
 - **The `full` profile of `docker-compose.yml`.** It started an nginx without TLS in front of the stack. For a server, use `docker-compose.production.yml`. `docker/nginx/nginx.conf` stays, for an nginx of your own. An nginx that profile started keeps running until `docker compose up -d --remove-orphans`.
 
