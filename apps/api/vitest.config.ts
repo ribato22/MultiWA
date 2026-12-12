@@ -31,6 +31,34 @@ export default defineConfig({
         // Measured on refactor/one-engine-manager (2026-12-12): lines/statements 65.86, functions 65.52, branches 88.9.
         // It rose when the API's engine manager, one of its least covered files, moved to engine-runtime.
         'modules/**': { lines: 64, statements: 64, functions: 64, branches: 87 },
+        // One floor per module, so a module that loses its tests fails even while the others hold `modules/**` up.
+        // Measured on main at 0f49e439 (2026-12-12, browser specs included), each 1.5 points under, or one item under
+        // where a module has few. ai and plugins have none: no spec loads them yet.
+        'modules/accounts/**': { lines: 71, statements: 71, functions: 27, branches: 70 },
+        'modules/api-keys/**': { lines: 88, statements: 88, functions: 62, branches: 93 },
+        'modules/audit/**': { lines: 62, statements: 62, functions: 57, branches: 59 },
+        'modules/auth/**': { lines: 82, statements: 82, functions: 68, branches: 85 },
+        'modules/automation/**': { lines: 74, statements: 74, functions: 28, branches: 78 },
+        'modules/autoreply/**': { lines: 21, statements: 21, functions: 56, branches: 90 },
+        'modules/broadcast/**': { lines: 63, statements: 63, functions: 38, branches: 78 },
+        'modules/bulk/**': { lines: 66, statements: 66, functions: 40, branches: 33 },
+        'modules/calls/**': { lines: 96, statements: 96, functions: 94, branches: 93 },
+        'modules/contacts/**': { lines: 45, statements: 45, functions: 23, branches: 67 },
+        'modules/conversations/**': { lines: 76, statements: 76, functions: 32, branches: 88 },
+        'modules/customers/**': { lines: 98, statements: 98, functions: 97, branches: 95 },
+        'modules/engine-commands/**': { lines: 78, statements: 78, functions: 56, branches: 93 },
+        'modules/events/**': { lines: 87, statements: 87, functions: 84, branches: 91 },
+        'modules/groups/**': { lines: 43, statements: 43, functions: 14, branches: 68 },
+        'modules/messages/**': { lines: 59, statements: 59, functions: 45, branches: 74 },
+        'modules/notifications/**': { lines: 32, statements: 32, functions: 53, branches: 39 },
+        'modules/organizations/**': { lines: 57, statements: 57, functions: 80, branches: 94 },
+        'modules/profiles/**': { lines: 80, statements: 80, functions: 57, branches: 84 },
+        'modules/settings/**': { lines: 44, statements: 44, functions: 26, branches: 56 },
+        'modules/statistics/**': { lines: 8, statements: 8, functions: 20, branches: 93 },
+        'modules/templates/**': { lines: 12, statements: 12, functions: 8, branches: 50 },
+        'modules/uploads/**': { lines: 57, statements: 57, functions: 47, branches: 88 },
+        'modules/webhooks/**': { lines: 54, statements: 54, functions: 46, branches: 79 },
+        'modules/workspaces/**': { lines: 63, statements: 63 },
         // Same run, every file but the engine manager: lines/statements 85.1, functions 88.52, branches 85.73.
         '../../../packages/engine-runtime/src/**/!(engine-manager).ts': { lines: 83, statements: 83, functions: 86, branches: 84 },
         // The engine manager the API and the worker share, on its own floor: lines/statements 38.83, functions 55.77,
