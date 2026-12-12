@@ -158,13 +158,41 @@ jobs:
       - name: The images start and serve
         run: bash scripts/smoke-images.sh test
 
-  nginx-config:
-    name: Validate nginx reverse-proxy config
+  proxy-config:
+    name: Validate the compose files and proxy configs
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # Each file alone and with its overrides. The production file needs MULTIWA_DOMAIN, and both read .env.
+      - name: Check the compose files (docker compose config)
+        run: |
+          touch .env
+          docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.yml -f docker-compose.build.yml -f docker-compose.calls-media.yml config -q
+          export MULTIWA_DOMAIN=wa.example.com
+          docker compose -f docker-compose.production.yml config -q
+          docker compose -f docker-compose.production.yml -f docker-compose.build.yml -f docker-compose.calls-media.yml config -q
+
+      # docker/caddy/Caddyfile in each MULTIWA_TLS mode, with the image the production file runs; an unknown mode must
+      # fail. scripts/smoke-images.sh serves through it (Docker Build Test).
+      - name: Check the Caddyfile (caddy validate)
+        run: |
+          image=$(sed -n 's/^ *image: \(caddy:[^ ]*\)$/\1/p' docker-compose.production.yml)
+          certs="$RUNNER_TEMP/certs"
+          mkdir -p "$certs"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=wa.example.com \
+            -keyout "$certs/key.pem" -out "$certs/cert.pem" 2>/dev/null
+          validate() {
+            docker run --rm -e MULTIWA_DOMAIN=wa.example.com -e "MULTIWA_TLS=$1" \
+              -v "$PWD/docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$certs:/etc/caddy/certs:ro" \
+              "$image" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          }
+          for mode in auto internal cert; do validate "$mode"; done
+          if validate typo >/dev/null 2>&1; then echo "::error::MULTIWA_TLS=typo was accepted"; exit 1; fi
+
+      # docker/nginx/nginx.conf: kept for a proxy of your own (docs/16), not run by the compose files.
       - name: Install nginx
         run: sudo apt-get update && sudo apt-get install -y nginx
 
@@ -313,7 +341,7 @@ jobs:
   ci-result:
     name: CI result
     if: always()
-    needs: [lint-and-build, admin-e2e, docker-build, nginx-config, backup-restore, test]
+    needs: [lint-and-build, admin-e2e, docker-build, proxy-config, backup-restore, test]
     runs-on: ubuntu-latest
     steps:
       - name: Every CI job passed

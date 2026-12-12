@@ -53,6 +53,19 @@ start admin -p 127.0.0.1::3001 "multiwa-admin:$tag"
 within 90 curl -fsS -o /dev/null "http://127.0.0.1:$(port admin 3001)/"
 echo "✓ admin: serves its first page"
 
+# Caddy in front, with docker/caddy/Caddyfile and the image docker-compose.production.yml names. Its own CA signs the
+# certificate here (MULTIWA_TLS=internal), so curl skips the check.
+caddy_image=$(sed -n 's/^ *image: \(caddy:[^ ]*\)$/\1/p' docker-compose.production.yml)
+start caddy --add-host "api:$(address api)" --add-host "admin:$(address admin)" -e MULTIWA_DOMAIN=localhost \
+  -e MULTIWA_TLS=internal -v "$PWD/docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" -p 127.0.0.1::443 "$caddy_image"
+# grep reads to the end (no -q): curl writing into a closed pipe would fail the check under pipefail.
+proxied() { curl -fsSk "https://localhost:$(port caddy 443)$1"; }
+within 60 proxied /api/v1/health/ready
+proxied /health | grep '"status":"ok"' >/dev/null
+proxied '/socket.io/?EIO=4&transport=polling' | grep '"sid"' >/dev/null
+proxied / | grep -i '<html' >/dev/null
+echo "✓ caddy: serves the API under /api/ and /socket.io/, its health at /health, and the dashboard at /, over HTTPS"
+
 # An upgrade: a database that 2.2.0 to 2.3.0 kept with `prisma db push` has the tables of 0_init and rows, but no
 # migration history. The api baselines it on its first start and runs the later migrations (docker/entrypoint-api.sh).
 start db-old -e POSTGRES_USER=multiwa -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=multiwa postgres:16-alpine

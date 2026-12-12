@@ -42,7 +42,7 @@ Once the API logs print `MultiWA Gateway API running on http://0.0.0.0:3333`, th
 | API base | http://localhost:3333/api/v1 |
 | Swagger UI | http://localhost:3333/api/docs |
 
-> The full stack profile (S3-compatible storage + Nginx) is `docker compose --profile full up -d`.
+> `docker compose up -d` pulls the release images. For a server behind HTTPS, use `docker-compose.production.yml` ([16 - Docker Deployment](<../operations/deployment-docker.md>)).
 
 ---
 

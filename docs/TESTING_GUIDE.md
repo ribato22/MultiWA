@@ -234,7 +234,7 @@ Live checks before agents rely on it: a test number on a profile with **Answer c
 
 3. **Scheduled messages**: The cron job runs every minute to process pending scheduled messages. There may be up to 60s delay between the scheduled time and actual delivery.
 
-4. **Docker dist staleness**: When editing TypeScript source files, always rebuild the Docker image (`docker compose build api --no-cache`) or manually run `npx tsc` in the relevant package before restarting. Stale compiled `.js` files in `dist/` will silently ignore your changes.
+4. **Docker dist staleness**: When editing TypeScript source files, always rebuild the Docker image (`docker compose -f docker-compose.yml -f docker-compose.build.yml build --no-cache api`) or manually run `npx tsc` in the relevant package before restarting. Stale compiled `.js` files in `dist/` will silently ignore your changes.
 
 5. **Chromium SingletonLock**: Container restarts may leave stale lock files preventing Puppeteer from launching. The `EngineManagerService` now auto-cleans these, but if issues persist, manually remove `SingletonLock`/`SingletonSocket`/`SingletonCookie` files from `.wwebjs_auth/`.
 
@@ -257,7 +257,7 @@ Live checks before agents rely on it: a test number on a profile with **Answer c
 
 ## Docker Deployment Notes
 
-- Always use `docker compose build api --no-cache` after TypeScript changes
+- Always rebuild with `docker compose -f docker-compose.yml -f docker-compose.build.yml build --no-cache api` after TypeScript changes: `docker-compose.yml` alone runs the release images
 - Set `shm_size: '1gb'` in `docker-compose.dev.yml` for Chromium stability
 - Do not use `--single-process` flag in Puppeteer launch arguments (causes QR regeneration loops)
 - Staggered auto-reconnect is enabled on startup to prevent CPU/memory spikes

@@ -2,10 +2,12 @@
 
 Production deployment with Docker and Docker Compose.
 
-The repository ships two compose files at its root:
+The repository ships two compose files at its root. Both run the release images (`ghcr.io/ribato22/multiwa-api`, `-worker` and `-admin`) of the release you checked out:
 
-- `docker-compose.yml` runs `postgres`, `redis`, `api`, `worker` and `admin` on one machine, plus `nginx` with `--profile full`. It publishes the API (3333) and the dashboard (3001) on every interface, and PostgreSQL and Redis on the host's loopback. Use it to try MultiWA, or to develop against it.
-- `docker-compose.production.yml` is the stack for a server. Only `nginx` publishes ports (80 and 443), every container's logs are rotated, and the API trusts the proxy's forwarded address. See [Production stack](#production-stack).
+- `docker-compose.yml` runs `postgres`, `redis`, `api`, `worker` and `admin` on one machine. It publishes the API (3333) and the dashboard (3001) on every interface, and PostgreSQL and Redis on the host's loopback. Use it to try MultiWA, or to develop against it.
+- `docker-compose.production.yml` is the stack for a server. Only `caddy` publishes ports (80 and 443): it serves the dashboard and the API over HTTPS on one name. Every container's logs are rotated, and the API trusts the proxy's forwarded address. See [Production stack](#production-stack).
+
+`docker-compose.build.yml` builds the images from your checkout instead ([Building the images yourself](#building-the-images-yourself)).
 
 The compose files are the source of truth for ports, environment variables and healthchecks. The snippets in this guide are illustrations only.
 
@@ -25,14 +27,11 @@ cd MultiWA
 
 # 2. Copy the Docker environment template and review it
 cp .env.docker .env
-# Edit .env: set strong values for JWT_SECRET, JWT_REFRESH_SECRET, ENCRYPTION_KEY,
-# DB_PASSWORD, NEXT_PUBLIC_API_URL, and CORS_ORIGINS.
+# The API generates JWT_SECRET, JWT_REFRESH_SECRET and ENCRYPTION_KEY on its first start
+# unless you set them. Set DB_PASSWORD before the first start on a shared machine.
 
-# 3. Start the stack
+# 3. Start the stack: it pulls the release images
 docker compose up -d
-
-# 4. (Optional) Add the Nginx reverse proxy
-docker compose --profile full up -d
 ```
 
 Default exposed endpoints once the stack is up:
@@ -56,74 +55,44 @@ The API container listens on `3333` because `docker-compose.yml` sets `API_PORT=
 ```bash
 cp .env.production.example .env
 # Set every CHANGE_ME: DB_PASSWORD, REDIS_PASSWORD, JWT_SECRET, JWT_REFRESH_SECRET, ENCRYPTION_KEY.
-# Set ADMIN_URL and API_URL to the addresses the browser uses.
-docker compose -f docker-compose.production.yml up -d --build
+# Set MULTIWA_DOMAIN to the name people open, and MULTIWA_TLS (below).
+docker compose -f docker-compose.production.yml up -d
 ```
 
 - **The file must be named `.env`.** Compose does not read `.env.production`.
-- **A container gets only the variables its service lists in the compose file.** A setting the file does not pass does nothing. [18 - Configuration Reference](18-configuration-reference.md) lists the settings.
-- **One address needs no CORS.** The bundled `docker/nginx/nginx.conf` serves the dashboard at `/`, and the API under `/api/` and `/socket.io/`, on one address. With `API_URL` equal to `ADMIN_URL`, the dashboard and the API share an origin. With the API on another host, set `CORS_ORIGINS` to `ADMIN_URL`.
-- **`API_URL` is baked into the dashboard at build time.** Rebuild the admin image after you change it.
+- **The api and the worker get every variable in `.env`.** The compose file adds defaults for the settings it lists. [18 - Configuration Reference](18-configuration-reference.md) lists them all. The dashboard and Caddy get only what their services list.
+- **One address, so no CORS.** Caddy serves the dashboard at `/`, the API under `/api/` and `/socket.io/`, and the API's health at `/health`, all on `MULTIWA_DOMAIN` (`docker/caddy/Caddyfile`). The dashboard calls the API on its own address, so it needs no setting for it.
 - **Use the same file every time.** Every later `docker compose` command takes the same `-f docker-compose.production.yml`. So do `scripts/backup.sh` and `scripts/restore.sh`, through `COMPOSE_FILE=docker-compose.production.yml`.
+
+### HTTPS
+
+Caddy gets the certificate for `MULTIWA_DOMAIN` that `MULTIWA_TLS` names, and renews it:
+
+| `MULTIWA_TLS` | Certificate | What it needs |
+|---|---|---|
+| `auto` (default) | From Let's Encrypt or ZeroSSL | The name's DNS points at the server, and ports 80 and 443 are open to the internet |
+| `internal` | From Caddy's own CA, for a private network | Browsers warn until they trust its root: `/data/caddy/pki/authorities/local/root.crt` in the `caddy` container |
+| `cert` | Your own | `cert.pem` (the full chain) and `key.pem` in `docker/caddy/certs`. Restart `caddy` after you replace them |
+
+Any other value stops Caddy at its start. Git ignores `*.pem` files, so your key stays out of commits. Caddy keeps its certificates, and its own CA, on the `caddy_data` volume. `HTTP_PORT` and `HTTPS_PORT` change the published ports, but `auto` needs 80 and 443.
 
 ---
 
-## Service Definitions (excerpt from `docker-compose.yml`)
+## Building the images yourself
 
-```yaml
-services:
-  api:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.api
-    container_name: multiwa-api
-    environment:
-      NODE_ENV: production
-      DATABASE_URL: postgresql://multiwa:${DB_PASSWORD:-multiwa123}@postgres:5432/${DB_NAME:-multiwa}?schema=public
-      REDIS_URL: redis://redis:6379
-      API_PORT: 3333
-      API_HOST: 0.0.0.0
-      JWT_SECRET: ${JWT_SECRET:-change-this-to-a-random-secret}
-      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-change-this-refresh-secret}
-      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3001,http://localhost:3333}
-      DEFAULT_ENGINE: ${DEFAULT_ENGINE:-whatsapp-web-js}
-      SESSIONS_DIR: /data/sessions
-      STORAGE_PATH: /data/media
-    ports:
-      - "${API_PORT:-3333}:3333"
-    volumes:
-      - sessions_data:/data/sessions
-      - media_data:/data/media
-    depends_on:
-      postgres: { condition: service_healthy }
-      redis:    { condition: service_healthy }
-    healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3333/api/docs"]
+`docker-compose.build.yml` builds the api, worker and admin images from your checkout, in place of the release images. It tags them `multiwa-<service>:local`, so pulling a release never replaces them:
 
-  admin:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.admin
-      args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3333}
-    container_name: multiwa-admin
-    environment:
-      NODE_ENV: production
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3333}
-    ports:
-      - "${ADMIN_PORT:-3001}:3001"
-
-  postgres:
-    image: postgres:16-alpine
-    container_name: multiwa-postgres
-
-  redis:
-    image: redis:7-alpine
-    container_name: multiwa-redis
+```bash
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+docker compose -f docker-compose.production.yml -f docker-compose.build.yml up -d --build
 ```
 
-> `NEXT_PUBLIC_API_URL` is **baked into the admin client bundle at build time**. If you change its value, you must rebuild the admin image: `docker compose build --no-cache admin && docker compose up -d --no-deps --force-recreate admin`.
+Every later command takes the same `-f` files. Two build arguments are baked into the dashboard:
+
+- `NEXT_PUBLIC_API_URL` (default `http://localhost:3333`): where the browser opens the realtime connection when the dashboard is opened on `localhost`. Opened anywhere else, the dashboard uses its own address.
+- `INTERNAL_API_URL` (default `http://api:3333`): where the dashboard's server passes `/api` on to.
+
+Rebuild the admin image after you change either: `docker compose -f docker-compose.yml -f docker-compose.build.yml build --no-cache admin`.
 
 ---
 
@@ -146,8 +115,8 @@ after a rollback. A bind mount's files belong to uid 1000 on the host afterwards
 | `JWT_SECRET` | Secret for JWT access tokens | `openssl rand -base64 64` |
 | `JWT_REFRESH_SECRET` | Secret for JWT refresh tokens | Independent of `JWT_SECRET` |
 | `ENCRYPTION_KEY` | Encrypts sensitive fields at rest | `openssl rand -hex 32` |
-| `NEXT_PUBLIC_API_URL` | Public URL the browser uses to reach the API (`API_URL` in `docker-compose.production.yml`) | Must match the origin users hit (e.g., `https://api.example.com`); build-time |
-| `CORS_ORIGINS` | Comma-separated allowed origins | Include the admin origin (e.g., `https://admin.example.com`) |
+| `MULTIWA_DOMAIN` | The name people open: Caddy serves the stack on it | `docker-compose.production.yml` only; it refuses to start without it |
+| `CORS_ORIGINS` | Comma-separated allowed origins | Only for a dashboard on another address than the API (e.g., `https://admin.example.com`) |
 | `DEFAULT_ENGINE` | `whatsapp-web-js` or `baileys` | Defaults to `whatsapp-web-js` |
 
 Uploaded media stays on the `media_data` volume unless you set `STORAGE_TYPE=s3` and point MultiWA at an S3-compatible store of your own (AWS S3, Cloudflare R2, Backblaze B2, a MinIO you run). The compose files bundle no object store.
@@ -163,9 +132,9 @@ The full reference is in [18-configuration-reference.md](./18-configuration-refe
 
 ---
 
-## Reverse Proxy (Nginx)
+## Another reverse proxy
 
-Single public origin serving the Admin UI, with API calls reverse-proxied under `/api`:
+To put a proxy of your own in front instead of Caddy (nginx, Traefik, a load balancer), route as `docker/caddy/Caddyfile` does: `/api/` and `/socket.io/` (with WebSocket upgrades) to the API on 3333, everything else to the dashboard on 3001. Send the client's address in `X-Forwarded-For`, and set [`TRUST_PROXY`](./18-configuration-reference.md#trust_proxy) to the proxy's address. `docker/nginx/nginx.conf` does this for an nginx on the compose network. An nginx on the host, in front of `docker-compose.yml`'s published ports:
 
 ```nginx
 server {
@@ -219,7 +188,7 @@ server {
 }
 ```
 
-If you put the Admin on a different subdomain than the API (e.g., `admin.example.com` and `api.example.com`), update `NEXT_PUBLIC_API_URL` and `CORS_ORIGINS` accordingly, then **rebuild the admin image** so the new API URL is baked into the client bundle. The dashboard opens its realtime connection on its own address, so the admin's proxy must still forward `/socket.io/` to the API, as above.
+With the API on another address than the dashboard (e.g., `api.example.com` and `admin.example.com`), add the dashboard's address to `CORS_ORIGINS`. The dashboard still calls the API on its own address, through its server, and opens its realtime connection there too, so the dashboard's proxy must forward `/socket.io/` to the API, as above.
 
 `docker/nginx/example.conf` is a fuller TLS example for an Nginx in front of the API alone: it serves a static landing page at `/`, not the admin.
 
@@ -234,13 +203,13 @@ Agents can answer WhatsApp calls in the dashboard through a media server in the 
 
    ```bash
    docker compose -f docker-compose.yml -f docker-compose.calls-media.yml up -d
-   # with Nginx too
-   docker compose --profile full -f docker-compose.yml -f docker-compose.calls-media.yml up -d
+   # the production stack
+   docker compose -f docker-compose.production.yml -f docker-compose.calls-media.yml up -d
    ```
 
-3. Open the firewall: the agents' subnet must reach that port on that address, over UDP (preferred) and TCP (the fallback). Call audio goes straight to the API, never through Nginx. Agents outside the LAN need a TURN server, in `CALLS_MEDIA_ICE_SERVERS`.
+3. Open the firewall: the agents' subnet must reach that port on that address, over UDP (preferred) and TCP (the fallback). Call audio goes straight to the API, never through the proxy. Agents outside the LAN need a TURN server, in `CALLS_MEDIA_ICE_SERVERS`.
 4. Serve the admin over HTTPS: browsers give the microphone to a secure origin only. The admin sends `Permissions-Policy: microphone=(self)`; a proxy must not replace it with a policy that leaves the microphone out.
-5. Have the proxy on the dashboard's address forward `/socket.io/` to the API, with WebSocket upgrades: the dashboard opens its realtime connection on its own address, so with the admin on a subdomain of its own, that is the admin's proxy. Give the announcement upload a request body of 3 MB (a file of at most 2 MB, plus the multipart framing) and a 120 s read timeout. The example above does both.
+5. Have the proxy on the dashboard's address forward `/socket.io/` to the API, with WebSocket upgrades: the dashboard opens its realtime connection on its own address, so with the admin on a subdomain of its own, that is the admin's proxy. Give the announcement upload a request body of 3 MB (a file of at most 2 MB, plus the multipart framing) and a 120 s read timeout. Caddy does both as it is; the nginx example above sets them.
 
 Recording needs a recordings storage: the stock Compose files keep the recordings on volumes of their own (see [Call recordings](./18-configuration-reference.md#call-recordings)).
 
@@ -288,8 +257,8 @@ Before exposing the deployment to real users, confirm:
 - [ ] Strong, unique values for `JWT_SECRET`, `JWT_REFRESH_SECRET`, `ENCRYPTION_KEY`, and `DB_PASSWORD` (no defaults from `.env.docker`).
 - [ ] `NODE_ENV=production` is set in the API container.
 - [ ] `CORS_ORIGINS` only lists the real public origins; localhost removed.
-- [ ] `NEXT_PUBLIC_API_URL` matches the URL the browser will use, and the admin image has been rebuilt after any change.
-- [ ] TLS is terminated in front of the stack (Nginx, Traefik, Caddy, or a managed load balancer).
+- [ ] `MULTIWA_DOMAIN` is the name people open, and `curl -sI https://<that name>/health` shows a valid certificate.
+- [ ] TLS is terminated in front of the stack: Caddy in `docker-compose.production.yml`, or a proxy of your own.
 - [ ] Database and Redis are not exposed to the public internet.
 - [ ] `scripts/backup.sh` runs every night, and its sets are copied off the server ([Backup and Restore](19-database-backup.md)).
 - [ ] A restore has been tried at least once.
@@ -305,8 +274,9 @@ Before exposing the deployment to real users, confirm:
 |---------|--------------|-----|
 | `Bind for 0.0.0.0:3333 failed: port is already allocated` | Another process or container holds the port | Stop the conflicting process, or override `API_PORT` / `ADMIN_PORT` in `.env`. |
 | `multiwa-api` keeps restarting | `JWT_SECRET` missing or DB URL wrong | `docker logs multiwa-api` and fix the env, then `docker compose up -d`. |
-| Admin loads but every API call is `Network Error` | `NEXT_PUBLIC_API_URL` mismatched, or CORS blocking | Verify `NEXT_PUBLIC_API_URL` in `.env`, rebuild admin (`docker compose build --no-cache admin`), and confirm the value appears in `CORS_ORIGINS`. |
-| Admin shows `localhost:3333` from a browser on another machine | Build-time `NEXT_PUBLIC_API_URL` was left as the default | Set `NEXT_PUBLIC_API_URL` to a reachable URL, then rebuild the admin image. |
+| Admin loads but every API call is `Network Error` | The API is down, or an admin you built passes `/api` to the wrong address | `docker compose ps` and the API's logs; for an admin you built, check `INTERNAL_API_URL` ([Building the images yourself](#building-the-images-yourself)). |
+| Realtime updates never arrive in a dashboard opened from another machine | `docker-compose.yml` has no proxy for `/socket.io/` on the dashboard's address | Use `docker-compose.production.yml` (Caddy), or a proxy of your own that forwards `/socket.io/` to the API. |
+| `caddy` logs `obtaining certificate` errors | With `MULTIWA_TLS=auto`, the CA could not reach the server for `MULTIWA_DOMAIN` | Point the name's DNS at the server and open ports 80 and 443, or use `internal` or `cert` ([HTTPS](#https)). |
 | WhatsApp keeps asking for the QR code on every restart | `sessions_data` volume not persistent or wrong mount | Confirm the volume is declared (`docker volume inspect multiwa_sessions_data`) and not pruned. |
 | `pg_isready` fails | Postgres container unhealthy or wrong credentials | Check `docker logs multiwa-postgres`; common causes are `DB_PASSWORD` changed after the volume was initialized. |
 | `redis-cli ping` returns no PONG | Redis not started or different password | `docker logs multiwa-redis`; if you set a Redis password ensure `REDIS_URL` uses it. |

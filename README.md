@@ -145,9 +145,6 @@ Then:
 
    `GET /api/v1/profiles` lists your numbers and their IDs.
 
-> [!TIP]
-> `docker compose --profile full up -d` also starts S3-compatible storage and an Nginx reverse proxy.
-
 To work on MultiWA itself, see the [development setup](CONTRIBUTING.md#development-setup).
 
 ## SDKs and integrations
@@ -277,14 +274,14 @@ If you need verified business messaging at scale, approved message templates or 
 
 ## Deploy to production
 
-Start from the production template and set its secrets (`JWT_SECRET`, `JWT_REFRESH_SECRET`, `ENCRYPTION_KEY`, `DB_PASSWORD`, `REDIS_PASSWORD`). Then start the production stack, where only the reverse proxy publishes ports and every container's logs are rotated:
+Start from the production template and set its secrets (`JWT_SECRET`, `JWT_REFRESH_SECRET`, `ENCRYPTION_KEY`, `DB_PASSWORD`, `REDIS_PASSWORD`) and `MULTIWA_DOMAIN`, the name people open. Then start the production stack: Caddy serves it over HTTPS on that name, only Caddy publishes ports, and every container's logs are rotated:
 
 ```bash
 cp .env.production.example .env
-docker compose -f docker-compose.production.yml up -d --build
+docker compose -f docker-compose.production.yml up -d
 ```
 
-The [Docker deployment guide](docs/16-deployment-docker.md) covers HTTPS, the reverse proxy and updates. Before you go live, read the [hardening checklist](SECURITY.md#hardening-a-self-hosted-server).
+The [Docker deployment guide](docs/16-deployment-docker.md) covers the certificate, another reverse proxy, building the images yourself, and updates. Before you go live, read the [hardening checklist](SECURITY.md#hardening-a-self-hosted-server).
 
 ## Documentation
 

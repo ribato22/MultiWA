@@ -1,5 +1,6 @@
-// The repo's compose files, for the guard specs that check what each service is given. Every service lists its
-// environment explicitly, so a variable missing from a service never reaches its container.
+// The repo's compose files, for the guard specs that check what each service is given. Every service lists the
+// environment it needs, with its defaults; the api and the worker also get the rest of .env (env_file), so a default
+// lives only in these lines.
 import { readFileSync } from 'fs';
 import path from 'path';
 

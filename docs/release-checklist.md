@@ -39,6 +39,8 @@ everything that needs human attention.
 
 - [ ] Every `package.json` in the workspace lists the same version.
 - [ ] `packages/sdk-python/pyproject.toml` `version = "..."` matches.
+- [ ] `MULTIWA_VERSION`'s default in `docker-compose.yml` and `docker-compose.production.yml`
+      is the new version (`apps/api/src/compose-release-images.spec.ts` checks it).
 - [ ] `packages/sdk-php/composer.json` has no stale `version` field, or
       matches the tag if present.
 - [ ] The GitHub release is published (the README release badge shows the latest one).
