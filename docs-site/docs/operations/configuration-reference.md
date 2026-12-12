@@ -235,7 +235,7 @@ SESSIONS_DIR=./sessions
 SESSIONS_DIR=/data/sessions
 ```
 
-> ⚠️ **Important**: This path must be persistent (a named Docker volume or a host bind mount) so sessions are not lost when the container restarts. Treat session files like a credential: anyone with the files can impersonate the connected WhatsApp number.
+> ⚠️ **Important**: This path must be persistent (a named Docker volume or a host bind mount) so sessions are not lost when the container restarts. Treat session files like a credential: anyone with the files can impersonate the connected WhatsApp number. Deleting a profile stops its session and removes its directory here.
 
 ---
 

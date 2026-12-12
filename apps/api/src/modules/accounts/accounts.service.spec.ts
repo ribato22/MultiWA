@@ -117,13 +117,15 @@ describe('AccountsService', () => {
     });
   });
 
+  // The dashboard's number page deletes by this route: as DELETE /profiles/:id, the session stops and the recording and
+  // session files go with the profile (ProfilesService.remove; its spec checks each step).
   describe('deleteProfile', () => {
-    it("deletes the profile's recording files first, then the profile", async () => {
-      const purgeProfile = vi.fn().mockResolvedValue(undefined);
-      vi.mocked(prisma.profile.delete).mockReset().mockResolvedValue({ id: 'p1' } as any);
-      await new AccountsService({} as any, {} as any, { purgeProfile } as any).deleteProfile('a1', 'p1');
-      expect(purgeProfile).toHaveBeenCalledWith('p1');
-      expect(purgeProfile.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(prisma.profile.delete).mock.invocationCallOrder[0]);
+    it('deletes the profile as DELETE /profiles/:id does', async () => {
+      vi.mocked(prisma.profile.delete).mockReset();
+      const remove = vi.fn().mockResolvedValue({ id: 'p1' });
+      await new AccountsService({} as any, {} as any, { remove } as any).deleteProfile('a1', 'p1');
+      expect(remove).toHaveBeenCalledWith('p1');
+      expect(prisma.profile.delete).not.toHaveBeenCalled();
     });
   });
 
@@ -131,7 +133,7 @@ describe('AccountsService', () => {
   describe('the account-scoped profile routes answer without the announcement storage key', () => {
     const STORED = { callsAnnouncement: { storageKey: 'announcements/o1/p1/a.mp3', mimeType: 'audio/mpeg', durationSec: 4.2 } };
     const SHOWN = { callsAnnouncement: { mimeType: 'audio/mpeg', durationSec: 4.2 } };
-    const accounts = () => new AccountsService({} as any, {} as any, { purgeProfile: vi.fn().mockResolvedValue(undefined) } as any);
+    const accounts = () => new AccountsService({} as any, {} as any, { remove: vi.fn().mockResolvedValue({ id: 'p1', settings: STORED }) } as any);
 
     beforeEach(() => {
       vi.mocked(prisma.account.findUnique).mockReset().mockResolvedValue({ id: 'a1', workspaceId: 'w1' } as any);

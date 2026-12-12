@@ -2,7 +2,11 @@
 // JSON, next to keys other routes write (the call settings, the announcement). An update merges only the keys it was
 // given, in one statement (mergeProfileSettings), so it never writes back a key another request changed meanwhile.
 import 'reflect-metadata';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { existsSync } from 'fs';
+import { mkdir, mkdtemp, rm, writeFile } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import { ValidationPipe } from '@nestjs/common';
 
 vi.mock('@multiwa/database', () => ({ prisma: { profile: { findUnique: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() }, workspace: { findMany: vi.fn(), findFirst: vi.fn() } } }));
@@ -77,27 +81,61 @@ describe('UpdateProfileDto callReplyMessage', () => {
 });
 
 // A profile's calls cascade with it, and so do their recordings' rows: their files (and the announcement) must go first,
-// or nothing would point at them any more (the nightly sweep would remove them within a day).
+// or nothing would point at them any more (the nightly sweep would remove them within a day). Its session stops before
+// anything goes, and its session files go last: nothing else removes them.
 describe('ProfilesService.delete', () => {
-  const make = (purgeProfile: ReturnType<typeof vi.fn>) => {
-    const service = new ProfilesService({} as any, {} as any, { purgeProfile } as any);
-    vi.spyOn(service, 'findOne').mockResolvedValue({} as any);
-    vi.spyOn(service, 'disconnect').mockResolvedValue({ status: 'disconnected' } as any);
-    return service;
-  };
-
-  it("deletes the profile's recording files and announcement first, then the profile", async () => {
-    const purgeProfile = vi.fn().mockResolvedValue(undefined);
-    db.profile.delete.mockReset().mockResolvedValue({});
-    expect(await make(purgeProfile).delete('p1')).toEqual({ success: true });
-    expect(purgeProfile).toHaveBeenCalledWith('p1');
-    expect(purgeProfile.mock.invocationCallOrder[0]).toBeLessThan(db.profile.delete.mock.invocationCallOrder[0]);
+  let sessions: string;
+  beforeEach(async () => {
+    sessions = await mkdtemp(join(tmpdir(), 'sessions-'));
+    vi.stubEnv('SESSIONS_DIR', sessions);
+    await mkdir(join(sessions, 'p1', 'session-p1', 'Default'), { recursive: true });
+    await writeFile(join(sessions, 'p1', 'session-p1', 'Default', 'Cookies'), 'x');
+    await mkdir(join(sessions, 'p2'), { recursive: true });
+    await writeFile(join(sessions, 'p2', 'creds.json'), '{}');
+    db.profile.delete.mockReset().mockResolvedValue({ id: 'p1' });
+  });
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await rm(sessions, { recursive: true, force: true });
   });
 
-  it('a purge that fails on the database leaves the profile in place', async () => {
-    db.profile.delete.mockReset();
+  const make = (purgeProfile: ReturnType<typeof vi.fn>, disconnect = vi.fn().mockResolvedValue({ status: 'disconnected' })) => {
+    const service = new ProfilesService({} as any, {} as any, { purgeProfile } as any);
+    vi.spyOn(service, 'findOne').mockResolvedValue({} as any);
+    vi.spyOn(service, 'disconnect').mockImplementation(disconnect);
+    return service;
+  };
+  const order = (mock: ReturnType<typeof vi.fn>) => mock.mock.invocationCallOrder[0];
+
+  it("stops the session, deletes the profile's recording files and announcement, then the profile, then its session files", async () => {
+    const purgeProfile = vi.fn().mockResolvedValue(undefined);
+    const disconnect = vi.fn().mockResolvedValue({ status: 'disconnected' });
+    expect(await make(purgeProfile, disconnect).delete('p1')).toEqual({ success: true });
+    expect(disconnect).toHaveBeenCalledWith('p1');
+    expect(purgeProfile).toHaveBeenCalledWith('p1');
+    expect(order(disconnect)).toBeLessThan(order(purgeProfile));
+    expect(order(purgeProfile)).toBeLessThan(order(db.profile.delete));
+    expect(existsSync(join(sessions, 'p1'))).toBe(false);
+    expect(existsSync(join(sessions, 'p2', 'creds.json'))).toBe(true);
+  });
+
+  it('a session that cannot be stopped does not keep the profile or its files', async () => {
+    const disconnect = vi.fn().mockRejectedValue(new Error('worker down'));
+    expect(await make(vi.fn().mockResolvedValue(undefined), disconnect).delete('p1')).toEqual({ success: true });
+    expect(db.profile.delete).toHaveBeenCalledWith({ where: { id: 'p1' } });
+    expect(existsSync(join(sessions, 'p1'))).toBe(false);
+  });
+
+  it('a profile that never had a session file is deleted all the same', async () => {
+    db.profile.delete.mockResolvedValue({ id: 'p3' });
+    expect(await make(vi.fn().mockResolvedValue(undefined)).delete('p3')).toEqual({ success: true });
+    expect(existsSync(join(sessions, 'p2', 'creds.json'))).toBe(true);
+  });
+
+  it('a purge that fails on the database leaves the profile and its session files in place', async () => {
     await expect(make(vi.fn().mockRejectedValue(new Error('db down'))).delete('p1')).rejects.toThrow('db down');
     expect(db.profile.delete).not.toHaveBeenCalled();
+    expect(existsSync(join(sessions, 'p1', 'session-p1'))).toBe(true);
   });
 });
 
