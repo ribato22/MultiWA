@@ -43,7 +43,7 @@ export class UpdateAccountDto {
   settings?: Record<string, any>;
 }
 
-export class CreateProfileDto {
+export class CreateAccountProfileDto {
   @ApiPropertyOptional({ example: 'Support Line' })
   @IsOptional()
   @IsString()
