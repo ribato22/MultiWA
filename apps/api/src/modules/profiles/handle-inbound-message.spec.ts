@@ -198,6 +198,16 @@ describe('EngineManagerService.handleInboundMessage (characterization)', () => {
     });
   });
 
+  // As Baileys names them, so that a rule on audio or contact messages sees them from either engine.
+  it.each([['ptt', 'audio'], ['vcard', 'contact'], ['multi_vcard', 'contact'], ['image', 'image']])(
+    '14b) a whatsapp-web.js %s message reaches automation as %s',
+    async (type, expected) => {
+      const { service, ruleEngine } = makeService();
+      await call(service, dm({ type, body: '', vCards: ['BEGIN:VCARD\nFN:Ana\nTEL:+62811\nEND:VCARD'] }));
+      expect(ruleEngine.processMessage.mock.calls[0][0].messageType).toBe(expected);
+    },
+  );
+
   it('15) a persistence failure is caught and never throws out of the handler', async () => {
     const { service } = makeService();
     (prisma.message.create as any).mockRejectedValue(new Error('db down'));

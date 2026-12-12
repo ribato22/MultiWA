@@ -137,17 +137,19 @@ Build automation rules by drawing them. The controller is mounted at `/automatio
 | **Action** | Sends text, media, a poll, a location or a contact card; adds or removes tags; assigns the chat; calls a webhook; answers with AI |
 | **Delay** | Waits before the next action |
 
-Saving turns each Trigger node into one automation rule. The Condition nodes it leads to become the rule's conditions, which must all hold, and the Action and Delay nodes become its actions, run in order. There are no branches: a rule runs all of its actions or none. A Trigger without an Action saves with a reply that says `Auto-reply from Flow Builder`. Each save creates its rules anew, without changing the rules an earlier save made, and the drawing itself is kept in your browser only.
+Saving turns the drawing into automation rules. The Action and Delay nodes that follow a Trigger in a line are one rule, run in order. A Condition splits the line: its **Yes** output leads to a rule with the condition added, and its **No** output to a rule with the condition negated (`"negate": true`). Two edges out of one node split it too. So each action runs exactly when the drawing says, and the actions before a Condition run whether or not it holds. A Trigger that no action follows saves no rule.
+
+Saving again updates the rules an earlier save made, keeps whether each is on, and deletes the ones the drawing no longer has. The drawing, and which rules it saved, are kept in your browser only, for each number. Rules saved by an earlier version of the Flow Builder are not tracked, so a save adds new rules next to them: delete the old ones on the Automation page.
 
 A **regex** trigger (`triggerType: "regex"`, `triggerConfig: { "pattern": "…", "flags": "i" }`) runs on every incoming message. So that one pattern cannot stall every WhatsApp session of the server, the API refuses one that is longer than 200 characters or repeats a repetition, such as `(a+)+` or `(\w+\s?)+`, with `400` and the reason. Only the first 4,096 characters of a message are tested, and the `g` and `y` flags are ignored. A pattern saved before this check matches nothing until it is changed.
 
 ### Example Flow
 
 ```
-[Keyword "order"] → [Private chat?] → [Reply "Thanks, we got your order"] → [Add Tag "customer"]
+[Keyword "order"] → [Private chat?] —Yes→ [Reply "Thanks, we got your order"] → [Add Tag "customer"]
 ```
 
-This saves as one rule, the same as the request below.
+This saves as one rule that does what the request below does.
 
 ### API
 
