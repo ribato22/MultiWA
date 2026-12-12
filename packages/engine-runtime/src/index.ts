@@ -11,6 +11,7 @@ export * from './webhook-safety';
 export * from './outbound-media';
 export * from './email.service';
 export * from './push.service';
+export * from './ai.service';
 export * from './ack-status';
 export * from './send-failure';
 export * from './tenant-regex';
