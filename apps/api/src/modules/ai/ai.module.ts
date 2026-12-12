@@ -3,7 +3,7 @@
 
 import { Module, Global } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { AIService } from './ai.service';
+import { AIService } from '@multiwa/engine-runtime';
 import { AIController } from './ai.controller';
 import { KnowledgeBaseService } from './knowledge-base.service';
 import { KnowledgeBaseController } from './knowledge-base.controller';

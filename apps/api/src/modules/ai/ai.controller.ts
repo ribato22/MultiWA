@@ -3,7 +3,7 @@
 
 import { Controller, Post, Body, Get, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiSecurity } from '@nestjs/swagger';
-import { AIService } from './ai.service';
+import { AIService } from '@multiwa/engine-runtime';
 import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { AGENT_ROLES } from '../auth/roles';

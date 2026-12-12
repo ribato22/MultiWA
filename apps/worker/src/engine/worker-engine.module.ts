@@ -16,10 +16,9 @@ import { SendGateService } from '@multiwa/engine-runtime';
 import { RealtimePublisherService } from './realtime-publisher.service';
 import { EngineManagerService } from './engine-manager.service';
 import { WorkerMessagesService } from './messages.service';
-import { AIService } from './ai.service';
 import { WorkerRuleEngineService } from './rule-engine.service';
 import { WorkerNotificationsService } from './notifications.service';
-import { EmailService, PushService } from '@multiwa/engine-runtime';
+import { AIService, EmailService, PushService } from '@multiwa/engine-runtime';
 import { WorkerWebhookDispatcherService, WORKER_WEBHOOK_QUEUE } from './webhook-dispatcher.service';
 
 @Module({
