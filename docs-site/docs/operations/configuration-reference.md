@@ -33,6 +33,7 @@ Complete documentation of environment variables for MultiWA Gateway.
 | `SEND_TIMEOUT_MS` | ❌ | `60000` | The longest one WhatsApp send may take before it fails with `504 SEND_TIMEOUT` |
 | `WWEBJS_MEMORY_LIMIT_MB` | ❌ | `2500` | Memory (MB) above which a profile's Chromium is restarted from its session; `0` = off |
 | `WEBHOOK_TIMEOUT_MS` | ❌ | `30000` | Webhook delivery timeout |
+| `WEBHOOK_LOG_RETENTION_DAYS` | ❌ | `30` | Days of webhook delivery log kept; `0` keeps it all |
 | `WEBHOOK_ALLOW_PRIVATE_TARGETS` | ❌ | `false` | Allow webhook, AI, customer lookup and media URL targets on private networks (SSRF guard) |
 | `QUIET_ALARM_ACTIVE_HOURS` | ❌ | `07:00-22:00` | Daily window in which a connected profile's silence counts toward its quiet-profile alarm |
 | `QUIET_ALARM_TIMEZONE` | ❌ | `Asia/Jakarta` | Time zone of that window |
@@ -346,6 +347,12 @@ Defaults to the historical fixed policy of 5 attempts.
 
 Base delay (ms) between retries (exponential backoff). Defaults to the
 historical fixed policy of 30s.
+
+### `WEBHOOK_LOG_RETENTION_DAYS`
+**Optional** | Number | Default: `30`
+
+Days of webhook delivery log kept. Every delivery attempt writes a row (`webhook_logs`); each night at 03:00 server
+time the API deletes the rows older than this. `0` keeps every row.
 
 ### `WEBHOOK_ALLOW_PRIVATE_TARGETS`
 **Optional** | Boolean | Default: `false`

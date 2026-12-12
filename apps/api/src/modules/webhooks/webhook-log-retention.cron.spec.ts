@@ -1,0 +1,71 @@
+// The nightly prune of the webhook delivery log: the rows older than WEBHOOK_LOG_RETENTION_DAYS go, a batch at a time.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Logger } from '@nestjs/common';
+
+vi.mock('@multiwa/database', () => ({
+  prisma: { webhookLog: { findMany: vi.fn(), deleteMany: vi.fn() } },
+}));
+
+import { prisma } from '@multiwa/database';
+import { WebhookLogRetentionCron } from './webhook-log-retention.cron';
+
+const db = prisma as any;
+const NOW = new Date('2026-12-12T03:00:00Z');
+const rows = (n: number, from = 0) => Array.from({ length: n }, (_, i) => ({ id: `w${from + i}` }));
+const cutoffAsked = () => db.webhookLog.findMany.mock.calls[0][0].where.createdAt.lt;
+
+describe('WebhookLogRetentionCron', () => {
+  let cron: WebhookLogRetentionCron;
+
+  beforeEach(() => {
+    cron = new WebhookLogRetentionCron();
+    db.webhookLog.findMany.mockReset().mockResolvedValue([]);
+    db.webhookLog.deleteMany.mockReset().mockImplementation(({ where }: any) => Promise.resolve({ count: where.id.in.length }));
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it('deletes the rows older than 30 days by default, 5000 at a time', async () => {
+    db.webhookLog.findMany.mockResolvedValueOnce(rows(5000)).mockResolvedValueOnce(rows(1200, 5000));
+
+    expect(await cron.run(NOW)).toBe(6200);
+    expect(db.webhookLog.findMany).toHaveBeenCalledTimes(2);
+    expect(db.webhookLog.findMany).toHaveBeenCalledWith({
+      where: { createdAt: { lt: new Date('2026-11-12T03:00:00Z') } },
+      select: { id: true },
+      take: 5000,
+    });
+    expect(db.webhookLog.deleteMany).toHaveBeenLastCalledWith({ where: { id: { in: rows(1200, 5000).map((r) => r.id) } } });
+  });
+
+  it('keeps WEBHOOK_LOG_RETENTION_DAYS days', async () => {
+    vi.stubEnv('WEBHOOK_LOG_RETENTION_DAYS', '7');
+    expect(await cron.run(NOW)).toBe(0);
+    expect(cutoffAsked()).toEqual(new Date('2026-12-05T03:00:00Z'));
+    expect(db.webhookLog.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('keeps every row with 0', async () => {
+    vi.stubEnv('WEBHOOK_LOG_RETENTION_DAYS', '0');
+    expect(await cron.run(NOW)).toBe(0);
+    expect(db.webhookLog.findMany).not.toHaveBeenCalled();
+  });
+
+  it('keeps 30 days, and says so, for a value that is not a whole number of days', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    vi.stubEnv('WEBHOOK_LOG_RETENTION_DAYS', '7.5');
+    await cron.run(NOW);
+    expect(cutoffAsked()).toEqual(new Date('2026-11-12T03:00:00Z'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('WEBHOOK_LOG_RETENTION_DAYS'));
+  });
+
+  it('logs a failed night instead of throwing it', async () => {
+    const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    db.webhookLog.findMany.mockRejectedValue(new Error('db down'));
+    await expect(cron.nightly()).resolves.toBeUndefined();
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('db down'));
+  });
+});

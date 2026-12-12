@@ -8,12 +8,14 @@ import IORedis from 'ioredis';
 import { WebhooksController } from './webhooks.controller';
 import { WebhooksService } from './webhooks.service';
 import { WebhookDispatcherService, WEBHOOK_QUEUE } from './webhook-dispatcher.service';
+import { WebhookLogRetentionCron } from './webhook-log-retention.cron';
 
 @Module({
   controllers: [WebhooksController],
   providers: [
     WebhooksService,
     WebhookDispatcherService,
+    WebhookLogRetentionCron,
     {
       // API-side BullMQ producer for the 'webhooks' queue consumed by apps/worker.
       // Raw bullmq (not @nestjs/bull) so the queue format matches the worker.
