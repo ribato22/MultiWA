@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **One engine manager for the API and the worker.** The code that runs the WhatsApp engines (connecting a profile, the connect watchdog, the reconnect sweep, the retries after a disconnect, and what each engine event writes and announces) was two copies, one in the API and one in the worker, and they had drifted apart. It is now one, in `@multiwa/engine-runtime`, and each process binds it to its own services. A worker that hosts the engines (`ENGINE_HOST=worker`) now behaves like the API: it loads the recent chats after connecting (`HISTORY_SYNC_ON_CONNECT`) and reports the engine's internal events. The one-off `RECONCILE_LID` repair of old `@lid` conversations, until now worker-only, runs in either process, before the history sync. Answering calls in the dashboard still needs `ENGINE_HOST=api`.
 - **Database migrations.** The database schema now ships as Prisma migrations (`packages/database/prisma/migrations`), and the API applies them when it starts (`prisma migrate deploy`). It used to run `prisma db push`, and started anyway when that failed. A database created by 2.3.0 or older is baselined on its first start: `db push` brings it to the current schema, as before, and the migrations are recorded as applied. A failed migration now stops the API instead of leaving it on a schema it does not match; Docker restarts the container. CI fails a schema change that comes without its migration. See [25 - Upgrading](docs/25-upgrading.md#4-check-the-database-schema).
 
+### Fixed
+
+- **Archiving a chat keeps its other settings.** `PUT /conversations/:id/archive` and `/unarchive` replaced the chat's metadata with the archived flag alone. That dropped its pin and its mute, and the `@lid` address that links the chat to its contact's phone number: the send gate reads it to tell a reply from a cold send, so a reply to such a contact could count as cold. Both now change the flag only.
+
 ## [2.3.0] - 2026-12-12
 
 ### Added
