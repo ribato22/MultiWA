@@ -1,5 +1,5 @@
 // apps/api/src/modules/workspaces/workspaces.service.ts
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
 import * as crypto from 'crypto';
 import { publicProfile } from '../profiles/profile-settings';
@@ -23,14 +23,20 @@ export class WorkspacesService {
   }
 
   async create(organizationId: string, dto: any) {
-    return prisma.workspace.create({
-      data: {
-        organizationId,
-        name: dto.name,
-        slug: dto.slug || this.generateSlug(dto.name),
-        description: dto.description,
-      },
-    });
+    return prisma.workspace
+      .create({
+        data: {
+          organizationId,
+          name: dto.name,
+          slug: dto.slug || this.generateSlug(dto.name),
+          description: dto.description,
+        },
+      })
+      .catch((e: unknown) => {
+        // An organization's slugs are unique (@@unique([organizationId, slug])).
+        if ((e as { code?: string }).code === 'P2002') throw new ConflictException('A workspace with this slug already exists');
+        throw e;
+      });
   }
 
   async update(id: string, dto: any) {

@@ -195,10 +195,16 @@ export default function TemplatesPage() {
   };
 
   const handleDuplicate = async (template: Template) => {
-    const res = await api.duplicateTemplate(template.id, `${template.name} (Copy)`);
+    // A profile's template names are unique: the copy takes the first name not in use.
+    const taken = new Set(templates.map((t) => t.name));
+    let name = `${template.name} (Copy)`;
+    for (let n = 2; taken.has(name); n++) name = `${template.name} (Copy ${n})`;
+    const res = await api.duplicateTemplate(template.id, name);
     if (res.data) {
       toast({ title: 'Template duplicated' });
       loadTemplates();
+    } else {
+      toast({ title: 'Could not duplicate the template', description: res.error, variant: 'destructive' });
     }
   };
 

@@ -6,29 +6,31 @@ import { prisma } from '@multiwa/database';
 import { likeLiteral } from '../../common/like-literal';
 import { CreateTemplateDto, UpdateTemplateDto } from './dto';
 
+// A profile's template names are unique (@@unique([profileId, name])): a write that takes a name in use answers 409.
+function nameTaken(e: unknown): never {
+  if ((e as { code?: string }).code === 'P2002') throw new ConflictException('Template with this name already exists');
+  throw e;
+}
+
 @Injectable()
 export class TemplatesService {
   // Create template
   async create(dto: CreateTemplateDto) {
-    // Check for duplicate name
-    const existing = await prisma.template.findFirst({
-      where: { profileId: dto.profileId, name: dto.name },
-    });
-    if (existing) throw new ConflictException('Template with this name already exists');
-
     // Extract variables from content
     const variables = this.extractVariables(dto.content);
 
-    return prisma.template.create({
-      data: {
-        profileId: dto.profileId,
-        name: dto.name,
-        category: dto.category,
-        messageType: dto.messageType,
-        content: dto.content,
-        variables,
-      },
-    });
+    return prisma.template
+      .create({
+        data: {
+          profileId: dto.profileId,
+          name: dto.name,
+          category: dto.category,
+          messageType: dto.messageType,
+          content: dto.content,
+          variables,
+        },
+      })
+      .catch(nameTaken);
   }
 
   // List templates
@@ -62,24 +64,18 @@ export class TemplatesService {
   async update(id: string, dto: UpdateTemplateDto) {
     const template = await this.findOne(id);
 
-    // Check for duplicate name if changing
-    if (dto.name && dto.name !== template.name) {
-      const existing = await prisma.template.findFirst({
-        where: { profileId: template.profileId, name: dto.name, id: { not: id } },
-      });
-      if (existing) throw new ConflictException('Template with this name already exists');
-    }
-
     // Re-extract variables if content changed
     let variables = template.variables;
     if (dto.content) {
       variables = this.extractVariables(dto.content);
     }
 
-    return prisma.template.update({
-      where: { id },
-      data: { ...dto, variables },
-    });
+    return prisma.template
+      .update({
+        where: { id },
+        data: { ...dto, variables },
+      })
+      .catch(nameTaken);
   }
 
   // Delete template
@@ -105,17 +101,19 @@ export class TemplatesService {
   // Duplicate template
   async duplicate(id: string, newName: string) {
     const template = await this.findOne(id);
-    
-    return prisma.template.create({
-      data: {
-        profileId: template.profileId,
-        name: newName,
-        category: template.category,
-        messageType: template.messageType,
-        content: template.content as any,
-        variables: template.variables,
-      },
-    });
+
+    return prisma.template
+      .create({
+        data: {
+          profileId: template.profileId,
+          name: newName,
+          category: template.category,
+          messageType: template.messageType,
+          content: template.content as any,
+          variables: template.variables,
+        },
+      })
+      .catch(nameTaken);
   }
 
   // Increment usage count
