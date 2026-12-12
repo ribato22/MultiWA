@@ -1,19 +1,12 @@
 // The webhook retry policy is env-tunable (WEBHOOK_RETRY_ATTEMPTS /
 // WEBHOOK_RETRY_DELAY_MS). The original `parseInt(...) || fallback` form was wrong
 // in two ways — it swallowed a deliberate 0 and it let negatives through, either of
-// which hands BullMQ an invalid retry policy. These lock the corrected semantics.
-//
-// The helper is intentionally re-implemented here rather than exported: it is a
-// two-line private detail of both dispatcher forks, and this spec is the contract
-// they must both satisfy (a divergence between those two files has caused real
-// production bugs in this repo before).
+// which hands BullMQ an invalid retry policy. These lock the corrected semantics of
+// the helper the API and the worker share, @multiwa/engine-runtime's positiveIntEnv.
+// Before, each had a copy of it, and this spec tested a third.
 
 import { describe, it, expect, afterEach, vi } from 'vitest';
-
-function positiveIntEnv(name: string, fallback: number): number {
-  const v = parseInt(process.env[name] ?? '', 10);
-  return Number.isFinite(v) && v > 0 ? v : fallback;
-}
+import { positiveIntEnv } from '@multiwa/engine-runtime';
 
 describe('webhook retry policy env parsing', () => {
   afterEach(() => vi.unstubAllEnvs());
