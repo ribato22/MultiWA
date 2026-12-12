@@ -168,10 +168,16 @@ export class BroadcastController {
   @Get(':id/recipients')
   @RequireScope('broadcast:write')
   @RequireTenant({ from: 'param', key: 'id', resource: 'broadcast' })
-  @ApiOperation({ summary: 'Get recipient list with status' })
+  @ApiOperation({
+    summary: 'Get recipient list with status',
+    description:
+      "The recipients in the broadcast's order. Each has a status: sent, delivered, read or failed (with its failure) once the broadcast tried it, " +
+      'from the message and its WhatsApp receipts; pending while it is still to come; unknown when none will come. ' +
+      'A broadcast not started lists the recipients it would send to now.',
+  })
   @ApiNotFound('Broadcast')
-  @ApiQuery({ name: 'status', required: false, enum: ['pending', 'sent', 'delivered', 'failed'] })
-  @ApiQuery({ name: 'limit', required: false })
+  @ApiQuery({ name: 'status', required: false, enum: ['pending', 'sent', 'delivered', 'read', 'failed', 'unknown'] })
+  @ApiQuery({ name: 'limit', required: false, description: 'At most 500; 50 by default' })
   @ApiQuery({ name: 'offset', required: false })
   async getRecipients(
     @Param('id') id: string,
