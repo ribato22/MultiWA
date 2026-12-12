@@ -10,6 +10,7 @@
 // A settings value that is not a JSON object (the API never writes one) counts as no settings. "updatedAt" is a Prisma
 // timestamp without a time zone, which Prisma reads as UTC: now() is turned into UTC, whatever the session's zone.
 import { prisma } from '@multiwa/database';
+import { BOT_SETTINGS_KEYS } from '@multiwa/engine-runtime';
 
 export type ProfileSettings = Record<string, unknown>;
 type Written = { settings: ProfileSettings }[];
@@ -72,12 +73,16 @@ export const recordingOn = (settings: unknown): boolean => field(settings, 'call
 /**
  * A profile's settings as the API answers with them: of the announcement, its type and length only, as the calls
  * routes show it (null when it is not whole). Where its file is kept stays inside the server, as would any key the
- * announcement held besides these two.
+ * announcement held besides these two. The bot's settings are left out: owners and admins read them at /autoreply.
  */
 export function publicSettings(settings: unknown): unknown {
-  if (field(settings, 'callsAnnouncement') === undefined) return settings;
+  const bot = BOT_SETTINGS_KEYS.filter((key) => field(settings, key) !== undefined);
+  if (field(settings, 'callsAnnouncement') === undefined && !bot.length) return settings;
+  const shown: ProfileSettings = { ...(settings as ProfileSettings) };
+  for (const key of bot) delete shown[key];
+  if (shown.callsAnnouncement === undefined) return shown;
   const announcement = announcementOf(settings);
-  return { ...(settings as ProfileSettings), callsAnnouncement: announcement && { mimeType: announcement.mimeType, durationSec: announcement.durationSec } };
+  return { ...shown, callsAnnouncement: announcement && { mimeType: announcement.mimeType, durationSec: announcement.durationSec } };
 }
 
 /**

@@ -177,14 +177,17 @@ export class AIService {
       customPrompt?: string;
       profileId?: string; // If provided, search knowledge base for context
       knowledgeContext?: string; // Pre-fetched KB context
+      model?: string; // The server's default when unset
     }
   ): Promise<AICompletionResult> {
     const kbContext = context?.knowledgeContext || '';
 
-    const systemPrompt = context?.customPrompt || `
-You are a helpful customer service assistant for ${context?.businessName || 'our business'}.
+    // A custom prompt replaces the default instructions only: the customer's name and the conversation follow it too.
+    const instructions = context?.customPrompt || `You are a helpful customer service assistant for ${context?.businessName || 'our business'}.
 Respond in a friendly, professional manner.
-Keep responses concise and helpful.
+Keep responses concise and helpful.`;
+    const systemPrompt = `
+${instructions}
 ${context?.customerName ? `The customer's name is ${context.customerName}.` : ''}
 ${kbContext ? `\nRelevant knowledge base information:\n${kbContext}\n\nUse the above information to answer the customer's question accurately.` : ''}
 
@@ -194,6 +197,7 @@ ${context?.previousMessages?.slice(-5).join('\n') || 'No previous messages'}
 
     return this.complete(incomingMessage, {
       systemPrompt,
+      model: context?.model,
       maxTokens: 300,
       temperature: 0.7,
     });

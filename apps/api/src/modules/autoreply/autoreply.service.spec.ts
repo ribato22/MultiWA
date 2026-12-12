@@ -1,103 +1,122 @@
-// AutoreplyService.processWebhookReply unit tests — lock the SSRF-safe dynamic
-// reply path: the URL is validated by assertWebhookUrlSafe BEFORE any fetch, the
-// posted body is the message.received envelope, and every failure (guard reject,
-// fetch reject, non-2xx, missing reply) is swallowed to null with no throw to the
-// caller. Prisma, @multiwa/engine-runtime, and global fetch are mocked (no DB/net).
+// AutoreplyService: quick replies are rows of their own, and the profile's bot (reply webhook, AI hook) is kept in its
+// settings JSON. Before, all three lived in the API process's memory: a restart lost them, and nothing ran the bot.
+// What the bot does with them is in bot-reply.spec.ts.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 
 vi.mock('@multiwa/database', () => ({
   prisma: {
+    quickReply: { create: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
     profile: { findUnique: vi.fn(), update: vi.fn() },
   },
 }));
-
-vi.mock('@multiwa/engine-runtime', () => ({
-  assertWebhookUrlSafe: vi.fn(),
-}));
+vi.mock('../profiles/profile-settings', () => ({ mergeProfileSettings: vi.fn() }));
 
 import { prisma } from '@multiwa/database';
-import { assertWebhookUrlSafe } from '@multiwa/engine-runtime';
+import { mergeProfileSettings } from '../profiles/profile-settings';
 import { AutoreplyService } from './autoreply.service';
+import { AiHookConfigDto, QuickReplyDto, WebhookReplyConfigDto } from './dto';
 
-describe('AutoreplyService.processWebhookReply', () => {
-  let service: AutoreplyService;
-  const fetchMock = vi.fn();
+const service = new AutoreplyService();
+const QR = { profileId: 'p1', shortcut: '/hours', title: 'Opening hours', message: 'We are open 8 to 9.' };
 
-  beforeEach(() => {
-    vi.mocked(prisma.profile.findUnique).mockReset();
-    vi.mocked(assertWebhookUrlSafe).mockReset();
-    fetchMock.mockReset();
-    vi.stubGlobal('fetch', fetchMock);
-    service = new AutoreplyService();
+beforeEach(() => {
+  vi.mocked(prisma.quickReply.create).mockReset();
+  vi.mocked(prisma.quickReply.findMany).mockReset();
+  vi.mocked(prisma.quickReply.deleteMany).mockReset();
+  vi.mocked(prisma.profile.findUnique).mockReset();
+  vi.mocked(mergeProfileSettings).mockReset().mockResolvedValue({});
+});
+
+describe('quick replies', () => {
+  it('are stored, listed by shortcut and deleted in the database', async () => {
+    vi.mocked(prisma.quickReply.create).mockResolvedValue({ id: 'q1', ...QR } as any);
+    vi.mocked(prisma.quickReply.deleteMany).mockResolvedValue({ count: 1 });
+
+    expect(await service.createQuickReply(QR)).toMatchObject({ id: 'q1' });
+    await service.listQuickReplies('p1');
+    expect(await service.deleteQuickReply('q1')).toEqual({ success: true });
+
+    expect(prisma.quickReply.create).toHaveBeenCalledWith({ data: QR });
+    expect(prisma.quickReply.findMany).toHaveBeenCalledWith({ where: { profileId: 'p1' }, orderBy: { shortcut: 'asc' } });
+    expect(prisma.quickReply.deleteMany).toHaveBeenCalledWith({ where: { id: 'q1' } });
   });
 
-  it('returns null and skips the guard + fetch when the profile has no webhookUrl (disabled)', async () => {
-    vi.mocked(prisma.profile.findUnique).mockResolvedValueOnce({ webhookUrl: null } as any);
+  it("a profile's shortcut is taken once: 409", async () => {
+    vi.mocked(prisma.quickReply.create).mockRejectedValue(Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }));
 
-    const result = await service.processWebhookReply('p1', { body: 'hi' });
-
-    expect(result).toBeNull();
-    expect(assertWebhookUrlSafe).not.toHaveBeenCalled();
-    expect(fetchMock).not.toHaveBeenCalled();
+    await expect(service.createQuickReply(QR)).rejects.toBeInstanceOf(ConflictException);
   });
 
-  it('runs assertWebhookUrlSafe BEFORE fetch and posts the message.received envelope to the guarded URL', async () => {
-    vi.mocked(prisma.profile.findUnique).mockResolvedValue({ webhookUrl: 'https://hook.example/in' } as any);
-    // Guard returns a DIFFERENT, sanitized URL; if fetch is called with it, the
-    // guard provably ran first and its result was used (order + wiring in one shot).
-    vi.mocked(assertWebhookUrlSafe).mockResolvedValue('https://hook.example/resolved' as any);
-    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ reply: 'auto-answer' }) });
+  it('one that is not there: 404', async () => {
+    vi.mocked(prisma.quickReply.deleteMany).mockResolvedValue({ count: 0 });
 
-    const msg = { id: 'wa_1', from: '628@c.us', body: 'ping' };
-    const result = await service.processWebhookReply('p1', msg);
-
-    expect(assertWebhookUrlSafe).toHaveBeenCalledWith('https://hook.example/in');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-
-    const [url, opts] = fetchMock.mock.calls[0];
-    expect(url).toBe('https://hook.example/resolved');
-    expect(opts.method).toBe('POST');
-    expect(JSON.parse(opts.body)).toEqual({ event: 'message.received', profileId: 'p1', message: msg });
-    expect(result).toBe('auto-answer');
-
-    // Explicit call-order invariant: guard must precede the network call.
-    expect(vi.mocked(assertWebhookUrlSafe).mock.invocationCallOrder[0]).toBeLessThan(
-      fetchMock.mock.invocationCallOrder[0],
-    );
+    await expect(service.deleteQuickReply('gone')).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('when the guard rejects (SSRF blocked) it returns null and never reaches fetch', async () => {
-    vi.mocked(prisma.profile.findUnique).mockResolvedValue({ webhookUrl: 'http://169.254.169.254/latest' } as any);
-    vi.mocked(assertWebhookUrlSafe).mockRejectedValue(new Error('blocked private ip'));
+  it('need a shortcut, a title and a message', async () => {
+    const errors = await validate(plainToInstance(QuickReplyDto, { profileId: 'p1', shortcut: '', title: 'x'.repeat(101) }));
 
-    const result = await service.processWebhookReply('p1', { body: 'x' });
+    expect(errors.map((e) => e.property).sort()).toEqual(['message', 'shortcut', 'title']);
+  });
+});
 
-    expect(result).toBeNull();
-    expect(fetchMock).not.toHaveBeenCalled();
+describe("the profile's bot settings", () => {
+  it("the reply webhook is kept in the profile's settings, never in its event webhook fields", async () => {
+    expect(await service.configureWebhookReply('p1', 'https://example.com/reply', true)).toEqual({
+      profileId: 'p1',
+      webhookUrl: 'https://example.com/reply',
+      enabled: true,
+    });
+    expect(mergeProfileSettings).toHaveBeenCalledWith('p1', { replyWebhook: { url: 'https://example.com/reply', enabled: true } });
+    expect(prisma.profile.update).not.toHaveBeenCalled();
+
+    vi.mocked(prisma.profile.findUnique).mockResolvedValue({ settings: { replyWebhook: { url: 'https://example.com/reply', enabled: true } } } as any);
+    expect(await service.getWebhookReply('p1')).toEqual({ profileId: 'p1', webhookUrl: 'https://example.com/reply', enabled: true });
+    vi.mocked(prisma.profile.findUnique).mockResolvedValue({ settings: {} } as any);
+    expect(await service.getWebhookReply('p1')).toEqual({ profileId: 'p1', webhookUrl: null, enabled: false });
   });
 
-  it('swallows a fetch rejection and resolves null (no throw to caller)', async () => {
-    vi.mocked(prisma.profile.findUnique).mockResolvedValue({ webhookUrl: 'https://hook.example/in' } as any);
-    vi.mocked(assertWebhookUrlSafe).mockResolvedValue('https://hook.example/in' as any);
-    fetchMock.mockRejectedValue(new Error('network down'));
+  it('the AI hook keeps a prompt and a model; one left out is the server default', async () => {
+    const dto = { profileId: 'p1', enabled: true, prompt: 'Answer for Example Store.', model: 'gpt-4o' };
+    expect(await service.configureAiHook(dto)).toEqual({ provider: 'openai', ...dto });
+    expect(mergeProfileSettings).toHaveBeenCalledWith('p1', { aiHook: { enabled: true, prompt: 'Answer for Example Store.', model: 'gpt-4o' } });
 
-    await expect(service.processWebhookReply('p1', { body: 'x' })).resolves.toBeNull();
+    expect(await service.configureAiHook({ profileId: 'p1', enabled: false })).toEqual({
+      profileId: 'p1', provider: 'openai', enabled: false, prompt: null, model: null,
+    });
+    expect(mergeProfileSettings).toHaveBeenLastCalledWith('p1', { aiHook: { enabled: false } });
+
+    vi.mocked(prisma.profile.findUnique).mockResolvedValue({ settings: { aiHook: { enabled: true, model: 'gpt-4o' } } } as any);
+    expect(await service.getAiHook('p1')).toEqual({ profileId: 'p1', provider: 'openai', enabled: true, prompt: null, model: 'gpt-4o' });
   });
 
-  it('returns null when the webhook responds non-2xx', async () => {
-    vi.mocked(prisma.profile.findUnique).mockResolvedValue({ webhookUrl: 'https://hook.example/in' } as any);
-    vi.mocked(assertWebhookUrlSafe).mockResolvedValue('https://hook.example/in' as any);
-    fetchMock.mockResolvedValue({ ok: false, json: async () => ({ reply: 'should-be-ignored' }) });
+  it('a profile that is not there: 404', async () => {
+    vi.mocked(mergeProfileSettings).mockResolvedValue(null);
+    vi.mocked(prisma.profile.findUnique).mockResolvedValue(null);
 
-    expect(await service.processWebhookReply('p1', { body: 'x' })).toBeNull();
+    await expect(service.configureWebhookReply('gone', 'https://example.com/reply', true)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.configureAiHook({ profileId: 'gone', enabled: true })).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.getWebhookReply('gone')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.getAiHook('gone')).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('returns null when a 2xx body carries no reply field', async () => {
-    vi.mocked(prisma.profile.findUnique).mockResolvedValue({ webhookUrl: 'https://hook.example/in' } as any);
-    vi.mocked(assertWebhookUrlSafe).mockResolvedValue('https://hook.example/in' as any);
-    fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
+  it.each([
+    ['another provider: the hook uses the server key', { provider: 'dialogflow' }, 'provider'],
+    ['a model name with spaces', { model: 'gpt 4; drop' }, 'model'],
+  ])('the AI hook refuses %s', async (_label, extra, property) => {
+    const errors = await validate(plainToInstance(AiHookConfigDto, { profileId: 'p1', enabled: true, ...extra }));
 
-    expect(await service.processWebhookReply('p1', { body: 'x' })).toBeNull();
+    expect(errors.map((e) => e.property)).toEqual([property]);
+  });
+
+  it('the reply webhook needs an http(s) URL', async () => {
+    for (const webhookUrl of ['ftp://example.com/reply', 'example.com/reply']) {
+      const errors = await validate(plainToInstance(WebhookReplyConfigDto, { profileId: 'p1', webhookUrl, enabled: true }));
+      expect(errors.map((e) => e.property)).toEqual(['webhookUrl']);
+    }
   });
 });

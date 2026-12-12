@@ -3,7 +3,7 @@
 
 import { Injectable, Inject, forwardRef, Logger } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
-import { assertWebhookUrlSafe } from '@multiwa/engine-runtime';
+import { answered, assertWebhookUrlSafe, botReply } from '@multiwa/engine-runtime';
 import { AutomationService } from './automation.service';
 import { MessagesService } from '../messages/messages.service';
 import { AIService } from '../ai/ai.service';
@@ -86,6 +86,16 @@ export class RuleEngineService {
         (r) => r.action === 'stop_processing' && r.success
       );
       if (shouldStop) break;
+    }
+
+    // One answer per message: a message no rule answered goes to the profile's reply webhook, then its AI hook.
+    if (!answered(results)) {
+      results.push(
+        ...(await botReply(message, {
+          sendText: (text) => this.messagesService.sendText({ profileId: message.profileId, to: message.senderJid, text } as any),
+          aiReply: (hook) => this.executeActions({ actions: [{ type: 'ai_reply', systemPrompt: hook.prompt, model: hook.model }] }, message),
+        })),
+      );
     }
 
     return results;
@@ -515,6 +525,7 @@ export class RuleEngineService {
           businessName: 'our business',
           previousMessages,
           customPrompt: action.systemPrompt,
+          model: action.model,
         });
 
         if (aiResult.success && aiResult.content) {

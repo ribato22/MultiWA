@@ -6,7 +6,7 @@ All paths use the global `/api/v1` prefix (Docker default base URL: `http://loca
 
 MultiWA provides three layers of automation:
 
-- **Auto-Reply** — keyword, exact, or AI-generated replies driven by an incoming message.
+- **Auto-Reply** — keyword rules, a reply webhook and an AI hook, with one answer per incoming message.
 - **Visual Flow Builder** — drag-and-drop multi-step workflows on top of the same engine.
 - **Scheduled Messages** — time-based sending via the messages module.
 
@@ -16,84 +16,111 @@ MultiWA provides three layers of automation:
 
 The auto-reply controller is mounted at `/autoreply`. Rules live directly under that prefix — there is no `/rules` segment.
 
-### Create an AI-Powered Rule
+### One Answer per Message
+
+A message gets one answer at most, tried in this order:
+
+1. **Automation rules**, keyword auto-replies included, by priority.
+2. **The reply webhook**, for a message no rule answered.
+3. **The AI hook**, for a message neither answered.
+
+The first reply sent ends it. A step that fails, or has no reply, leaves the message to the next one. The reply webhook and the AI hook never answer in a group, nor in a chat that has an assignee: there a person answers. A profile at its daily message limit runs none of them.
+
+### Keyword Rules
 
 ```bash
 POST /api/v1/autoreply
 {
   "profileId": "profile-123",
-  "name": "Support Bot",
-  "trigger": {
-    "type": "keyword",
-    "pattern": "help|support|bantuan"
-  },
-  "action": {
-    "type": "ai_reply",
-    "systemPrompt": "You are a helpful customer support agent for our company. Be friendly and concise.",
-    "model": "gpt-4"
-  },
-  "isActive": true
+  "keywords": ["price", "harga"],
+  "matchMode": "contains",
+  "response": "Hi {{name}}! Our prices:\n1. Basic: $10\n2. Pro: $25",
+  "privateOnly": true,
+  "cooldownSecs": 60
 }
 ```
 
-### Create a Keyword-Based Rule
+| Field | Required | Description |
+|-------|----------|-------------|
+| `keywords` | ✅ | Words that trigger the reply |
+| `response` | ✅ | The reply. `{{name}}`, `{{phone}}`, `{{message}}`, `{{time}}` and `{{date}}` are filled in |
+| `matchMode` | ❌ | `contains` (default), `exact` or `startsWith`. Case is ignored |
+| `privateOnly` | ❌ | Answer in private chats only, not in groups |
+| `cooldownSecs` | ❌ | Seconds before the rule answers the same contact again. Default `60` |
+| `isActive` | ❌ | Default `true` |
+
+A keyword rule is stored as an automation rule named `Autoreply: <its first keywords>…`, so `GET /automation` lists it too. For an AI answer to some keywords only, use a flow with an AI Reply action ([Visual Flow Builder](#visual-flow-builder)).
 
 ```bash
-POST /api/v1/autoreply
+GET    /api/v1/autoreply?profileId=profile-123   # list
+GET    /api/v1/autoreply/:id
+PUT    /api/v1/autoreply/:id                     # the same fields, each optional
+DELETE /api/v1/autoreply/:id
+PUT    /api/v1/autoreply/:id/toggle              # on or off
+```
+
+### Reply Webhook
+
+```bash
+POST /api/v1/autoreply/webhook-reply
+{ "profileId": "profile-123", "webhookUrl": "https://example.com/reply", "enabled": true }
+
+GET  /api/v1/autoreply/webhook-reply/:profileId
+```
+
+MultiWA posts each message no rule answered to the URL:
+
+```json
 {
+  "event": "message.received",
   "profileId": "profile-123",
-  "name": "Price List",
-  "trigger": {
-    "type": "exact",
-    "pattern": "harga|price"
-  },
-  "action": {
-    "type": "send_message",
-    "content": "Here is our price list:\n1. Basic: $10\n2. Pro: $25\n3. Enterprise: $99"
+  "message": {
+    "profileId": "profile-123",
+    "conversationId": "conv-123",
+    "senderJid": "628123456789@s.whatsapp.net",
+    "senderName": "Ana",
+    "messageType": "text",
+    "content": { "text": "Is the store open?" },
+    "timestamp": "2026-12-12T03:00:00.000Z",
+    "isGroup": false,
+    "isNewContact": false
   }
 }
 ```
 
-### Manage Rules
+Answer `200` with `{ "reply": "Open until 9." }` to send that text to the contact. With no `reply`, or an empty one, the message goes on to the AI hook. The answer must come within 10 seconds. The URL passes the webhooks' address check (no private or cloud metadata address unless [`WEBHOOK_ALLOW_PRIVATE_TARGETS`](./18-configuration-reference.md#webhook_allow_private_targets) is `true`), and a redirect is refused.
+
+The request is not signed. For your endpoint to know a request comes from MultiWA, put a secret in the URL's query string: only owners and admins read the URL back.
+
+### AI Hook
 
 ```bash
-# List
-GET    /api/v1/autoreply
+POST /api/v1/autoreply/ai-hook
+{
+  "profileId": "profile-123",
+  "enabled": true,
+  "prompt": "You answer for Example Store. Keep it short and friendly.",
+  "model": "gpt-4o-mini"
+}
 
-# Get one
-GET    /api/v1/autoreply/:id
-
-# Update
-PUT    /api/v1/autoreply/:id
-
-# Delete
-DELETE /api/v1/autoreply/:id
-
-# Toggle active flag
-PUT    /api/v1/autoreply/:id/toggle
+GET  /api/v1/autoreply/ai-hook/:profileId
 ```
+
+The AI hook answers text messages with the server's OpenAI key ([`OPENAI_API_KEY`](./18-configuration-reference.md#openai_api_key); `GET /ai/status` says whether one is set). A profile sets only its prompt and its model. Without them, the hook uses a default customer-service prompt and `gpt-4o-mini`. The customer's name and the chat's last messages follow the prompt. A `POST` sets the whole hook: a prompt or model left out goes back to the default. `provider` can be left out or be `openai`; there is no other.
 
 ### Quick Replies
 
-A separate sub-resource for canned replies surfaced in the Admin UI:
+Saved answers, each with a shortcut unique within its profile, for your client to offer agents while they write:
 
 ```bash
 POST   /api/v1/autoreply/quick-replies
-GET    /api/v1/autoreply/quick-replies
+{ "profileId": "profile-123", "shortcut": "/hours", "title": "Opening hours", "message": "We are open 8 to 9, Monday to Saturday." }
+
+GET    /api/v1/autoreply/quick-replies?profileId=profile-123
 DELETE /api/v1/autoreply/quick-replies/:id
 ```
 
-### Webhook-Driven and AI-Hook Replies
-
-For more advanced setups you can wire an HTTP webhook or an AI hook per profile:
-
-```bash
-POST /api/v1/autoreply/webhook-reply
-GET  /api/v1/autoreply/webhook-reply/:profileId
-
-POST /api/v1/autoreply/ai-hook
-GET  /api/v1/autoreply/ai-hook/:profileId
-```
+A shortcut the profile already has: `409`.
 
 ---
 

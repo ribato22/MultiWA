@@ -16,6 +16,7 @@ export type TenantResource =
   | 'conversation'
   | 'broadcast'
   | 'automation'
+  | 'quickReply'
   | 'template'
   | 'message'
   | 'scheduledMessage'

@@ -1,15 +1,15 @@
 // MultiWA Gateway - Autoreply Service
 // apps/api/src/modules/autoreply/autoreply.service.ts
+//
+// Keyword auto-replies are automation rules named "Autoreply: …". Quick replies are rows of their own. The reply
+// webhook and the AI hook are the profile's bot, kept in its settings JSON; engine-runtime's botReply runs them on a
+// message no rule answered.
 
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
-import { assertWebhookUrlSafe } from '@multiwa/engine-runtime';
-import { CreateAutoreplyDto, UpdateAutoreplyDto, QuickReplyDto } from './dto';
-
-// In-memory storage for quick replies and configs (would be database in production)
-const quickReplies = new Map<string, any[]>();
-const webhookConfigs = new Map<string, any>();
-const aiConfigs = new Map<string, any>();
+import { aiHookOf, replyWebhookOf, type AiHook } from '@multiwa/engine-runtime';
+import { mergeProfileSettings } from '../profiles/profile-settings';
+import { AiHookConfigDto, CreateAutoreplyDto, UpdateAutoreplyDto, QuickReplyDto } from './dto';
 
 @Injectable()
 export class AutoreplyService {
@@ -18,34 +18,24 @@ export class AutoreplyService {
   // ============================================
 
   async createQuickReply(dto: QuickReplyDto) {
-    const replies = quickReplies.get(dto.profileId) || [];
-    const newReply = {
-      id: `qr_${Date.now()}`,
-      profileId: dto.profileId,
-      shortcut: dto.shortcut,
-      title: dto.title,
-      message: dto.message,
-      createdAt: new Date(),
-    };
-    replies.push(newReply);
-    quickReplies.set(dto.profileId, replies);
-    return newReply;
+    try {
+      return await prisma.quickReply.create({
+        data: { profileId: dto.profileId, shortcut: dto.shortcut, title: dto.title, message: dto.message },
+      });
+    } catch (e) {
+      if ((e as { code?: string }).code === 'P2002') throw new ConflictException('The profile already has a quick reply with this shortcut');
+      throw e;
+    }
   }
 
   async listQuickReplies(profileId: string) {
-    return quickReplies.get(profileId) || [];
+    return prisma.quickReply.findMany({ where: { profileId }, orderBy: { shortcut: 'asc' } });
   }
 
   async deleteQuickReply(id: string) {
-    for (const [profileId, replies] of quickReplies.entries()) {
-      const index = replies.findIndex(r => r.id === id);
-      if (index >= 0) {
-        replies.splice(index, 1);
-        quickReplies.set(profileId, replies);
-        return { success: true };
-      }
-    }
-    throw new NotFoundException('Quick reply not found');
+    const { count } = await prisma.quickReply.deleteMany({ where: { id } });
+    if (!count) throw new NotFoundException('Quick reply not found');
+    return { success: true };
   }
 
   // ============================================
@@ -153,166 +143,44 @@ export class AutoreplyService {
   }
 
   // ============================================
-  // Webhook Dynamic Reply
+  // The bot: reply webhook and AI hook
   // ============================================
 
   async configureWebhookReply(profileId: string, webhookUrl: string, enabled: boolean) {
-    const config = {
-      profileId,
-      webhookUrl,
-      enabled,
-      updatedAt: new Date(),
-    };
-    webhookConfigs.set(profileId, config);
-    
-    // Update profile settings
-    await prisma.profile.update({
-      where: { id: profileId },
-      data: { webhookUrl, webhookSecret: config.enabled ? 'auto' : null },
-    });
-    
-    return config;
+    const settings = await mergeProfileSettings(profileId, { replyWebhook: { url: webhookUrl, enabled } });
+    if (!settings) throw new NotFoundException('Profile not found');
+    return { profileId, webhookUrl, enabled };
   }
 
   async getWebhookReply(profileId: string) {
-    const config = webhookConfigs.get(profileId);
-    if (!config) {
-      const profile = await prisma.profile.findUnique({ where: { id: profileId } });
-      return {
-        profileId,
-        webhookUrl: profile?.webhookUrl || null,
-        enabled: !!profile?.webhookUrl,
-      };
-    }
-    return config;
+    const webhook = replyWebhookOf(await this.settingsOf(profileId));
+    return { profileId, webhookUrl: webhook?.url ?? null, enabled: webhook?.enabled ?? false };
   }
 
-  // Process webhook reply (called when message received)
-  async processWebhookReply(profileId: string, message: any): Promise<string | null> {
-    const config = await this.getWebhookReply(profileId);
-    if (!config.enabled || !config.webhookUrl) return null;
-
-    try {
-      const safeUrl = await assertWebhookUrlSafe(config.webhookUrl);
-      const response = await fetch(safeUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          event: 'message.received',
-          profileId,
-          message,
-        }),
-        redirect: 'error',
-        signal: AbortSignal.timeout(30000),
-      });
-
-      if (!response.ok) return null;
-
-      const data = await response.json();
-      return data.reply || null;
-    } catch {
-      return null;
-    }
-  }
-
-  // ============================================
-  // AI Bot Hook
-  // ============================================
-
-  async configureAiHook(profileId: string, provider: string, config: any, enabled: boolean) {
-    const aiConfig = {
-      profileId,
-      provider, // 'openai', 'dialogflow', 'langchain', 'custom'
-      config,   // API keys, model, system prompt, etc
-      enabled,
-      updatedAt: new Date(),
-    };
-    aiConfigs.set(profileId, aiConfig);
-    return { success: true, provider, enabled };
+  /** Sets the whole hook: a prompt or model left out goes back to the server's default. */
+  async configureAiHook(dto: AiHookConfigDto) {
+    const hook: AiHook = { enabled: dto.enabled, ...(dto.prompt ? { prompt: dto.prompt } : {}), ...(dto.model ? { model: dto.model } : {}) };
+    const settings = await mergeProfileSettings(dto.profileId, { aiHook: hook });
+    if (!settings) throw new NotFoundException('Profile not found');
+    return aiHookView(dto.profileId, hook);
   }
 
   async getAiHook(profileId: string) {
-    const config = aiConfigs.get(profileId);
-    if (!config) {
-      return { profileId, provider: null, enabled: false };
-    }
-    // Don't expose API keys
-    return {
-      profileId: config.profileId,
-      provider: config.provider,
-      enabled: config.enabled,
-      hasConfig: !!config.config,
-    };
+    return aiHookView(profileId, aiHookOf(await this.settingsOf(profileId)));
   }
 
-  // Process AI reply (called when message received)
-  async processAiReply(profileId: string, message: string, context?: any): Promise<string | null> {
-    const config = aiConfigs.get(profileId);
-    if (!config?.enabled) return null;
-
-    switch (config.provider) {
-      case 'openai':
-        return this.callOpenAI(config.config, message, context);
-      case 'dialogflow':
-        return this.callDialogflow(config.config, message, context);
-      case 'custom':
-        return this.callCustomAI(config.config, message, context);
-      default:
-        return null;
-    }
-  }
-
-  // OpenAI integration
-  private async callOpenAI(cfg: any, message: string, _context?: any): Promise<string | null> {
-    try {
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${cfg.apiKey}`,
-        },
-        body: JSON.stringify({
-          model: cfg.model || 'gpt-3.5-turbo',
-          messages: [
-            { role: 'system', content: cfg.systemPrompt || 'You are a helpful WhatsApp assistant.' },
-            { role: 'user', content: message },
-          ],
-          max_tokens: cfg.maxTokens || 500,
-        }),
-      });
-
-      const data = await response.json();
-      return data.choices?.[0]?.message?.content || null;
-    } catch {
-      return null;
-    }
-  }
-
-  // Dialogflow integration (not yet implemented)
-  private async callDialogflow(_cfg: any, _message: string, _context?: any): Promise<string | null> {
-    // Dialogflow CX/ES integration can be added here
-    return null;
-  }
-
-  // Custom AI endpoint
-  private async callCustomAI(cfg: any, message: string, context?: any): Promise<string | null> {
-    try {
-      const safeEndpoint = await assertWebhookUrlSafe(cfg.endpoint);
-      const response = await fetch(safeEndpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(cfg.headers || {}),
-        },
-        body: JSON.stringify({ message, context, ...cfg.body }),
-        redirect: 'error',
-        signal: AbortSignal.timeout(30000),
-      });
-
-      const data = await response.json();
-      return data.reply || data.response || data.text || null;
-    } catch {
-      return null;
-    }
+  private async settingsOf(profileId: string): Promise<unknown> {
+    const profile = await prisma.profile.findUnique({ where: { id: profileId }, select: { settings: true } });
+    if (!profile) throw new NotFoundException('Profile not found');
+    return profile.settings;
   }
 }
+
+/** The AI hook as the API shows it. A null prompt or model is the server's default. */
+const aiHookView = (profileId: string, hook: AiHook | null) => ({
+  profileId,
+  provider: 'openai',
+  enabled: hook?.enabled ?? false,
+  prompt: hook?.prompt ?? null,
+  model: hook?.model ?? null,
+});
