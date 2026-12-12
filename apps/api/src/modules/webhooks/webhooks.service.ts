@@ -56,27 +56,6 @@ export class WebhooksService {
     return { success: true };
   }
 
-  // Deliver event to all matching webhooks
-  async deliverEvent(profileId: string, event: string, payload: any) {
-    const webhooks = await prisma.webhook.findMany({
-      where: {
-        profileId,
-        enabled: true,
-        events: { has: event },
-      },
-    });
-
-    const results = await Promise.allSettled(
-      webhooks.map((webhook) => this.sendWebhook(webhook, event, payload))
-    );
-
-    return results.map((result, i) => ({
-      webhookId: webhooks[i].id,
-      success: result.status === 'fulfilled',
-      error: result.status === 'rejected' ? result.reason?.message : null,
-    }));
-  }
-
   // Send webhook with HMAC signature
   private async sendWebhook(webhook: any, event: string, payload: any) {
     const body = JSON.stringify({
