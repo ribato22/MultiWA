@@ -12,8 +12,8 @@ import { RequireTenant } from '../../common/tenant/require-tenant.decorator';
 import { CreateAutoreplyDto, UpdateAutoreplyDto, QuickReplyDto, WebhookReplyConfigDto, AiHookConfigDto } from './dto';
 import { ApiAuthErrors, ApiValidationError, ApiNotFound } from '../../common/decorators/api-responses';
 
-// Quick replies and keyword autoreplies are both persisted as Automation rows,
-// so their :id routes are tenant-checked against the 'automation' resource.
+// Keyword autoreplies are Automation rows, so their :id routes are tenant-checked against the 'automation' resource;
+// quick replies are rows of their own ('quickReply').
 @ApiTags('Autoreply')
 @Controller('autoreply')
 @UseGuards(JwtOrApiKeyGuard, TenantGuard)
@@ -43,7 +43,7 @@ export class AutoreplyController {
 
   @Delete('quick-replies/:id')
   @Roles(...ADMIN_ROLES)
-  @RequireTenant({ from: 'param', key: 'id', resource: 'automation' })
+  @RequireTenant({ from: 'param', key: 'id', resource: 'quickReply' })
   @ApiOperation({ summary: 'Delete quick reply' })
   @ApiNotFound('Quick reply')
   async deleteQuickReply(@Param('id') id: string) {
@@ -127,10 +127,10 @@ export class AutoreplyController {
   @Post('ai-hook')
   @Roles(...ADMIN_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
-  @ApiOperation({ summary: 'Configure AI bot hook (Dialogflow, GPT, etc)' })
+  @ApiOperation({ summary: "Configure the profile's AI hook (the server's OpenAI key; prompt and model per profile)" })
   @ApiValidationError()
   async configureAiHook(@Body() body: AiHookConfigDto) {
-    return this.service.configureAiHook(body.profileId, body.provider, body.config, body.enabled);
+    return this.service.configureAiHook(body);
   }
 
   @Get('ai-hook/:profileId')

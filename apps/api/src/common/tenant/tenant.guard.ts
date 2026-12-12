@@ -94,6 +94,8 @@ export class TenantGuard implements CanActivate {
         return !!(await prisma.broadcast.findFirst({ where: { id, ...viaProfile }, select }));
       case 'automation':
         return !!(await prisma.automation.findFirst({ where: { id, ...viaProfile }, select }));
+      case 'quickReply':
+        return !!(await prisma.quickReply.findFirst({ where: { id, ...viaProfile }, select }));
       case 'template':
         return !!(await prisma.template.findFirst({ where: { id, ...viaProfile }, select }));
       case 'message':

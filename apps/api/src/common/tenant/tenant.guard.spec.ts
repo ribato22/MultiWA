@@ -13,6 +13,7 @@ vi.mock('@multiwa/database', () => ({
     conversation: { findFirst: vi.fn() },
     broadcast: { findFirst: vi.fn() },
     automation: { findFirst: vi.fn() },
+    quickReply: { findFirst: vi.fn() },
     template: { findFirst: vi.fn() },
     message: { findFirst: vi.fn() },
     scheduledMessage: { findFirst: vi.fn() },
@@ -131,6 +132,18 @@ describe('TenantGuard', () => {
     await expect(guard.canActivate(ctx)).resolves.toBe(true);
     expect(prisma.account.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 'a1', workspace: { organizationId: ORG } } }),
+    );
+  });
+
+  it('resolves a quick reply through the profile->org chain', async () => {
+    vi.mocked(prisma.quickReply.findFirst).mockResolvedValue(null);
+    const { guard, ctx } = makeContext(
+      { user: { organizationId: ORG }, params: { id: 'q-other-org' } },
+      [{ from: 'param', key: 'id', resource: 'quickReply' }],
+    );
+    await expect(guard.canActivate(ctx)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.quickReply.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'q-other-org', profile: { workspace: { organizationId: ORG } } } }),
     );
   });
 

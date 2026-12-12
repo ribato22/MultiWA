@@ -28,7 +28,9 @@ Complete documentation of environment variables for MultiWA Gateway.
 | `WWEBJS_MEMORY_LIMIT_MB` | ❌ | `2500` | Memory (MB) above which a profile's Chromium is restarted from its session; `0` = off |
 | `WEBHOOK_TIMEOUT_MS` | ❌ | `30000` | Webhook delivery timeout |
 | `WEBHOOK_LOG_RETENTION_DAYS` | ❌ | `30` | Days of webhook delivery log kept; `0` keeps it all |
-| `WEBHOOK_ALLOW_PRIVATE_TARGETS` | ❌ | `false` | Allow webhook, AI, customer lookup and media URL targets on private networks (SSRF guard) |
+| `WEBHOOK_ALLOW_PRIVATE_TARGETS` | ❌ | `false` | Allow webhook, reply webhook, customer lookup and media URL targets on private networks (SSRF guard) |
+| `OPENAI_API_KEY` | for AI | - | The server's OpenAI key: AI routes, AI Reply actions and the auto-reply AI hook |
+| `OPENAI_BASE_URL` | ❌ | `https://api.openai.com/v1` | An OpenAI-compatible API to use instead |
 | `QUIET_ALARM_ACTIVE_HOURS` | ❌ | `07:00-22:00` | Daily window in which a connected profile's silence counts toward its quiet-profile alarm |
 | `QUIET_ALARM_TIMEZONE` | ❌ | `Asia/Jakarta` | Time zone of that window |
 | `CALL_RING_TIMEOUT_MS` | ❌ | `90000` | A call still ringing after this long is closed as `unknown` |
@@ -351,7 +353,7 @@ time the API deletes the rows older than this. `0` keeps every row.
 ### `WEBHOOK_ALLOW_PRIVATE_TARGETS`
 **Optional** | Boolean | Default: `false`
 
-SSRF guard for tenant-controlled URLs (webhook targets, custom-AI endpoints,
+SSRF guard for tenant-controlled URLs (webhook targets, the auto-reply webhook,
 the customer lookup URL, and the `url` of an image, video, audio or document
 send). By default targets that resolve to loopback, private,
 link-local or reserved addresses are **blocked** (cloud metadata
@@ -373,6 +375,23 @@ only, no redirects, at most 64 MB within 60 s. This server's own uploads
 # Allow webhooks to reach internal services on the same network
 WEBHOOK_ALLOW_PRIVATE_TARGETS=true
 ```
+
+---
+
+## AI
+
+### `OPENAI_API_KEY`
+**Optional** | String | Default: none
+
+The server's OpenAI key. The `/ai` routes, the AI Reply action of automation flows and the auto-reply AI hook
+([12 - Automation](./12-automation.md#ai-hook)) answer with it; a profile sets only the hook's prompt and model.
+Without it they answer nothing, and `GET /ai/status` says so.
+
+### `OPENAI_BASE_URL`
+**Optional** | URL | Default: `https://api.openai.com/v1`
+
+An OpenAI-compatible API (its chat completions endpoint is `<OPENAI_BASE_URL>/chat/completions`). A profile's model
+name must be one it serves.
 
 ---
 

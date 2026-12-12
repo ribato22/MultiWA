@@ -19,6 +19,7 @@ export * from './wa-message-id';
 export * from './system-message';
 export * from './engine-type';
 export * from './inbound-message';
+export * from './bot-reply';
 export * from './engine-lifecycle';
 export * from './connect-watchdog';
 export * from './call-state';

@@ -507,11 +507,13 @@ Owner and admin only, reads included (they carry the signing secret). A key with
 
 ### Auto-reply (`/autoreply`)
 
-Every role lists and reads the rules and the quick replies. Owners and admins create, change, toggle and delete them, configure the two hooks, and read the hooks' settings (`GET /autoreply/webhook-reply/:profileId` and `GET /autoreply/ai-hook/:profileId`).
+Every role lists and reads the rules and the quick replies. Owners and admins create, change, toggle and delete them, configure the two hooks, and read the hooks' settings (`GET /autoreply/webhook-reply/:profileId` and `GET /autoreply/ai-hook/:profileId`); a profile's own settings leave the hooks out.
+
+A message gets one answer at most: the automation rules first; a message none of them answered goes to the reply webhook, then to the AI hook, and the first reply sent ends it. Neither hook answers in a group or in a chat that has an assignee. The AI hook answers text with the server's `OPENAI_API_KEY`; a profile sets its prompt and model. The bodies, the webhook's request and answer, and the defaults are in [12 - Automation](./12-automation.md#auto-reply).
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `POST` | `/autoreply/quick-replies` | Create a quick reply |
+| `POST` | `/autoreply/quick-replies` | Create a quick reply (a shortcut the profile already has: `409`) |
 | `GET` | `/autoreply/quick-replies` | List quick replies |
 | `DELETE` | `/autoreply/quick-replies/:id` | Delete a quick reply |
 | `POST` | `/autoreply` | Create an auto-reply rule |
@@ -520,10 +522,10 @@ Every role lists and reads the rules and the quick replies. Owners and admins cr
 | `PUT` | `/autoreply/:id` | Update rule |
 | `DELETE` | `/autoreply/:id` | Delete rule |
 | `PUT` | `/autoreply/:id/toggle` | Toggle active flag |
-| `POST` | `/autoreply/webhook-reply` | Configure webhook-driven reply |
-| `GET` | `/autoreply/webhook-reply/:profileId` | Get webhook-reply config |
-| `POST` | `/autoreply/ai-hook` | Configure AI-driven reply |
-| `GET` | `/autoreply/ai-hook/:profileId` | Get AI-hook config |
+| `POST` | `/autoreply/webhook-reply` | Set the profile's reply webhook |
+| `GET` | `/autoreply/webhook-reply/:profileId` | Get the reply webhook |
+| `POST` | `/autoreply/ai-hook` | Set the profile's AI hook: on or off, prompt, model |
+| `GET` | `/autoreply/ai-hook/:profileId` | Get the AI hook |
 
 ### AI (`/ai` and `/ai/knowledge`)
 

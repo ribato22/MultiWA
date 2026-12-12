@@ -108,6 +108,9 @@ services:
       WEBHOOK_LOG_RETENTION_DAYS: ${WEBHOOK_LOG_RETENTION_DAYS:-30}
       SEND_TIMEOUT_MS: ${SEND_TIMEOUT_MS:-60000}
       DEFAULT_COUNTRY_CODE: ${DEFAULT_COUNTRY_CODE:-62}
+      # The server's OpenAI key: the AI routes, AI Reply actions and the auto-reply AI hook (docs/18). Unset: no AI.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       WWEBJS_MEMORY_LIMIT_MB: ${WWEBJS_MEMORY_LIMIT_MB:-2500}
       # S3-compatible storage of your own (STORAGE_TYPE=s3): MultiWA bundles none. See docs/18.
       S3_ENDPOINT: ${S3_ENDPOINT:-}
@@ -197,6 +200,9 @@ services:
       WEBHOOK_RETRY_DELAY_MS: ${WEBHOOK_RETRY_DELAY_MS:-30000}
       SEND_TIMEOUT_MS: ${SEND_TIMEOUT_MS:-60000}
       DEFAULT_COUNTRY_CODE: ${DEFAULT_COUNTRY_CODE:-62}
+      # The server's OpenAI key: the AI routes, AI Reply actions and the auto-reply AI hook (docs/18). Unset: no AI.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       WWEBJS_MEMORY_LIMIT_MB: ${WWEBJS_MEMORY_LIMIT_MB:-2500}
       # Per-attempt webhook delivery timeout (read by apps/worker's webhook processor).
       WEBHOOK_TIMEOUT_MS: ${WEBHOOK_TIMEOUT_MS:-30000}

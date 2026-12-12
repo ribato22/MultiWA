@@ -181,6 +181,7 @@ model Profile {
   conversations Conversation[]
   broadcasts    Broadcast[]
   templates     Template[]
+  quickReplies  QuickReply[]
   automations   Automation[]
   webhooks      Webhook[]
   scheduledMessages ScheduledMessage[]
@@ -523,6 +524,22 @@ model Automation {
   profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
 
   @@map("automations")
+}
+
+// A saved answer an agent picks by its shortcut while writing a reply.
+model QuickReply {
+  id        String   @id @default(uuid())
+  profileId String
+  shortcut  String
+  title     String
+  message   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, shortcut])
+  @@map("quick_replies")
 }
 
 // ============================================

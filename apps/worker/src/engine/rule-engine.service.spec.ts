@@ -13,6 +13,8 @@ vi.mock('@multiwa/database', () => {
     automation: { findMany: vi.fn() },
     contact: { findFirst: vi.fn() },
     message: { findMany: vi.fn() },
+    profile: { findUnique: vi.fn() },
+    conversation: { findUnique: vi.fn() },
   };
   return { prisma, createPrismaClient: () => prisma };
 });
@@ -60,6 +62,8 @@ beforeEach(() => {
   vi.mocked(prisma.automation.findMany).mockReset();
   vi.mocked(prisma.contact.findFirst).mockReset().mockResolvedValue(null);
   vi.mocked(prisma.message.findMany).mockReset().mockResolvedValue([]);
+  vi.mocked(prisma.profile.findUnique).mockReset().mockResolvedValue(null);
+  vi.mocked(prisma.conversation.findUnique).mockReset().mockResolvedValue(null);
 });
 
 describe('WorkerRuleEngineService: a text reply that was not sent', () => {
@@ -111,5 +115,35 @@ describe('WorkerRuleEngineService: an automation webhook', () => {
 
     expect(results).toEqual([{ action: 'webhook', success: true, data: { status: 200, ok: true } }]);
     expect(fetchMock).toHaveBeenCalledWith('https://8.8.8.8/hook', expect.objectContaining({ redirect: 'error' }));
+  });
+});
+
+// One answer per message, as in the API's copy (apps/api/src/modules/automation/rule-engine-bot.spec.ts).
+describe("WorkerRuleEngineService: the profile's bot", () => {
+  beforeEach(() => {
+    vi.mocked(prisma.conversation.findUnique).mockResolvedValue({ assignedUserId: null } as any);
+    vi.mocked(prisma.profile.findUnique).mockResolvedValue({ settings: { aiHook: { enabled: true, prompt: 'Be brief.', model: 'gpt-4o' } } } as any);
+  });
+
+  it('never answers a message a rule answered', async () => {
+    runWithAction({ type: 'reply', message: 'Hello!' });
+    const sendText = vi.fn().mockResolvedValue({ success: true });
+
+    const results = await makeEngine(sendText).processMessage(INCOMING);
+
+    expect(results).toEqual([{ action: 'reply', success: true, data: { message: 'Hello!' } }]);
+    expect(sendText).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers one no rule answered with the AI hook's prompt and model", async () => {
+    vi.mocked(prisma.automation.findMany).mockResolvedValue([]);
+    const sendText = vi.fn().mockResolvedValue({ success: true });
+    const engine = makeEngine(sendText);
+
+    const results = await engine.processMessage(INCOMING);
+
+    expect(results).toEqual([expect.objectContaining({ action: 'ai_reply', success: true })]);
+    expect((engine as any).aiService.generateAutoReply).toHaveBeenCalledWith('hi', expect.objectContaining({ customPrompt: 'Be brief.', model: 'gpt-4o' }));
+    expect(sendText).toHaveBeenCalledWith(expect.objectContaining({ text: 'ai text' }));
   });
 });
