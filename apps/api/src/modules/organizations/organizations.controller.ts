@@ -69,4 +69,18 @@ export class OrganizationsController {
   async removeMember(@Request() req: any, @Param('id') memberId: string) {
     return this.service.removeMember(req.user.organizationId, req.user, memberId);
   }
+
+  @Post('members/:id/password-reset')
+  @Roles('owner', 'admin')
+  @ApiOperation({
+    summary: "Make a member's password reset link",
+    description:
+      "Answers `{ token, expiresAt }`. The link `<dashboard>/auth/reset-password#token=<token>` works once, for an hour, and replaces the member's previous one. For a member who gets no email: send it to them yourself.",
+  })
+  @ApiForbiddenResponse({ description: "Requires owner or admin role; only the owner makes an admin's link, and nobody the owner's" })
+  @ApiValidationError()
+  @ApiNotFound('Member')
+  async passwordResetLink(@Request() req: any, @Param('id') memberId: string) {
+    return this.service.passwordResetLink(req.user.organizationId, req.user, memberId);
+  }
 }

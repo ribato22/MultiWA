@@ -126,6 +126,8 @@ The tables below mirror the `@Controller(...)` decorators in `apps/api/src/`. Us
 | `GET` | `/auth/preferences` | Get user preferences |
 | `PATCH` | `/auth/preferences` | Update user preferences |
 | `POST` | `/auth/change-password` | Change the current user's password. Every other session is signed out, refresh tokens included |
+| `POST` | `/auth/forgot-password` | Email a password reset link: `{ "email" }` (public). It answers `{ "email": true }` whether or not the address has an account, and sends an account one email a minute at most. `{ "email": false }`: the server sends no email (no SMTP) |
+| `POST` | `/auth/reset-password` | Set a new password with a reset link: `{ "token", "password" }`, the token after `#token=` in the link and at least 12 characters (public). The link works once, for an hour, and every session of the user is signed out, refresh tokens included. A used, expired or unknown token answers `400` |
 | `DELETE` | `/auth/account` | Delete the current user account (an owner's deletes their organization; the server's owner gets `403` while other organizations use the server) |
 | `POST` | `/auth/2fa/setup` | Begin 2FA enrollment |
 | `POST` | `/auth/2fa/enable` | Confirm and enable 2FA |
@@ -134,6 +136,8 @@ The tables below mirror the `@Controller(...)` decorators in `apps/api/src/`. Us
 | `GET` | `/auth/sessions` | List active sessions |
 | `DELETE` | `/auth/sessions/:id` | Sign a device out: the session, the sessions its sign-in refreshed before, and its refresh tokens |
 | `DELETE` | `/auth/sessions` | Revoke all sessions except current, with their refresh tokens |
+
+**A forgotten password.** The dashboard's "Forgot password?" calls `POST /auth/forgot-password`, and the email links to `<ADMIN_URL>/auth/reset-password#token=…` ([`ADMIN_URL`](<../operations/configuration-reference.md#admin_url>)). Only the token's SHA-256 is stored, and the token rides in the link's fragment, which the browser sends to no server. A server without SMTP sends no email: an owner or admin makes the link in Settings → Team (`POST /organizations/members/:id/password-reset`) and sends it to the person. An owner locked out of such a server makes one on it: see [Troubleshooting](<../operations/deployment-docker.md#troubleshooting>).
 
 ### Health (`/health`)
 
@@ -622,6 +626,7 @@ Owners and admins only.
 | `POST` | `/organizations/members` | Invite a member |
 | `PUT` | `/organizations/members/:id/role` | Change member role |
 | `DELETE` | `/organizations/members/:id` | Remove member |
+| `POST` | `/organizations/members/:id/password-reset` | Make a member's password reset link: `{ "token", "expiresAt" }`. The link, `<dashboard>/auth/reset-password#token=<token>`, works once, for an hour, and replaces the member's previous one. The team rules hold: an admin makes a member's or a viewer's, the owner an admin's too; nobody makes the owner's or their own |
 
 ### Workspaces (`/workspaces`)
 

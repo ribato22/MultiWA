@@ -1,7 +1,8 @@
 // Team rules: an admin adds, changes and removes members and viewers only; making someone admin, changing an admin
 // and removing one are the owner's; nobody changes their own role. The owner stays untouchable (organizations.service.spec).
+// The same rules decide whose password reset link an owner or admin makes.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 
 vi.mock('@multiwa/database', () => ({
   prisma: { user: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() } },
@@ -67,5 +68,29 @@ describe('team rules', () => {
     await expect(service.removeMember('org-1', OWNER, 'u-admin-2')).resolves.toEqual({ success: true });
     expect(users.delete).toHaveBeenCalledTimes(1);
     expect(gateway.disconnectUser.mock.calls).toEqual([['u-admin-2']]); // the refused removal closed no socket
+  });
+
+  it("a reset link: an admin makes a member's, the owner an admin's too; nobody the owner's or their own", async () => {
+    users.findFirst.mockResolvedValueOnce({ id: 'u-member', role: 'member', isActive: true });
+    const link = await service.passwordResetLink('org-1', ADMIN, 'u-member');
+    expect(link).toEqual({ token: expect.stringMatching(/^[\w-]{43}$/), expiresAt: expect.any(Date) });
+    expect(users.update).toHaveBeenCalledWith({
+      where: { id: 'u-member' },
+      data: { passwordResetHash: expect.stringMatching(/^[0-9a-f]{64}$/), passwordResetExpiresAt: link.expiresAt },
+    });
+
+    users.findFirst.mockResolvedValueOnce({ id: 'u-admin-2', role: 'admin', isActive: true });
+    await expect(service.passwordResetLink('org-1', ADMIN, 'u-admin-2')).rejects.toThrow(ForbiddenException);
+    users.findFirst.mockResolvedValueOnce({ id: 'u-admin-2', role: 'admin', isActive: true });
+    await expect(service.passwordResetLink('org-1', OWNER, 'u-admin-2')).resolves.toMatchObject({ token: expect.any(String) });
+    users.findFirst.mockResolvedValueOnce({ id: 'u-owner', role: 'owner', isActive: true });
+    await expect(service.passwordResetLink('org-1', ADMIN, 'u-owner')).rejects.toThrow(ForbiddenException);
+    await expect(service.passwordResetLink('org-1', ADMIN, ADMIN.id)).rejects.toThrow(BadRequestException);
+    users.findFirst.mockResolvedValueOnce({ id: 'u-gone', role: 'member', isActive: false });
+    await expect(service.passwordResetLink('org-1', ADMIN, 'u-gone')).rejects.toThrow(BadRequestException);
+    users.findFirst.mockResolvedValueOnce(null);
+    await expect(service.passwordResetLink('org-1', ADMIN, 'u-elsewhere')).rejects.toThrow(NotFoundException);
+    expect(users.findFirst).toHaveBeenLastCalledWith({ where: { id: 'u-elsewhere', organizationId: 'org-1' } }); // in this organization only
+    expect(users.update).toHaveBeenCalledTimes(2); // the two links made
   });
 });

@@ -115,7 +115,7 @@ describe('signing in with 2FA', () => {
 });
 
 describe('turning 2FA off and new backup codes', () => {
-  const controller = new AuthController(auth, twoFactor as any, {} as any);
+  const controller = new AuthController(auth, twoFactor as any, {} as any, {} as any);
   const req = { user: { id: 'user-1' } };
 
   it('a wrong password changes nothing', async () => {

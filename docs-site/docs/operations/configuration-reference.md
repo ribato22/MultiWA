@@ -23,6 +23,7 @@ Complete documentation of environment variables for MultiWA Gateway.
 | `API_BASE_URL` | ❌ | `http://localhost:<API_PORT>/api/v1` | This API's own base URL, `/api/v1` included. Uploaded files are linked under it, and MultiWA fetches such a link itself when it is sent, so it must reach the API from the server. With `ENGINE_HOST=worker`, give the api and the worker one both reach, such as `http://api:3333/api/v1` |
 | `NODE_ENV` | ❌ | `development` | Environment mode |
 | `CORS_ORIGINS` | ❌ | `http://localhost:3001,http://localhost:3333` (Docker) | Comma-separated allowed origins |
+| `ADMIN_URL` | ❌ | `http://localhost:3001` | The dashboard's address, as people open it: password reset links point at it |
 | `TRUST_PROXY` | ❌ | - (`172.16.0.0/12` in `docker-compose.production.yml`) | Address of the reverse proxy in front of the API, so rate limits and logins see the client's address |
 | `NEXT_PUBLIC_API_URL` | ❌ | `http://localhost:3333` (Docker) | URL the browser uses to reach the API. **Build-time** in the admin image. |
 | `DEFAULT_ENGINE` | ❌ | `whatsapp-web-js` | WhatsApp engine (`whatsapp-web-js` or `baileys`) |
@@ -143,6 +144,11 @@ Port for the NestJS API server. The Docker Compose file overrides this to `3333`
 **Optional** | String | Default: `0.0.0.0`
 
 Host binding for the API server.
+
+### `ADMIN_URL`
+**Optional** | URL | Default: `http://localhost:3001`
+
+The dashboard's address, as people open it, such as `https://wa.example.com`. A password reset link sent by email opens `<ADMIN_URL>/auth/reset-password`, so set it wherever the dashboard is not on `http://localhost:3001`. `docker-compose.production.yml` passes it to the API.
 
 ### `CORS_ORIGINS`
 **Optional** | String (comma-separated)
