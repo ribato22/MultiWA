@@ -47,6 +47,7 @@ test('an agent resolves the open chat, which leaves the list of open chats', asy
   await openChat(page, backend);
   await page.getByRole('button', { name: 'Resolve' }).click();
   await expect(page.getByRole('button', { name: 'Reopen' })).toBeVisible();
+  await expect(page.getByText(/· Resolved$/)).toBeVisible(); // under the chat's name
   expect(sentBody(backend, 'PATCH', '/conversations/conv-1')).toEqual({ status: 'resolved' });
   await expect(row(page, 1)).toHaveCount(0);
   await expect(row(page, 2)).toBeVisible();
@@ -72,6 +73,7 @@ test('an agent assigns the chat to a teammate and snoozes it until tomorrow 08:0
   const until = new Date(snooze.snoozedUntil);
   expect(until.getTime()).toBeGreaterThan(Date.now());
   expect([until.getHours(), until.getMinutes()]).toEqual([8, 0]);
+  await expect(page.getByText(/· Snoozed until /)).toBeVisible();
 });
 
 test('a change made elsewhere moves the chat: one put on pending leaves the open list', async ({ page, backend }) => {

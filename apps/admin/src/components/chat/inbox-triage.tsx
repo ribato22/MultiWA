@@ -27,6 +27,13 @@ const STATUSES: ConversationStatus[] = ['open', 'pending', 'snoozed', 'resolved'
 export const STATUS_LABEL: Record<ConversationStatus, string> = { open: 'Open', pending: 'Pending', snoozed: 'Snoozed', resolved: 'Resolved' };
 const UNASSIGNED = '__unassigned__';
 
+/** The chat's status in words when it is not open, for the line under its name: "Snoozed until …". */
+export function statusNote(c: Conversation): string | null {
+  const status = c.status ?? 'open';
+  if (status === 'open') return null;
+  return status === 'snoozed' && c.snoozedUntil ? `Snoozed until ${formatDateTime(c.snoozedUntil)}` : STATUS_LABEL[status];
+}
+
 /** The list's filters as the API takes them. */
 export const inboxQuery = (status: InboxStatusFilter, assignee: InboxAssigneeFilter) => ({
   status: status === 'all' ? undefined : status,
@@ -48,7 +55,7 @@ export function InboxFilters({ status, assignee, onStatus, onAssignee }: {
   onAssignee: (a: InboxAssigneeFilter) => void;
 }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="mt-3 flex items-center gap-2">
       <Select value={status} onValueChange={(v) => onStatus(v as InboxStatusFilter)}>
         <SelectTrigger className="h-9 w-[132px] shrink-0 text-sm" aria-label="Show chats with status">
           <SelectValue />
@@ -124,7 +131,7 @@ export function ConversationTriage({ conversation, members, agent, onChange }: {
   // The assignee may have left the team since: still shown, by the name the chat carries.
   const listed = members.some((m) => m.id === conversation.assignedUserId);
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2">
+    <div className="flex flex-wrap items-center gap-2 sm:justify-end">
       <Select
         value={conversation.assignedUserId ?? UNASSIGNED}
         disabled={busy}
@@ -183,7 +190,6 @@ export function ConversationTriage({ conversation, members, agent, onChange }: {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {snoozedUntil && <span className="w-full text-right text-xs text-muted-foreground">Snoozed until {snoozedUntil}</span>}
     </div>
   );
 }

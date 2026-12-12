@@ -11,7 +11,7 @@ import { api, Profile, Conversation, type CallRecord, type ConversationTriage as
 import { fromPayload, isCallEntry, mergeTimeline, type CallUpdatePayload } from '@/lib/calls';
 import { canAct, canConfigure, currentUser } from '@/lib/current-user';
 import { CallTimelineRow } from '@/components/calls/call-timeline-row';
-import { ConversationTriage, InboxFilters, STATUS_LABEL, inInbox, inboxQuery, type InboxAssigneeFilter, type InboxMember, type InboxStatusFilter } from '@/components/chat/inbox-triage';
+import { ConversationTriage, InboxFilters, STATUS_LABEL, inInbox, inboxQuery, statusNote, type InboxAssigneeFilter, type InboxMember, type InboxStatusFilter } from '@/components/chat/inbox-triage';
 import { CustomerPanel, phoneOfJid } from '@/components/customers/customer-panel';
 import { formatRelative, formatFull, formatTime, formatDate, formatDateTime, formatDaySeparator, dayBucket } from '@/lib/datetime';
 import { Button } from '@/components/ui/button';
@@ -1036,15 +1036,20 @@ export default function ChatPage() {
                   {getInitials(getDisplayName(selectedConversation))}
                 </AvatarFallback>
               </Avatar>
-              <div className="flex-1">
-                <h3 className="font-semibold text-foreground">
+              <div className="min-w-0 flex-1">
+                <h3 className="truncate font-semibold text-foreground">
                   {getDisplayName(selectedConversation)}
                 </h3>
-                <p className="text-xs text-muted-foreground">
+                <p className="truncate text-xs text-muted-foreground">
                   {formatPhone(selectedConversation.jid || selectedConversation.contactId)}
+                  {/* A viewer reads the status beside the assignee instead. */}
+                  {agent && statusNote(selectedConversation) && ` · ${statusNote(selectedConversation)}`}
                 </p>
               </div>
-              <ConversationTriage conversation={selectedConversation} members={members} agent={agent} onChange={applyTriage} />
+              {/* A line of its own under the name on a phone, so the menu stays beside the name. */}
+              <div className="order-last w-full sm:order-none sm:w-auto">
+                <ConversationTriage conversation={selectedConversation} members={members} agent={agent} onChange={applyTriage} />
+              </div>
               <div className="relative">
                 <Button variant="ghost" size="sm" onClick={() => setShowThreeDotMenu(!showThreeDotMenu)} aria-label="More options">
                   <MoreVertical className="w-5 h-5" aria-hidden="true" />
