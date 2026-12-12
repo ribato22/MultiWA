@@ -48,7 +48,7 @@ async function refusal(content: Parameters<typeof resolveOutboundMedia>[0]): Pro
   throw new Error('expected the media URL to be refused');
 }
 
-const ENV = ['WEBHOOK_ALLOW_PRIVATE_TARGETS', 'API_BASE_URL', 'API_HOST', 'API_PORT', 'S3_PUBLIC_URL', 'S3_ENDPOINT'] as const;
+const ENV = ['WEBHOOK_ALLOW_PRIVATE_TARGETS', 'API_BASE_URL', 'API_HOST', 'API_PORT', 'S3_PUBLIC_URL', 'S3_ENDPOINT', 'MEDIA_ALLOW_PRIVATE_TARGETS'] as const;
 
 describe("this API's own base URL", () => {
   it('is API_BASE_URL, else where main.ts listens, with /api/v1 where the routes are', () => {
@@ -82,12 +82,20 @@ describe('a media URL in a send', () => {
     expect(await refusal({ url: 'http://169.254.169.254/latest/meta-data/' })).toMatchObject({ status: 400, error: 'MEDIA_URL_REFUSED' });
   });
 
-  it('is downloaded from a private host when private targets are allowed', async () => {
+  it('is refused from a private host when only webhooks may reach private targets', async () => {
+    // Any member can send media: with the webhooks' flag, any member could read the private network into a chat.
+    process.env.WEBHOOK_ALLOW_PRIVATE_TARGETS = 'true';
+    expect(await refusal({ url: `${v4.base}/media/photo.png` })).toMatchObject({ status: 400, error: 'MEDIA_URL_REFUSED' });
+  });
+
+  it('is downloaded from a private host when MEDIA_ALLOW_PRIVATE_TARGETS=true', async () => {
     const v6 = await mediaHost('::1');
     try {
-      process.env.WEBHOOK_ALLOW_PRIVATE_TARGETS = 'true';
+      process.env.MEDIA_ALLOW_PRIVATE_TARGETS = 'true';
       const out = await resolveOutboundMedia({ url: `${v6.base}/media/photo.png`, caption: 'hi' });
       expect(out).toEqual({ caption: 'hi', base64: PNG.toString('base64'), mimetype: 'image/png', filename: 'photo.png' });
+      // Metadata stays out of reach even then.
+      expect(await refusal({ url: 'http://169.254.170.2/v2/credentials' })).toMatchObject({ status: 400, error: 'MEDIA_URL_REFUSED' });
     } finally {
       v6.server.close();
     }

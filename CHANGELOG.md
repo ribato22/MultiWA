@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Tenant URLs are checked on the address MultiWA connects to.** The SSRF guard resolved a URL's host and checked the addresses, and the request then resolved it again, so a name that answered differently the second time (DNS rebinding) reached an internal address. Webhooks, the reply webhook, the customer lookup, automation webhook actions, media URLs and web push now connect only to an address that passes the guard, and never follow a redirect. Link-local addresses (cloud metadata), `100.100.100.200`, and IPv6 forms of a blocked IPv4 address (NAT64, 6to4, IPv4-mapped) are always refused.
+- **Media URLs have their own switch.** `WEBHOOK_ALLOW_PRIVATE_TARGETS=true` also let any member, or any key with `messages:write`, send a file from a private address into a chat. Media URLs now need `MEDIA_ALLOW_PRIVATE_TARGETS=true` for that; this server's own uploads, and files sent as `base64`, need nothing.
 - **A tenant's regex cannot stall the server.** A regex trigger runs on every incoming message, in the process that hosts every WhatsApp session, so a pattern that backtracks for very long (`^(a+)+$` takes over a second on 30 characters) stalled them all for every sender. The API now refuses a pattern that repeats a repetition, or is longer than 200 characters, with `400` and the reason. A pattern saved before matches nothing, and only the first 4,096 characters of a message are tested. A bulk message's variable names are no longer read as patterns.
 
 ## [2.3.0] - 2026-12-12

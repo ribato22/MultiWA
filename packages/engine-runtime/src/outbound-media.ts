@@ -6,13 +6,16 @@
 // any URL from the server, following redirects with no size or time limit, and
 // Baileys reads a value that is not http(s) as a path on the server's disk.
 //
-// The URL must be http(s) and pass the webhooks' SSRF rule (WEBHOOK_ALLOW_PRIVATE_TARGETS
-// included). The exception is a URL of this server's own uploads, which may sit on a
-// private host: the S3 bucket, or the API's /uploads/file/. A redirect is not followed,
-// and the body is read up to MAX_MEDIA_BYTES within MEDIA_TIMEOUT_MS.
+// The URL must be http(s) and pass the SSRF rule, checked again on the address dialed
+// (safeFetch). Private addresses are refused unless MEDIA_ALLOW_PRIVATE_TARGETS=true, whatever
+// WEBHOOK_ALLOW_PRIVATE_TARGETS says: any member can send media, so with that flag any
+// member could read the private network into a chat. The exception is a URL of this
+// server's own uploads, which may sit on a private host: the S3 bucket, or the API's
+// /uploads/file/. A redirect is not followed, and the body is read up to MAX_MEDIA_BYTES
+// within MEDIA_TIMEOUT_MS.
 
 import { HttpException, HttpStatus } from '@nestjs/common';
-import { assertWebhookUrlSafe } from './webhook-safety';
+import { safeFetch, WebhookUrlError } from './webhook-safety';
 
 /** Larger than any upload MultiWA takes (16 MB media, 20 MB documents), and still bounded. */
 export const MAX_MEDIA_BYTES = 64 * 1024 * 1024;
@@ -88,22 +91,16 @@ export async function resolveOutboundMedia(content: OutboundMedia): Promise<Outb
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw refused('Media URL must be http or https');
 
-  let target: string;
-  if (ownUploadPrefixes().some((prefix) => url.href.startsWith(prefix))) {
-    // The browser reaches MinIO on localhost:9000; this server reaches it over the Docker network.
-    target = url.href.replace('://localhost:9000', '://minio:9000').replace('://127.0.0.1:9000', '://minio:9000');
-  } else {
-    try {
-      target = await assertWebhookUrlSafe(url.href);
-    } catch {
-      throw refused('Media URL host does not resolve, or resolves to an address MultiWA does not fetch');
-    }
-  }
-
+  const own = ownUploadPrefixes().some((prefix) => url.href.startsWith(prefix));
+  const signal = AbortSignal.timeout(MEDIA_TIMEOUT_MS);
   let res: Response;
   try {
-    res = await fetch(target, { redirect: 'manual', signal: AbortSignal.timeout(MEDIA_TIMEOUT_MS) });
+    res = own
+      ? // The browser reaches MinIO on localhost:9000; this server reaches it over the Docker network.
+        await fetch(url.href.replace('://localhost:9000', '://minio:9000').replace('://127.0.0.1:9000', '://minio:9000'), { redirect: 'manual', signal })
+      : await safeFetch(url.href, { redirect: 'manual', signal }, { allowPrivate: process.env.MEDIA_ALLOW_PRIVATE_TARGETS === 'true' });
   } catch (e) {
+    if (e instanceof WebhookUrlError) throw refused('Media URL host does not resolve, or resolves to an address MultiWA does not fetch');
     throw unavailable((e as Error).name === 'TimeoutError' ? 'Media URL timed out' : 'Media URL could not be reached');
   }
   if (res.status !== 200) {

@@ -4,6 +4,12 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
+// safeFetch's check on the address dialed has its own spec (safe-fetch.spec.ts); here the URL check runs, and the
+// stubbed global fetch answers.
+vi.mock('../../../../../packages/engine-runtime/src/webhook-safety', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@multiwa/engine-runtime')>();
+  return { ...real, safeFetch: async (url: string, init?: RequestInit, opts?: { allowPrivate?: boolean }) => fetch(await real.assertWebhookUrlSafe(url, opts), init) };
+});
 vi.mock('@multiwa/database', () => ({
   prisma: {
     profile: { findUnique: vi.fn() },

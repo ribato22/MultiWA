@@ -5,7 +5,7 @@
 // unavailable: a part of the wrong type, a text or a list past its limit. Every part is optional, `null` counts as
 // absent, and unknown keys are dropped.
 
-import { assertWebhookUrlSafe, readCapped } from '@multiwa/engine-runtime';
+import { assertWebhookUrlSafe, readCapped, safeFetch, WebhookUrlError } from '@multiwa/engine-runtime';
 import type { LookupData, LookupField, LookupSection } from './customers.types';
 import { API_VERSION } from '../../version';
 
@@ -95,7 +95,7 @@ export async function fetchLookup(target: LookupTarget, externalId: string): Pro
   const signal = AbortSignal.timeout(target.timeoutMs);
   let status: number | null = null;
   try {
-    const res = await fetch(url, { headers, redirect: 'manual', signal });
+    const res = await safeFetch(url.href, { headers, redirect: 'manual', signal });
     status = res.status;
     if (res.status !== 200) {
       await res.body?.cancel().catch(() => undefined);
@@ -111,7 +111,8 @@ export async function fetchLookup(target: LookupTarget, externalId: string): Pro
     }
     const data = parseLookupBody(json);
     return data ? outcome('ok', 200, data) : outcome('unavailable', 200, null, 'invalid_body');
-  } catch {
+  } catch (e) {
+    if (e instanceof WebhookUrlError) return outcome('unavailable', null, null, 'refused'); // blocked on the address dialed
     return outcome('unavailable', status, null, signal.aborted ? 'timeout' : 'network');
   }
 }
