@@ -21,7 +21,7 @@ vi.mock('@multiwa/database', () => ({
     message: { create: vi.fn(), update: vi.fn(), findMany: vi.fn() },
     $executeRaw: vi.fn(),
     scheduledMessage: { findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
-    automation: { findMany: vi.fn() },
+    automation: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
     contact: { findFirst: vi.fn() },
   },
 }));
@@ -103,6 +103,7 @@ describe('an automation text reply whose send comes back { success: false }', ()
     profileId: 'p1',
     conversationId: 'c1',
     senderJid: '628123456789@s.whatsapp.net',
+    senderName: 'Ana',
     messageType: 'text',
     content: { text: 'hi' },
     timestamp: new Date(),
@@ -114,16 +115,11 @@ describe('an automation text reply whose send comes back { success: false }', ()
     vi.mocked(prisma.automation.findMany).mockResolvedValue([
       { id: 'a1', triggerType: 'all', triggerConfig: {}, conditions: [], actions: [action] },
     ] as any);
-    const automationService = {
-      checkCooldown: vi.fn().mockResolvedValue(true),
-      checkDailyLimit: vi.fn().mockResolvedValue(true),
-      incrementTrigger: vi.fn().mockResolvedValue(undefined),
-    };
     const aiService = {
       isConfigured: vi.fn().mockReturnValue(true),
       generateAutoReply: vi.fn().mockResolvedValue({ success: true, content: 'ai text' }),
     };
-    return new RuleEngineService(automationService as any, makeService() as any, aiService as any, {} as any);
+    return new RuleEngineService(makeService() as any, aiService as any, {} as any);
   }
 
   it('reply reports the failure, not success', async () => {
