@@ -495,6 +495,8 @@ A customer is an ID in the organization's own system, linked to WhatsApp numbers
 
 ### Templates (`/templates`)
 
+A profile's template names are unique: a create, a rename or a duplicate to a name in use answers `409`.
+
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `POST` | `/templates` | Create template |
@@ -503,7 +505,7 @@ A customer is an ID in the organization's own system, linked to WhatsApp numbers
 | `PUT` | `/templates/:id` | Update template |
 | `DELETE` | `/templates/:id` | Delete template |
 | `POST` | `/templates/:id/preview` | Render preview with variables |
-| `POST` | `/templates/:id/duplicate` | Duplicate template |
+| `POST` | `/templates/:id/duplicate` | Duplicate template under `name` |
 
 ### Webhooks (`/webhooks`)
 
@@ -656,7 +658,7 @@ Every role reads. Owners and admins create, change and delete workspaces.
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/workspaces` | List workspaces |
-| `POST` | `/workspaces` | Create workspace |
+| `POST` | `/workspaces` | Create workspace: `name`, and a `slug`, made from the name when omitted (`409` when the organization uses it) |
 | `GET` | `/workspaces/:id` | Get workspace |
 | `PUT` | `/workspaces/:id` | Update workspace |
 | `DELETE` | `/workspaces/:id` | Delete workspace |

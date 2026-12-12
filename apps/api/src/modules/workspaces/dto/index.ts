@@ -1,17 +1,17 @@
 // MultiWA Gateway - Workspaces DTOs
 // apps/api/src/modules/workspaces/dto/index.ts
 //
-// Replaces `@Body() dto: any`. All-optional + typed (no client-breakage). The
-// organizationId is taken from the authenticated principal in the controller.
+// Replaces `@Body() dto: any`. Typed, and optional but for a new workspace's name, without which a create always
+// failed. The organizationId is taken from the authenticated principal in the controller.
 
-import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class CreateWorkspaceDto {
-  @ApiPropertyOptional({ example: 'Marketing' })
-  @IsOptional()
+  @ApiProperty({ example: 'Marketing' })
   @IsString()
-  name?: string;
+  @IsNotEmpty()
+  name: string;
 
   @ApiPropertyOptional({ example: 'marketing', description: 'URL slug (auto-generated from name if omitted)' })
   @IsOptional()
