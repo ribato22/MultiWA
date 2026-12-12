@@ -522,10 +522,16 @@ importers:
       nodemailer:
         specifier: ^10.6.3
         version: 10.6.3
+      qrcode:
+        specifier: ^1.5.4
+        version: 1.5.4
       web-push:
         specifier: ^3.6.7
         version: 3.6.7
     devDependencies:
+      '@types/qrcode':
+        specifier: ^1.5.6
+        version: 1.5.6
       '@types/web-push':
         specifier: ^3.6.4
         version: 3.6.4

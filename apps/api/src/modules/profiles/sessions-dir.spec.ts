@@ -20,12 +20,12 @@ describe('sessionsDir', () => {
     expect(sessionsDir()).toBe('./sessions');
   });
 
-  it.each(['apps/api/src/modules/profiles/engine-manager.service.ts', 'apps/worker/src/engine/engine-manager.service.ts'])(
+  it.each(['packages/engine-runtime/src/engine-manager.ts'])(
     '%s looks for the sessions where it writes them: through sessionsDir, with no default of its own',
     (file) => {
       const source = readFileSync(path.join(REPO_ROOT, file), 'utf8');
       expect(source).not.toMatch(/process\.env\.SESSIONS_DIR/);
-      expect(source.match(/sessionsDir\(\)/g)).toHaveLength(3); // hasValidSession, autoReconnectProfiles, createEngine
+      expect(source.match(/sessionsDir\(\)/g)).toHaveLength(3); // hasValidSession, onModuleInit, connectProfile
     },
   );
 });
