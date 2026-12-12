@@ -21,10 +21,9 @@ import { WorkerEngineModule } from './engine/worker-engine.module';
 import { EngineManagerService } from './engine/engine-manager.service';
 import { WorkerMessagesService } from './engine/messages.service';
 import { EngineCommandProcessor } from './engine/engine-command-processor';
-import { MessageProcessor } from './processors/message.processor';
-import { AutomationProcessor } from './processors/automation.processor';
 import { WebhookProcessor, webhookDeliveriesTotal } from './processors/webhook.processor';
 import { ScheduledProcessor } from './processors/scheduled.processor';
+import { QUEUES } from './queues';
 
 // Nest application context + workers hosting the engine runtime (ENGINE_HOST=worker).
 let nestApp: INestApplicationContext | undefined;
@@ -58,8 +57,6 @@ const connection = new Redis(process.env.REDIS_URL || 'redis://localhost:6379', 
 });
 
 // Initialize processors
-const messageProcessor = new MessageProcessor();
-const automationProcessor = new AutomationProcessor();
 const webhookProcessor = new WebhookProcessor();
 const scheduledProcessor = new ScheduledProcessor();
 
@@ -70,18 +67,6 @@ const SCHEDULED_JOB_SCHEDULER_ID = 'check-scheduled-messages';
 const scheduledQueue = new Queue('scheduled', { connection });
 
 // Workers
-const messageWorker = new Worker(
-  'messages',
-  async (job) => messageProcessor.process(job),
-  { connection, concurrency: 10 }
-);
-
-const automationWorker = new Worker(
-  'automation',
-  async (job) => automationProcessor.process(job),
-  { connection, concurrency: 5 }
-);
-
 const webhookWorker = new Worker(
   'webhooks',
   async (job) => webhookProcessor.process(job),
@@ -111,12 +96,9 @@ sendGateRejections.on('rejected', (reason: string) => sendGateRejectionsTotal.in
 
 // Lightweight Queue handles used only to read job counts on scrape (share the
 // worker's Redis connection; getJobCounts is read-only).
-const metricsQueues: Record<string, Queue> = {
-  messages: new Queue('messages', { connection }),
-  automation: new Queue('automation', { connection }),
-  webhooks: new Queue('webhooks', { connection }),
-  scheduled: scheduledQueue,
-};
+const metricsQueues: Record<string, Queue> = Object.fromEntries(
+  QUEUES.map((name) => [name, name === 'scheduled' ? scheduledQueue : new Queue(name, { connection })]),
+);
 new Gauge({
   name: 'multiwa_bullmq_jobs',
   help: 'BullMQ job counts by queue and state',
@@ -163,24 +145,6 @@ healthServer.on('error', (err) => logger.error({ error: err.message }, 'Health s
 healthServer.listen(HEALTH_PORT, () => logger.info(`❤️  Worker health + metrics on :${HEALTH_PORT} (/, /metrics)`));
 
 // Event handlers
-messageWorker.on('completed', (job) => {
-  logger.info({ jobId: job.id, queue: 'messages' }, 'Job completed');
-});
-
-messageWorker.on('failed', (job, err) => {
-  logger.error({ jobId: job?.id, queue: 'messages', error: err.message }, 'Job failed');
-  reportFinalFailure('messages', job, err);
-});
-
-automationWorker.on('completed', (job) => {
-  logger.info({ jobId: job.id, queue: 'automation' }, 'Job completed');
-});
-
-automationWorker.on('failed', (job, err) => {
-  logger.error({ jobId: job?.id, queue: 'automation', error: err.message }, 'Job failed');
-  reportFinalFailure('automation', job, err);
-});
-
 webhookWorker.on('completed', (job) => {
   logger.debug({ jobId: job.id, queue: 'webhooks' }, 'Webhook delivered');
 });
@@ -246,15 +210,10 @@ const shutdown = async () => {
   logger.info('Shutting down workers...');
   healthServer.close();
   await Promise.all([
-    messageWorker.close(),
-    automationWorker.close(),
     webhookWorker.close(),
     scheduledWorker.close(),
-    scheduledQueue.close(),
-    // Metrics-only queue handles (scheduledQueue is closed above).
-    metricsQueues.messages.close(),
-    metricsQueues.automation.close(),
-    metricsQueues.webhooks.close(),
+    // The metrics handles, scheduledQueue among them.
+    ...Object.values(metricsQueues).map((q) => q.close()),
   ]);
   if (engineCommandWorker) await engineCommandWorker.close();
   if (outboundSendWorker) await outboundSendWorker.close();
@@ -322,8 +281,6 @@ const start = async () => {
   await setupScheduledJobs();
 
   logger.info('🚀 Workers started');
-  logger.info('📨 Message queue: concurrency 10');
-  logger.info('🤖 Automation queue: concurrency 5');
   logger.info('🔔 Webhook queue: concurrency 20');
   logger.info('📅 Scheduled queue: concurrency 1');
 };

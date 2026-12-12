@@ -26,6 +26,9 @@
 #   multiwa_webhook_deliveries_total{outcome}         counter (worker)
 #   multiwa_disk_available_bytes{dir}                 gauge (api)
 #   multiwa_disk_size_bytes{dir}                      gauge (api)
+#   multiwa_dependency_up{dependency}                 gauge (api: postgres, redis)
+#   multiwa_redis_memory_bytes{kind}                  gauge (api: used, max)
+#   multiwa_bullmq_jobs{queue,state}                  gauge (worker)
 #   up{job}                              Prometheus target health
 
 groups:
@@ -45,7 +48,7 @@ groups:
         labels: { severity: critical }
         annotations:
           summary: "MultiWA worker is down"
-          description: "The multiwa-worker scrape target has been unreachable for over 2 minutes; queued jobs (webhooks, broadcasts, automations) are not being processed."
+          description: "The multiwa-worker scrape target has been unreachable for over 2 minutes; webhooks are not delivered, nor, with ENGINE_HOST=worker, queued sends and the engines' work."
 
       # A full disk stopped MultiWA more than once: the sessions, the uploads and the database stopped writing, and the
       # profiles looked disconnected. One alert per directory the API writes to, while there is still room to act.
@@ -56,6 +59,43 @@ groups:
         annotations:
           summary: "The disk of the api's {{ $labels.dir }} directory is almost full"
           description: "{{ $value | humanizePercentage }} of its filesystem is free. With none, the WhatsApp sessions, uploads and call recordings fail, and the database too when it shares the disk. Look for Chrome caches in the sessions, old backups, and call recordings."
+
+  - name: multiwa-dependencies
+    rules:
+      # The API reaches PostgreSQL and Redis at each scrape. Without PostgreSQL nothing is stored; without Redis no
+      # webhook or queued send is added, and the worker has nothing to run.
+      - alert: MultiWADependencyDown
+        expr: multiwa_dependency_up == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "The API cannot reach {{ $labels.dependency }}"
+          description: "{{ $labels.dependency }} has not answered the API's check for over 2 minutes. Look at its container's logs and the disk it writes to."
+
+      # At maxmemory with noeviction (the production compose file), Redis refuses every write: no webhook or queued send
+      # is added, and the jobs it holds are kept. A limit of 0 is none.
+      - alert: MultiWARedisMemoryAlmostFull
+        expr: multiwa_redis_memory_bytes{kind="used"} / ignoring(kind) (multiwa_redis_memory_bytes{kind="max"} > 0) > 0.9
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Redis is near its memory limit"
+          description: "Redis uses {{ $value | humanizePercentage }} of its maxmemory. At the limit it refuses every write, so no webhook or queued send is added. Look for a queue that piles up, or raise REDIS_MAXMEMORY."
+
+      # Jobs wait for 15 minutes and none runs: nothing takes the queue. BullMQ 6 once parked the worker this way after
+      # a Redis outage, silently, with the worker still up. A queue at work has a job active while others wait (a send
+      # the send gate holds back stays active), so a busy queue does not fire it. Each check looks back 5 minutes and
+      # must hold for 10 more. The counts come from Redis, so every worker reports the same ones: "by (queue)" makes
+      # one alert of them.
+      - alert: MultiWAQueueStalled
+        expr: |
+          min by (queue) (min_over_time(multiwa_bullmq_jobs{state="waiting"}[5m])) > 0
+            unless on(queue) max by (queue) (max_over_time(multiwa_bullmq_jobs{state="active"}[5m])) > 0
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: "Nothing takes the {{ $labels.queue }} queue"
+          description: "At least {{ $value }} jobs have waited in {{ $labels.queue }} for 15 minutes, and none ran. Restart the process that runs the queue: the worker, or for outbound-send with ENGINE_HOST=api, the api."
 
   - name: multiwa-whatsapp
     rules:
