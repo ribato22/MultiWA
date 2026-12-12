@@ -284,6 +284,25 @@ describe('ConversationsService', () => {
     });
   });
 
+  describe('archive and unarchive', () => {
+    it("keep the rest of the chat's metadata: its @lid number, which the send gate reads, pin and mute", async () => {
+      const metadata = { lidJid: '123456789@lid', lidResolved: true, isPinned: true, isMuted: true };
+      vi.mocked(prisma.conversation.findUnique).mockResolvedValue({ metadata } as any);
+      const service = makeService();
+
+      await service.archive('c1');
+      expect(prisma.conversation.update).toHaveBeenLastCalledWith({ where: { id: 'c1' }, data: { metadata: { ...metadata, archived: true } } });
+      await service.unarchive('c1');
+      expect(prisma.conversation.update).toHaveBeenLastCalledWith({ where: { id: 'c1' }, data: { metadata: { ...metadata, archived: false } } });
+    });
+
+    it('a chat that is not there: 404', async () => {
+      vi.mocked(prisma.conversation.findUnique).mockResolvedValue(null);
+
+      await expect(makeService().archive('gone')).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
   describe('findOne (not-found + ordering)', () => {
     it('throws NotFoundException when the conversation is missing', async () => {
       vi.mocked(prisma.conversation.findUnique).mockResolvedValueOnce(null as any);

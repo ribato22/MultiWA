@@ -317,20 +317,24 @@ export class ConversationsService {
 
   // Archive conversation
   async archive(id: string) {
-    await prisma.conversation.update({
-      where: { id },
-      data: { metadata: { archived: true } },
-    });
+    await this.mergeMetadata(id, { archived: true });
     return { success: true };
   }
 
   // Unarchive conversation
   async unarchive(id: string) {
+    await this.mergeMetadata(id, { archived: false });
+    return { success: true };
+  }
+
+  /** Sets keys of the chat's metadata and keeps the rest: its @lid number, which the send gate reads, pin and mute. */
+  private async mergeMetadata(id: string, patch: Record<string, boolean>) {
+    const conversation = await prisma.conversation.findUnique({ where: { id }, select: { metadata: true } });
+    if (!conversation) throw new NotFoundException('Conversation not found');
     await prisma.conversation.update({
       where: { id },
-      data: { metadata: { archived: false } },
+      data: { metadata: { ...((conversation.metadata as Record<string, any>) || {}), ...patch } },
     });
-    return { success: true };
   }
 
   // Toggle mute conversation
