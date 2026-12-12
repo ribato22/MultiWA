@@ -70,17 +70,23 @@ test('an agent assigns the chat to a teammate and snoozes it until tomorrow 08:0
   await expect.poll(() => backend.requests.filter((r) => r.method === 'PATCH').length).toBe(2);
   const snooze = JSON.parse(backend.requests.filter((r) => r.method === 'PATCH')[1].body!.toString());
   expect(snooze.status).toBe('snoozed');
-  const until = new Date(snooze.snoozedUntil);
-  expect(until.getTime()).toBeGreaterThan(Date.now());
-  expect([until.getHours(), until.getMinutes()]).toEqual([8, 0]);
+  expect(new Date(snooze.snoozedUntil).getTime()).toBeGreaterThan(Date.now());
+  // 08:00 where the browser is: its time zone is not this process's.
+  const hhmm = await page.evaluate((iso) => [new Date(iso).getHours(), new Date(iso).getMinutes()], snooze.snoozedUntil);
+  expect(hhmm).toEqual([8, 0]);
   await expect(page.getByText(/· Snoozed until /)).toBeVisible();
 });
 
 test('a change made elsewhere moves the chat: one put on pending leaves the open list', async ({ page, backend }) => {
   await openChat(page, backend);
+  await expect.poll(() => backend.joined).toContain(PROFILE.id);
+  // The page reads the list again after each update: the API answers it as it is by then.
+  const mia = { assignedUserId: MIA.id, assignedUser: { id: MIA.id, name: MIA.name } };
+  backend.route(get('/conversations', { conversations: [chat(1)], total: 1 }));
   backend.emitToProfile(PROFILE.id, 'conversation:update', triage('conv-2', { status: 'pending' }));
   await expect(row(page, 2)).toHaveCount(0);
-  backend.emitToProfile(PROFILE.id, 'conversation:update', triage('conv-1', { assignedUserId: MIA.id, assignedUser: { id: MIA.id, name: MIA.name } }));
+  backend.route(get('/conversations', { conversations: [chat(1, mia)], total: 1 }));
+  backend.emitToProfile(PROFILE.id, 'conversation:update', triage('conv-1', mia));
   await expect(page.getByRole('combobox', { name: 'Assignee' })).toHaveText('Mia Member');
 });
 
