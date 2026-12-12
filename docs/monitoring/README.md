@@ -38,13 +38,14 @@ histogram_quantile(0.95, sum by (le, route) (rate(http_request_duration_seconds_
 
 ## Domain metrics (API)
 
-Emitted off the internal event bus by a listener (never on the send hot path).
+The send counters come off the internal event bus (never on the send hot path), in the process that hosts the engine: the API, or the worker with `ENGINE_HOST=worker`. The profile gauges read each profile's status from the database at each scrape, so they hold wherever the engine runs.
 
 | Metric | Type | Labels | Meaning |
 |---|---|---|---|
 | `multiwa_messages_sent_total` | counter | `type` | messages sent OK, by message type |
 | `multiwa_messages_failed_total` | counter | `type` | message sends that failed, by type |
-| `multiwa_connected_profiles` | gauge | — | connected WhatsApp profiles (resynced from the DB at startup, then adjusted by connection events — approximate) |
+| `multiwa_connected_profiles` | gauge | — | connected WhatsApp profiles |
+| `multiwa_profile_connected` | gauge | `profile` | each profile, by id: 1 while it is connected, 0 while it is not |
 
 ```promql
 # Send failure ratio
@@ -162,6 +163,7 @@ actually took MultiWA down and were invisible until a human noticed:
 | `MultiWARedisMemoryAlmostFull` | Redis uses over 90% of its `maxmemory` for 5m; at the limit it refuses writes | warning |
 | `MultiWAQueueStalled` | jobs have waited in a queue for 15m and none ran | critical |
 | `WhatsAppAllProfilesDisconnected` | `multiwa_connected_profiles == 0` for 3m | critical |
+| `WhatsAppProfileDisconnected` | a profile connected in the last 6 hours has been disconnected for 10m; it clears when the profile reconnects, or 6 hours after the drop. The sample Alertmanager config holds it back while every profile is down | warning |
 | `WhatsAppSendingStalled` | a profile is connected, and for 15m every send tried **fails or times out** while none goes out (the "sending dead" incident); a quiet spell with nothing to send does not fire it | critical |
 | `WhatsAppHighSendFailureRate` | send failure ratio > 20% for 10m (3 failures, below 10 sends in 10m) | warning |
 | `WhatsAppSendsRefused` | the send gate refused a send for a daily cap or the cold circuit (any, in 15m) | warning |

@@ -13,7 +13,6 @@ import { ALL_APP_EVENTS } from '@multiwa/core';
 const makeMetrics = () => ({
   messagesSentTotal: { inc: vi.fn() },
   messagesFailedTotal: { inc: vi.fn() },
-  connectedProfiles: { inc: vi.fn(), dec: vi.fn(), set: vi.fn() },
   engineGroupFetchTotal: { inc: vi.fn() },
   engineAckDroppedTotal: { inc: vi.fn() },
 });

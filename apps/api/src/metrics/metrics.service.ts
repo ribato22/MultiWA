@@ -44,9 +44,6 @@ export class MetricsService {
   // Sends the send gate stopped, by its error code (SEND_GATE_REJECTIONS): a daily cap, the cold circuit, a repeated
   // reply, or SEND_TIMEOUT. Counted where the gate runs: here when the API hosts the engine.
   readonly sendGateRejectionsTotal: Counter<'reason'>;
-  // Approximate live count of connected WhatsApp profiles: resynced from the DB at
-  // startup, then adjusted by connection.ready / connection.disconnected events.
-  readonly connectedProfiles: Gauge;
 
   // Engine-degradation probes. Both failures behind the 2026-07-30 incident were
   // silent — the group Store broke (list quietly served from the DB fallback) and
@@ -125,16 +122,6 @@ export class MetricsService {
           name: 'multiwa_send_gate_rejections_total',
           help: 'Sends the send gate stopped, by error code: a daily cap, the cold circuit, a repeated reply, or SEND_TIMEOUT',
           labelNames: ['reason'] as const,
-          registers: [this.registry],
-        }),
-    );
-
-    this.connectedProfiles = this.getOrCreate(
-      'multiwa_connected_profiles',
-      () =>
-        new Gauge({
-          name: 'multiwa_connected_profiles',
-          help: 'WhatsApp profiles currently connected (approximate)',
           registers: [this.registry],
         }),
     );
