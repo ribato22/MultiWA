@@ -1,0 +1,30 @@
+# Builds the api, worker and admin images from this checkout, instead of running the release images. Add it to
+# either compose file:
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+#   docker compose -f docker-compose.production.yml -f docker-compose.build.yml up -d --build
+# The images are tagged multiwa-<service>:local, so pulling a release never replaces them.
+
+services:
+  api:
+    image: multiwa-api:local
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+
+  worker:
+    image: multiwa-worker:local
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.worker
+
+  admin:
+    image: multiwa-admin:local
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.admin
+      args:
+        # Both are baked into the build. NEXT_PUBLIC_API_URL: where the browser opens the realtime connection when the
+        # dashboard is opened on localhost (elsewhere it uses the dashboard's own address). INTERNAL_API_URL: where the
+        # dashboard's server passes /api on to.
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3333}
+        INTERNAL_API_URL: ${INTERNAL_API_URL:-http://api:3333}

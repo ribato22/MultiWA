@@ -51,7 +51,7 @@ MultiWA/
 │   ├── chatwoot-bridge/   # Chatwoot integration
 │   └── wordpress-plugin/  # WordPress contact-form plugin
 ├── plugins/               # Plugins loaded at runtime
-├── docker/                # Dockerfiles and the Nginx reverse-proxy config
+├── docker/                # Dockerfiles, and the Caddy and nginx reverse-proxy configs
 ├── docs/                  # Documentation, mirrored into docs-site/
 ├── docs-site/             # Docusaurus documentation site
 └── scripts/               # Release Gate scripts and other tools

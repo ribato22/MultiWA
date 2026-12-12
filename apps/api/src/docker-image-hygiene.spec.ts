@@ -75,7 +75,8 @@ describe('Dockerfiles do not download a Chrome nobody launches', () => {
 
 // 3. A build step that ignores its failure (`|| true`) shipped images with a half-built package, or with a
 //    fallback that copied TypeScript sources into dist. And the quick start once built from a second, root
-//    Dockerfile that drifted from these; every compose file builds from docker/ now.
+//    Dockerfile that drifted from these; every compose file that builds builds from docker/ now. The other two run the
+//    release images (compose-release-images.spec.ts).
 describe('Images build from docker/ and stop at a failed step', () => {
   it('no step ignores its own failure with `|| true`', () => {
     const offenders = dockerfiles().flatMap(({ name, lines }) =>
@@ -84,7 +85,7 @@ describe('Images build from docker/ and stop at a failed step', () => {
     expect(offenders, offenders.join('\n')).toEqual([]);
   });
 
-  it.each(['docker-compose.yml', 'docker-compose.production.yml', 'docker-compose.dev.yml'])(
+  it.each(['docker-compose.build.yml', 'docker-compose.dev.yml'])(
     '%s builds from Dockerfiles in docker/',
     (file) => {
       const named = [...readCompose(file).matchAll(/^\s*dockerfile:\s*(\S+)/gm)].map((m) => m[1]);

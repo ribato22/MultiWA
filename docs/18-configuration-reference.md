@@ -19,7 +19,7 @@ Complete documentation of environment variables for MultiWA Gateway.
 | `CORS_ORIGINS` | ❌ | `http://localhost:3001,http://localhost:3333` (Docker) | Comma-separated allowed origins |
 | `ADMIN_URL` | ❌ | `http://localhost:3001` | The dashboard's address, as people open it: password reset links point at it |
 | `TRUST_PROXY` | ❌ | - (`172.16.0.0/12` in `docker-compose.production.yml`) | Address of the reverse proxy in front of the API, so rate limits and logins see the client's address |
-| `NEXT_PUBLIC_API_URL` | ❌ | `http://localhost:3333` (Docker) | URL the browser uses to reach the API. **Build-time** in the admin image. |
+| `NEXT_PUBLIC_API_URL` | ❌ | `http://localhost:3333` | Where a dashboard opened on `localhost` opens its realtime connection. **Build-time**: only for an admin image you build |
 | `DEFAULT_ENGINE` | ❌ | `whatsapp-web-js` | WhatsApp engine (`whatsapp-web-js` or `baileys`) |
 | `DEFAULT_COUNTRY_CODE` | ❌ | `62` | Country code a phone number's local `0` prefix stands for |
 | `ENGINE_HOST` | ❌ | `api` | Where the engine runs: `api` or `worker` |
@@ -161,12 +161,12 @@ CORS_ORIGINS=https://admin.yourdomain.com,https://app.yourdomain.com
 ### `TRUST_PROXY`
 **Optional** | String (comma-separated IP addresses or CIDRs) | Default: unset (`172.16.0.0/12` in `docker-compose.production.yml`)
 
-The address of the reverse proxy in front of the API. Without it, behind nginx every request comes from nginx's address: every client shares one rate limit, and logins record nginx's address. With it, the API takes the client address that proxy appended to `X-Forwarded-For`.
+The address of the reverse proxy in front of the API. Without it, behind a proxy every request comes from the proxy's address: every client shares one rate limit, and logins record the proxy's address. With it, the API takes the client address that proxy appended to `X-Forwarded-For`.
 
 Only the hop that connects to the API is trusted, and only from a listed address, so a client cannot choose its address by sending its own `X-Forwarded-For`. Keep client networks out of the list: a client that connects to the API port directly from a listed address is taken for the proxy. A value that is not an address list, such as `1` or `true`, stops the API at boot.
 
 ```env
-# nginx on a Docker network of the stock compose files
+# Caddy, or another proxy, on the Docker network of the stock compose files
 TRUST_PROXY=172.16.0.0/12
 ```
 
@@ -671,25 +671,29 @@ Environment mode: `development`, `production`, `test`.
 ## Admin UI (Next.js)
 
 ### `NEXT_PUBLIC_API_URL`
-**Required for Admin** | String
+**Optional** | String | Default: `http://localhost:3333`
 
-API backend URL for the Admin UI. **This value is baked into the Next.js client bundle at build time.** Changing it in `.env` alone is not enough — you must rebuild the admin image, for example:
+The dashboard calls the REST API on its own address, under `/api/v1`, and its server passes those calls on to `INTERNAL_API_URL` (default `http://api:3333`). Opened on `localhost`, the dashboard opens its realtime connection at `NEXT_PUBLIC_API_URL`; opened anywhere else, on its own address, where a proxy passes `/socket.io/` to the API, as Caddy does in `docker-compose.production.yml`.
+
+Both are baked into the admin image when it is built, so they matter only for an image you build ([Building the images yourself](./16-deployment-docker.md#building-the-images-yourself)). The release image has the defaults. After a change, rebuild it:
 
 ```bash
-docker compose build --no-cache admin
-docker compose up -d --no-deps --force-recreate admin
+docker compose -f docker-compose.yml -f docker-compose.build.yml build --no-cache admin
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --no-deps --force-recreate admin
 ```
 
-```env
-# Docker default (matches docker-compose.yml)
-NEXT_PUBLIC_API_URL=http://localhost:3333
+---
 
-# Production behind a reverse proxy on the same origin
-NEXT_PUBLIC_API_URL=https://multiwa.example.com
+## Docker Compose
 
-# Production with a dedicated API subdomain
-NEXT_PUBLIC_API_URL=https://api.example.com
-```
+Read by the compose files, not by MultiWA ([16 - Docker Deployment](./16-deployment-docker.md)).
+
+| Variable | Default | Description |
+|---|---|---|
+| `MULTIWA_VERSION` | The release of the checkout | The release images to run: `ghcr.io/ribato22/multiwa-api`, `-worker` and `-admin` |
+| `MULTIWA_DOMAIN` | None: `docker-compose.production.yml` refuses to start without it | The name people open. Caddy serves the dashboard and the API on it, over HTTPS |
+| `MULTIWA_TLS` | `auto` | Caddy's certificate: `auto` (Let's Encrypt or ZeroSSL), `internal` (Caddy's own CA) or `cert` (yours, in `docker/caddy/certs`). See [HTTPS](./16-deployment-docker.md#https) |
+| `HTTP_PORT`, `HTTPS_PORT` | `80`, `443` | The ports Caddy publishes |
 
 ---
 
@@ -748,7 +752,7 @@ NODE_ENV=development
 
 ### Production
 
-With `docker-compose.production.yml`, these go in `.env` next to it. Start from `.env.production.example`, because compose does not read a file named `.env.production`. That compose file builds `DATABASE_URL` and `REDIS_URL` from `DB_PASSWORD` and `REDIS_PASSWORD`, and takes the dashboard's API address as `API_URL`.
+With `docker-compose.production.yml`, these go in `.env` next to it. Start from `.env.production.example`, because compose does not read a file named `.env.production`. That compose file builds `DATABASE_URL` and `REDIS_URL` from `DB_PASSWORD` and `REDIS_PASSWORD`, and serves the stack on `MULTIWA_DOMAIN` through Caddy.
 
 ```env
 DATABASE_URL=postgresql://user:password@db.host.com:5432/multiwa?sslmode=require
@@ -759,7 +763,7 @@ ENCRYPTION_KEY=32-hex-chars-from-openssl-rand-hex-32
 JWT_EXPIRES_IN=7d
 API_PORT=3333
 CORS_ORIGINS=https://admin.yourdomain.com
-NEXT_PUBLIC_API_URL=https://multiwa.yourdomain.com
+MULTIWA_DOMAIN=wa.example.com
 SESSIONS_DIR=/data/sessions
 LOG_LEVEL=info
 NODE_ENV=production
@@ -775,5 +779,5 @@ NODE_ENV=production
 - [ ] `CORS_ORIGINS` only whitelists required domains (no `localhost` in production).
 - [ ] `LOG_LEVEL` is not `debug` in production: `debug` logs phone numbers and email addresses.
 - [ ] `SESSIONS_DIR` uses a persistent volume and is backed up like credentials.
-- [ ] `NEXT_PUBLIC_API_URL` matches the public URL the browser will hit, and the admin image was rebuilt after setting it.
+- [ ] With `docker-compose.production.yml`: `MULTIWA_DOMAIN` is the name people open, and its certificate is valid.
 - [ ] `NODE_ENV=production` is set.

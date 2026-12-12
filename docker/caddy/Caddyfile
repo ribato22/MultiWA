@@ -1,0 +1,43 @@
+# MultiWA behind Caddy, as docker-compose.production.yml runs it. One address serves the dashboard at /, and the API
+# under /api/ and /socket.io/, so the dashboard needs no CORS (docs/16).
+#
+# MULTIWA_DOMAIN  the name people open, such as wa.example.com
+# MULTIWA_TLS     auto      (default) a certificate from Let's Encrypt or ZeroSSL: the name's DNS points at this host,
+#                           and ports 80 and 443 are open to the internet
+#                 internal  a certificate from Caddy's own CA, for a private network: browsers warn until they trust
+#                           its root (/data/caddy/pki/authorities/local/root.crt in the caddy container)
+#                 cert      your own certificate: cert.pem (the full chain) and key.pem in docker/caddy/certs
+# Any other value fails the start, so a typo never falls back to another mode.
+
+(tls-auto) {
+}
+
+(tls-internal) {
+	tls internal
+}
+
+(tls-cert) {
+	tls /etc/caddy/certs/cert.pem /etc/caddy/certs/key.pem
+}
+
+{$MULTIWA_DOMAIN} {
+	import tls-{$MULTIWA_TLS:auto}
+
+	encode zstd gzip
+
+	# Caddy sends the client's address in X-Forwarded-For and drops the one a client sent; the api trusts this Docker
+	# network (TRUST_PROXY), so its rate limits and sign-in records see the client.
+	handle /api/* {
+		reverse_proxy api:3333
+	}
+	handle /socket.io/* {
+		reverse_proxy api:3333
+	}
+	handle /health {
+		rewrite * /api/v1/health
+		reverse_proxy api:3333
+	}
+	handle {
+		reverse_proxy admin:3001
+	}
+}
