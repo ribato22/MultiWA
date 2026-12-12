@@ -75,7 +75,7 @@ pnpm --filter database db:migrate --name add_reply_templates
 
 This writes `prisma/migrations/<timestamp>_add_reply_templates/migration.sql` and applies it. Commit it with the schema change. CI applies the migrations to an empty database and fails when the result differs from `schema.prisma`, so a schema change without its migration does not merge. The API applies pending migrations when it starts.
 
-A database that MultiWA 2.3.0 or older created with `prisma db push` is baselined on its first start ([25 - Upgrading](<upgrading.md>)): it gets the current schema from `db push`, and every migration is recorded as applied without running. A migration's data changes, such as an `UPDATE` that fills a new column, therefore do not reach those databases: make the application cope with rows they did not fill.
+A database that MultiWA 2.3.0 or older created with `prisma db push` is baselined on its first start ([25 - Upgrading](<upgrading.md>)): `0_init` is recorded as applied without running, and every later migration runs, data changes included. `0_init` stands for the schema those databases already have, so never change it: a change goes in a new migration.
 
 ## Adding a New Module
 

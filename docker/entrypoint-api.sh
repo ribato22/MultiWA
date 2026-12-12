@@ -85,9 +85,11 @@ fi
 
 # Bring the database up to date with the migrations in packages/database/prisma/migrations.
 # A database that MultiWA 2.3.0 or older created with `prisma db push` has the tables but no
-# migration history, and `migrate deploy` refuses it (P3005). It is baselined once: the same
-# `db push` those versions ran on every boot brings it to the current schema, which is what the
-# migrations add up to, and each migration is then recorded as applied. A schema step that fails
+# migration history, and `migrate deploy` refuses it (P3005). It is baselined once. 0_init is the
+# schema of 2.2.0 to 2.3.0, so it is recorded as applied, and `migrate deploy` then runs every
+# later migration for real. (Pushing the current schema instead refuses: a unique index added to a
+# table with rows is a data-loss warning to `db push`, whatever the rows hold.) A database from
+# before 2.2.0 still lacks some of 0_init after that; `db push` adds it. A schema step that fails
 # stops the container (Docker restarts it): an API on a schema it does not match would fail at
 # its first query instead.
 cd /app/packages/database
@@ -95,12 +97,13 @@ if ! out=$(pnpm exec prisma migrate deploy 2>&1); then
   echo "$out"
   case "$out" in
     *P3005*)
-      echo '🗄️  [entrypoint] the database has tables but no migration history (prisma db push): baselining it'
-      pnpm exec prisma db push
-      for dir in prisma/migrations/*/; do
-        pnpm exec prisma migrate resolve --applied "$(basename "$dir")"
-      done
+      echo '🗄️  [entrypoint] the database has tables but no migration history (prisma db push): baselining it on 0_init'
+      pnpm exec prisma migrate resolve --applied 0_init
       pnpm exec prisma migrate deploy
+      if ! pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code >/dev/null 2>&1; then
+        echo '🗄️  [entrypoint] the database is older than 0_init (MultiWA 2.2.0): prisma db push adds the rest'
+        pnpm exec prisma db push
+      fi
       ;;
     *)
       echo '❌ [entrypoint] prisma migrate deploy failed; the API does not start'
