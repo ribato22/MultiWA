@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Starts the api, worker and admin images that CI just built, against a throwaway PostgreSQL and Redis, and checks
 # that each one serves. A build alone does not cover this: the api's entrypoint (secrets made on the first start, the
-# schema pushed to an empty database), the worker's connection to Redis, and the dashboard's server.
+# migrations applied to an empty database, and an upgraded database baselined), the worker's connection to Redis, and
+# the dashboard's server.
 #
 #   scripts/smoke-images.sh [tag]     # the images multiwa-api:<tag>, multiwa-worker:<tag>, multiwa-admin:<tag>; default: test
 #
@@ -51,3 +52,20 @@ echo "✓ worker: healthy (it reached Redis)"
 start admin -p 127.0.0.1::3001 "multiwa-admin:$tag"
 within 90 curl -fsS -o /dev/null "http://127.0.0.1:$(port admin 3001)/"
 echo "✓ admin: serves its first page"
+
+# An upgrade: a database that 2.2.0 to 2.3.0 kept with `prisma db push` has the tables of 0_init and rows, but no
+# migration history. The api baselines it on its first start and runs the later migrations (docker/entrypoint-api.sh).
+start db-old -e POSTGRES_USER=multiwa -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=multiwa postgres:16-alpine
+within 60 docker exec "$p-db-old" pg_isready -U multiwa -d multiwa
+old_db() { docker exec -i "$p-db-old" psql -q -v ON_ERROR_STOP=1 -U multiwa -d multiwa "$@"; }
+old_db < packages/database/prisma/migrations/0_init/migration.sql
+old_db -c "INSERT INTO organizations (id, name, slug, \"updatedAt\") VALUES ('o1', 'Org', 'org', now());
+  INSERT INTO users (id, \"organizationId\", email, \"passwordHash\", name, \"updatedAt\")
+  VALUES ('u1', 'o1', 'a@example.com', 'x', 'A', now()), ('u2', 'o1', 'b@example.com', 'x', 'B', now());"
+start api-old -e "DATABASE_URL=postgresql://multiwa:smoke@$(address db-old):5432/multiwa" -e "REDIS_URL=redis://$(address redis):6379" \
+  -p 127.0.0.1::3333 "multiwa-api:$tag"
+within 180 curl -fsS "http://127.0.0.1:$(port api-old 3333)/api/v1/health/ready"
+recorded=$(old_db -tA -c 'SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL')
+shipped=$(find packages/database/prisma/migrations -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')
+[ "$recorded" -eq "$shipped" ] || { echo "✗ api: $recorded of $shipped migrations recorded on the upgraded database"; exit 1; }
+echo "✓ api: ready on a database from 2.3.0 with rows, baselined, its $shipped migrations recorded"

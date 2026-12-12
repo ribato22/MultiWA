@@ -35,17 +35,17 @@ This rebuilds the api, worker and admin images from the checkout, and recreates 
 
 When the API starts, it applies the release's database migrations (`prisma migrate deploy`). If a migration fails, the API does not start: the container stops, and Docker restarts it.
 
-A database created by MultiWA 2.3.0 or older has no migration history: those versions kept the schema in sync with `prisma db push` on every start. The first start of a newer release baselines it once. The same `db push` brings it to the current schema, and each migration is recorded as applied. `db push` refuses a change that would drop data, such as a removed column or a new unique rule over duplicate rows.
+A database created by MultiWA 2.3.0 or older has no migration history: those versions kept the schema in sync with `prisma db push` on every start. The first start of a newer release baselines it once. The first migration, `0_init`, is the schema of 2.2.0 to 2.3.0: it is recorded as applied, and the later migrations then run. A database from before 2.2.0 also lacks part of `0_init`; `prisma db push` adds that part next, and refuses a change that would drop data, such as a removed column.
 
 ```bash
-docker compose -f docker-compose.production.yml logs api | grep -E "migrations|baselining|P3005|migrate deploy failed|db push"
+docker compose -f docker-compose.production.yml logs api | grep -E "migration|baselining|older than|P3005|migrate deploy failed|db push"
 ```
 
 | The log says | Then |
 |---|---|
 | `All migrations have been successfully applied` or `No pending migrations to apply` | The schema is right. Go on to step 5. |
-| `baselining it`, then `Migration 0_init marked as applied` | A database from 2.3.0 or older was baselined. This happens once. Go on to step 5. |
-| `prisma migrate deploy failed; the API does not start`, or a `db push` error after `baselining it` | Stop. The release's changelog entry says what to do. If it says nothing, roll back (below) and open an issue with the lines above that message. Do not run `prisma db push --accept-data-loss` on a production database: it deletes what the warning names. |
+| `baselining it on 0_init`, `Migration 0_init marked as applied`, then `All migrations have been successfully applied` | A database from 2.3.0 or older was baselined. This happens once. Go on to step 5. |
+| `prisma migrate deploy failed; the API does not start`, or an error after `baselining it on 0_init` | Stop. The release's changelog entry says what to do. If it says nothing, roll back (below) and open an issue with the lines above that message. Do not run `prisma db push --accept-data-loss` on a production database: it deletes what the warning names. |
 
 ## 5. Check that it works
 
