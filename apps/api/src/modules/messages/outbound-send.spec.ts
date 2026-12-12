@@ -21,7 +21,7 @@ function deps(engine: unknown = { sendText: vi.fn().mockResolvedValue({ success:
   return { engines: { getEngine: vi.fn().mockReturnValue(engine) }, sendGate: sendGate as any, events };
 }
 // The failure markSendFailed writes to the row: the raw UPDATE's parameters carry it as JSON.
-const failureWritten = () => JSON.parse(String(vi.mocked(prisma.$executeRaw).mock.calls.at(-1)?.[1])).failure;
+const failureWritten = () => JSON.parse(String(vi.mocked(prisma.$executeRaw).mock.lastCall?.[1])).failure;
 const failedEvent = (d: ReturnType<typeof deps>) => d.events.emit.mock.calls.find(([event]) => event === AppEvents.MESSAGE.FAILED)?.[1];
 
 beforeEach(() => {
