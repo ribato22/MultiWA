@@ -156,10 +156,8 @@ describe('the watchdog is wired the same way everywhere', () => {
   const root = path.join(__dirname, '..', '..', '..', '..', '..');
   const read = (file: string) => readFileSync(path.join(root, file), 'utf8');
 
-  it.each([
-    'apps/api/src/modules/profiles/engine-manager.service.ts',
-    'apps/worker/src/engine/engine-manager.service.ts',
-  ])('%s drives the phased watchdog', (file) => {
+  // The one engine manager, which the API and the worker both extend.
+  it.each(['packages/engine-runtime/src/engine-manager.ts'])('%s drives the phased watchdog', (file) => {
     const source = read(file);
     expect(source).toContain('this.watchdog.start(profileId)');
     expect(source).toContain('this.watchdog.qrIssued(profileId)');

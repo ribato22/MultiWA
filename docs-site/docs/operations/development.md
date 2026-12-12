@@ -49,7 +49,7 @@ MultiWA/
 │   ├── core/              # Shared types and utilities
 │   ├── database/          # Prisma schema and client
 │   ├── engines/           # WhatsApp engine adapters (whatsapp-web.js, Baileys, mock)
-│   ├── engine-runtime/    # Shared engine helpers (ack status, media, send gate)
+│   ├── engine-runtime/    # The engine manager and its helpers, shared by the API and the worker
 │   ├── sdk/               # TypeScript SDK (@multiwa/sdk)
 │   ├── sdk-python/        # Python SDK (multiwa)
 │   ├── sdk-php/           # PHP SDK (multiwa/multiwa-php)

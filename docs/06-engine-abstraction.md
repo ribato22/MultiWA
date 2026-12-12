@@ -101,7 +101,7 @@ Storing the calls and publishing the `call.*` [webhook events](./09-webhook-even
 
 ## Configuration
 
-Engine selection precedence (resolved in `EngineManagerService.resolveEngineType`):
+Engine selection precedence (resolved by the engine manager, `EngineManager` in `@multiwa/engine-runtime`, which the API and the worker share):
 
 1. The profile's `engine` field (validated: `whatsapp-web-js` | `baileys` | `mock`)
 2. The `DEFAULT_ENGINE` environment variable (if a valid engine key)

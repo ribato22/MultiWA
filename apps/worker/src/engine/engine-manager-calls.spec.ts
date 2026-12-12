@@ -12,8 +12,9 @@ Logger.overrideLogger(false); // every `new EngineManagerService` logs "initiali
 vi.mock('@multiwa/database', () => ({ prisma: { profile: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn() } } }));
 vi.mock('./rule-engine.service', () => ({ WorkerRuleEngineService: class {} }));
 vi.mock('./messages.service', () => ({ WorkerMessagesService: class {} }));
-vi.mock('@multiwa/engine-runtime', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@multiwa/engine-runtime')>()),
+// The engine manager lives in @multiwa/engine-runtime and imports the calls runtime from its own module there.
+vi.mock('../../../../packages/engine-runtime/src/calls', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   handleEngineCall: vi.fn(),
   handleCallLog: vi.fn(),
   closeStaleRingingCalls: vi.fn(),
@@ -56,7 +57,6 @@ async function connect() {
   const engine = { initialize: vi.fn().mockResolvedValue(undefined), connect: vi.fn().mockResolvedValue(undefined), destroy: vi.fn() };
   (ctx.svc as any).engines = new Map();
   vi.spyOn(EngineFactory, 'create').mockReturnValue(engine as any);
-  vi.spyOn(ctx.svc as any, 'cleanupStaleLockFiles').mockResolvedValue(undefined);
   vi.spyOn((ctx.svc as any).watchdog, 'start').mockImplementation(() => undefined);
   db.profile.findUnique.mockResolvedValueOnce({ id: P, engine: null, displayName: 'Line 1' });
   await ctx.svc.connectProfile(P);
@@ -244,6 +244,14 @@ describe('the engine call callbacks', () => {
     });
   });
 
+});
+
+describe('the call media server switch', () => {
+  it('stays off in the worker, whatever CALLS_MEDIA_ENABLED says: the media server runs in the API', async () => {
+    vi.stubEnv('CALLS_MEDIA_ENABLED', 'true');
+    const { config } = await connect();
+    expect(config.callMedia).toEqual({ enabled: false });
+  });
 });
 
 describe('the boot sweep of calls left ringing', () => {

@@ -13,10 +13,13 @@
 // a metric, so monitoring could not see them — a user reported them ~10 days later.
 // Surfacing both as counters is what turns the next occurrence into an alert.
 
-import type { CallState } from '@multiwa/engines';
-import type { CallEndReason } from '@multiwa/engine-runtime';
+import { InternalEngineEvents, type CallEndReason } from '@multiwa/engine-runtime';
+
+export type { EngineAckDroppedPayload, EngineLostPayload, CallEngineSignalPayload } from '@multiwa/engine-runtime';
 
 export const InternalEvents = {
+  // ENGINE_ACK_DROPPED, ENGINE_LOST and CALL_ENGINE_SIGNAL: the engine manager's, in @multiwa/engine-runtime.
+  ...InternalEngineEvents,
   /**
    * Emitted once per group-list fetch with `source: 'live' | 'fallback'`.
    * `fallback` means the live engine call failed and the DB fallback served the
@@ -25,31 +28,10 @@ export const InternalEvents = {
   ENGINE_GROUP_FETCH: 'internal.engine.group_fetch',
 
   /**
-   * Emitted when a delivery ack could not be applied because it carried no
-   * resolvable message id — the signature of a WhatsApp Web key rename.
-   */
-  ENGINE_ACK_DROPPED: 'internal.engine.ack_dropped',
-
-  /**
-   * Emitted once when the engine-manager destroyed a profile's engine for a temporary disconnect (a crashed page, a
-   * dead browser, the memory limit, or one of WhatsApp's own transient drops) and retries it. Anything that held its
-   * page is gone with it: the call coordinator ends that profile's calls at once. `connection.disconnected` comes only
-   * once the retries fail.
-   */
-  ENGINE_LOST: 'internal.engine.lost',
-
-  /**
    * Emitted when the call media server's mediasoup worker dies: every call it carried lost its media, and the
    * service starts a new worker. Any occurrence is worth an alert.
    */
   CALLS_MEDIA_WORKER_DIED: 'internal.calls_media.worker_died',
-
-  /**
-   * Every call signal of an engine hosted in this process (`state` 'ringing' for an offer), for the call coordinator:
-   * whatsapp-web.js reports a call answered in the dashboard as `ended` when it is over, which no longer moves the
-   * stored outcome (answered is final), so nothing else would tell the coordinator the caller hung up.
-   */
-  CALL_ENGINE_SIGNAL: 'internal.calls.engine_signal',
 
   /** A user's first dashboard socket (a JWT login; API-key sockets do not count) joined /ws. */
   WS_USER_ONLINE: 'internal.ws.user_online',
@@ -74,27 +56,9 @@ export interface EngineGroupFetchPayload {
   count: number;
 }
 
-export interface EngineAckDroppedPayload {
-  profileId: string;
-  status: string;
-}
-
-export interface EngineLostPayload {
-  profileId: string;
-  /** The disconnect reason the engine reported (e.g. PAGE_CRASHED, MEMORY_LIMIT). */
-  reason: string;
-}
-
 export interface CallsMediaWorkerDiedPayload {
   /** Calls whose media the dead worker carried. */
   calls: number;
-}
-
-export interface CallEngineSignalPayload {
-  profileId: string;
-  /** The engine's call id (calls.waCallId). */
-  waCallId: string;
-  state: CallState;
 }
 
 export interface WsUserPayload {

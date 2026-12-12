@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **One engine manager for the API and the worker.** The code that runs the WhatsApp engines (connecting a profile, the connect watchdog, the reconnect sweep, the retries after a disconnect, and what each engine event writes and announces) was two copies, one in the API and one in the worker, and they had drifted apart. It is now one, in `@multiwa/engine-runtime`, and each process binds it to its own services. A worker that hosts the engines (`ENGINE_HOST=worker`) now behaves like the API: it loads the recent chats after connecting (`HISTORY_SYNC_ON_CONNECT`) and reports the engine's internal events. The one-off `RECONCILE_LID` repair of old `@lid` conversations, until now worker-only, runs in either process, before the history sync. Answering calls in the dashboard still needs `ENGINE_HOST=api`.
+
 ## [2.3.0] - 2026-12-12
 
 ### Added
