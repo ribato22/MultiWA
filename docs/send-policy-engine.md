@@ -111,7 +111,7 @@ Each lane has an independent policy. Only cold lanes are capped/warmed:
 
 ## 5. Phase 1 — Window-aware multi-lane governor (this PR)
 
-### 5.1 Data model (`Profile`, all nullable/defaulted for `prisma db push`)
+### 5.1 Data model (`Profile`, all nullable or defaulted, so existing rows need no backfill)
 - `serviceWindowHours Int @default(24)` — window that makes a send a reply.
 - `coldDailyLimit Int?` — cap for cold-lane sends. Resolution: `coldDailyLimit`
   → else `dailyMessageLimit` → else **a conservative default of 250/day**

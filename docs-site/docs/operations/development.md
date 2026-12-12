@@ -24,9 +24,9 @@ cp .env packages/database/.env
 # Start PostgreSQL and Redis on the ports .env.example points at (5432 and 6379)
 docker compose -f docker-compose.dev.yml up -d postgres redis
 
-# Generate the Prisma client, then sync the database schema (no migrations dir → db push)
+# Generate the Prisma client, then apply the database migrations
 pnpm --filter database db:generate
-pnpm --filter database db:push
+pnpm --filter database db:deploy
 
 # Build the shared packages that the API and the worker import
 pnpm --filter "@multiwa/api^..." --filter "@multiwa/worker^..." build
@@ -64,6 +64,18 @@ MultiWA/
 ```
 
 ---
+
+## Changing the Database Schema
+
+`packages/database/prisma/schema.prisma` is the source of truth, and each change to it ships as a migration in `packages/database/prisma/migrations`. After editing the schema, write the migration against your development database:
+
+```bash
+pnpm --filter database db:migrate --name add_reply_templates
+```
+
+This writes `prisma/migrations/<timestamp>_add_reply_templates/migration.sql` and applies it. Commit it with the schema change. CI applies the migrations to an empty database and fails when the result differs from `schema.prisma`, so a schema change without its migration does not merge. The API applies pending migrations when it starts.
+
+A database that MultiWA 2.3.0 or older created with `prisma db push` is baselined on its first start ([25 - Upgrading](<upgrading.md>)): it gets the current schema from `db push`, and every migration is recorded as applied without running. A migration's data changes, such as an `UPDATE` that fills a new column, therefore do not reach those databases: make the application cope with rows they did not fill.
 
 ## Adding a New Module
 
@@ -122,7 +134,7 @@ The API's integration (e2e) suite boots the real app against PostgreSQL and Redi
 
 ```bash
 export DATABASE_URL=postgresql://test:test@localhost:5432/multiwa_test REDIS_URL=redis://localhost:6379
-pnpm --filter database exec prisma db push --accept-data-loss
+pnpm --filter database exec prisma migrate deploy
 JWT_SECRET=test JWT_REFRESH_SECRET=test ENCRYPTION_KEY=$(openssl rand -hex 32) NODE_ENV=test ENGINE_HOST=worker \
   pnpm --filter api test:e2e
 ```
@@ -188,7 +200,8 @@ pnpm format
 | `pnpm dev` | Start dev servers |
 | `pnpm build` | Build production |
 | `pnpm --filter database db:studio` | Open Prisma Studio |
-| `pnpm --filter database db:push` | Sync database schema |
+| `pnpm --filter database db:deploy` | Apply the migrations to the database |
+| `pnpm --filter database db:migrate --name <change>` | After editing `schema.prisma`: write the change's migration and apply it |
 | `pnpm test` | Run tests |
 
 The `database` commands read `DATABASE_URL` from `packages/database/.env` (see the setup above), or from the environment.

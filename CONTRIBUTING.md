@@ -50,9 +50,9 @@ cp .env packages/database/.env   # the database commands read DATABASE_URL from 
 # Start PostgreSQL and Redis on the ports .env.example points at (5432 and 6379)
 docker compose -f docker-compose.dev.yml up -d postgres redis
 
-# Generate the Prisma client and sync the schema (there is no migrations directory)
+# Generate the Prisma client and apply the database migrations
 pnpm --filter database db:generate
-pnpm --filter database db:push
+pnpm --filter database db:deploy
 
 # Build the shared packages that the API and the worker import
 pnpm --filter "@multiwa/api^..." --filter "@multiwa/worker^..." build

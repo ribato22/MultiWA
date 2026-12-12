@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Database migrations.** The database schema now ships as Prisma migrations (`packages/database/prisma/migrations`), and the API applies them when it starts (`prisma migrate deploy`). It used to run `prisma db push`, and started anyway when that failed. A database created by 2.3.0 or older is baselined on its first start: `db push` brings it to the current schema, as before, and the migrations are recorded as applied. A failed migration now stops the API instead of leaving it on a schema it does not match; Docker restarts the container. CI fails a schema change that comes without its migration. See [25 - Upgrading](docs/25-upgrading.md#4-check-the-database-schema).
+
 ## [2.3.0] - 2026-12-12
 
 ### Added
