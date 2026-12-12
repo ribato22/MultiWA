@@ -36,6 +36,8 @@ Once the API logs print `MultiWA Gateway API running on http://0.0.0.0:3333`, th
 | API base | http://localhost:3333/api/v1 |
 | Swagger UI | http://localhost:3333/api/docs |
 
+> `docker compose up -d` pulls the release images. For a server behind HTTPS, use `docker-compose.production.yml` ([16 - Docker Deployment](./16-deployment-docker.md)).
+
 ---
 
 ## Option B: Local Development

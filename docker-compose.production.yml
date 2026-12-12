@@ -1,9 +1,10 @@
-version: "3.8"
-
 # MultiWA Production Stack
 # Usage: docker compose -f docker-compose.production.yml up -d
-# Settings: copy .env.production.example to .env next to this file and fill it in. Compose reads .env (not
-# .env.production) for the ${...} values below, and a container gets only the variables its service lists.
+# Settings: copy .env.production.example to .env next to this file and fill it in, MULTIWA_DOMAIN included. Compose
+# reads .env (not .env.production) for the ${...} values below, and the api and the worker get every variable in it.
+#
+# It runs the release images of MULTIWA_VERSION (default: this checkout's release) behind Caddy, which serves them over
+# HTTPS on MULTIWA_DOMAIN (docs/16). To build the images from this checkout instead, add -f docker-compose.build.yml.
 
 # Shared log-rotation policy. Without a cap, container json-file logs grow
 # unbounded and can fill the host disk (this has caused a real production
@@ -57,10 +58,10 @@ services:
 
   # ─── API Server ─────────────────────────────────
   api:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.api
+    image: ghcr.io/ribato22/multiwa-api:${MULTIWA_VERSION:-2.3.0}
     restart: unless-stopped
+    # Every variable in .env reaches the api, such as SMTP_* or DURABLE_SEND. The environment below adds the defaults.
+    env_file: .env
     # tini as PID 1: node here registers SIGTRAP/SEGV handlers (puppeteer), so as
     # PID 1 a fatal V8 abort spins at 100% CPU instead of exiting and `restart`
     # never fires. With an init process the crash exits and the container restarts.
@@ -80,20 +81,21 @@ services:
       SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_FORMAT: ${LOG_FORMAT:-text}
-      # Must match the API upstream port in docker/nginx/nginx.conf (api:3333).
+      # docker/caddy/Caddyfile sends the API's paths to api:3333.
       API_PORT: 3333
       API_HOST: 0.0.0.0
       # This API's own base URL with /api/v1: uploaded files are linked under it, and fetched from it when sent.
       # Unset, it is http://localhost:3333/api/v1. See docs/18.
       API_BASE_URL: ${API_BASE_URL:-}
-      # Only nginx reaches the API, from this file's Docker network.
+      # Only Caddy reaches the API, from this file's Docker network: no service publishes the API's port.
       TRUST_PROXY: ${TRUST_PROXY:-172.16.0.0/12}
       JWT_SECRET: ${JWT_SECRET}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY}
       # Sign-up is open only to the first account (the server's owner), unless exactly true.
       ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
-      ADMIN_URL: ${ADMIN_URL:-https://wa.example.com}
+      # The dashboard's address, for the links in password reset emails.
+      ADMIN_URL: ${ADMIN_URL:-https://${MULTIWA_DOMAIN}}
       # The dashboard's address when it calls the API from another host (API_URL is not ADMIN_URL's host).
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3001}
       # S3-compatible storage of your own (STORAGE_TYPE=s3): MultiWA bundles none. See docs/18.
@@ -164,10 +166,9 @@ services:
   # future ENGINE_HOST=worker cut-over can host the engine here; with the default
   # ENGINE_HOST=api it only processes queues.
   worker:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.worker
+    image: ghcr.io/ribato22/multiwa-worker:${MULTIWA_VERSION:-2.3.0}
     restart: unless-stopped
+    env_file: .env  # see the api service
     init: true  # see the api service
     logging: *default-logging
     depends_on:
@@ -217,12 +218,10 @@ services:
       - internal
 
   # ─── Admin Dashboard ────────────────────────────
+  # Behind Caddy the dashboard calls the API on its own address: /api through its server, which passes it on to
+  # http://api:3333, and the realtime connection through Caddy.
   admin:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.admin
-      args:
-        NEXT_PUBLIC_API_URL: ${API_URL:-https://api.example.com}
+    image: ghcr.io/ribato22/multiwa-admin:${MULTIWA_VERSION:-2.3.0}
     restart: unless-stopped
     logging: *default-logging
     depends_on:
@@ -230,7 +229,6 @@ services:
         condition: service_started
     environment:
       NODE_ENV: production
-      NEXT_PUBLIC_API_URL: ${API_URL:-https://api.example.com}
     healthcheck:
       test: ["CMD-SHELL", "node -e \"fetch('http://localhost:3001').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
       interval: 30s
@@ -239,17 +237,26 @@ services:
     networks:
       - internal
 
-  # ─── Reverse Proxy ──────────────────────────────
-  nginx:
-    image: nginx:alpine
+  # ─── Reverse Proxy, HTTPS ───────────────────────
+  # The only service that publishes ports. docker/caddy/Caddyfile serves the dashboard at /, and the API under /api/
+  # and /socket.io/, on MULTIWA_DOMAIN, with the certificate MULTIWA_TLS names: auto (Let's Encrypt or ZeroSSL),
+  # internal (Caddy's own CA) or cert (yours, in docker/caddy/certs). Its certificates are kept on caddy_data.
+  caddy:
+    image: caddy:2-alpine
     restart: unless-stopped
     logging: *default-logging
+    environment:
+      MULTIWA_DOMAIN: ${MULTIWA_DOMAIN:?set MULTIWA_DOMAIN in .env to the name people open, such as wa.example.com}
+      MULTIWA_TLS: ${MULTIWA_TLS:-auto}
     ports:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
     volumes:
-      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./docker/nginx/ssl:/etc/nginx/ssl:ro
+      - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./docker/caddy/certs:/etc/caddy/certs:ro
+      - caddy_data:/data
+      - caddy_config:/config
     depends_on:
       api:
         condition: service_started
@@ -265,6 +272,8 @@ volumes:
   media_data:
   call_recordings:
   call_recordings_tmp:
+  caddy_data:
+  caddy_config:
 
 networks:
   internal:

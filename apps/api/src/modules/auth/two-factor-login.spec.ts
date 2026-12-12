@@ -1,6 +1,6 @@
 // Signing in with 2FA. A code alone signs no one in: it must come with the token the password step gave, which only
 // this server signs, lasts 5 minutes, allows 5 wrong codes and is spent by the right one. Turning 2FA off and new
-// backup codes ask for the password.
+// backup codes ask for the password. Wrong passwords and wrong codes are capped per account too, from any address.
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { BadRequestException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -17,6 +17,7 @@ import { prisma } from '@multiwa/database';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { Verify2FADto } from './dto';
+import { FailedSignIns } from './failed-sign-ins';
 
 const SECRETS: Record<string, string> = { JWT_SECRET: 'test-access-secret', JWT_REFRESH_SECRET: 'test-refresh-secret' };
 const config = { get: (key: string, def?: unknown) => SECRETS[key] ?? def };
@@ -107,10 +108,61 @@ describe('signing in with 2FA', () => {
     expect(both.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
   });
 
+  it('ten wrong codes for one user, over any number of sign-ins, stop its codes for 15 minutes; then the right one works', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const EVE = { ...USER, id: 'user-2', email: 'eve@example.com' };
+    const step = async () => {
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ ...EVE, passwordHash } as any);
+      return ((await auth.login({ email: EVE.email, password: 'the right password' })) as { twoFactorToken: string }).twoFactorToken;
+    };
+    twoFactor.verifyTwoFactor.mockResolvedValue(false);
+    for (let i = 0; i < 2; i++) {
+      const token = await step();
+      for (let j = 0; j < 5; j++) await expect(auth.loginWith2FA(token, '000000')).rejects.toMatchObject({ status: 401 });
+    }
+    twoFactor.verifyTwoFactor.mockResolvedValue(true);
+    await expect(auth.loginWith2FA(await step(), '123456')).rejects.toMatchObject({ status: 429, response: { error: 'TOO_MANY_FAILED_SIGN_INS' } });
+    expect(twoFactor.verifyTwoFactor).toHaveBeenCalledTimes(10);
+
+    vi.setSystemTime(Date.now() + 15 * 60_000);
+    await expect(auth.loginWith2FA(await step(), '123456')).resolves.toHaveProperty('accessToken');
+  });
+
   it('the API takes the token, not a user id', async () => {
     const errors = (body: object) => validate(plainToInstance(Verify2FADto, body)).then((e) => e.map((x) => x.property));
     expect(await errors({ userId: 'user-1', token: '123456' })).toEqual(['twoFactorToken']);
     expect(await errors({ twoFactorToken: 'pending', token: '123456' })).toEqual([]);
+  });
+});
+
+describe('wrong passwords', () => {
+  const email = 'target@example.com';
+  const TARGET = { ...USER, id: 'user-3', email, twoFactorEnabled: false };
+
+  it('twenty for one email, from any address, stop its sign-in for 15 minutes, the right password too', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ ...TARGET, passwordHash } as any);
+    for (let i = 0; i < 20; i++) await expect(auth.login({ email, password: `guess ${i}` })).rejects.toMatchObject({ status: 401 });
+    await expect(auth.login({ email, password: 'the right password' })).rejects.toMatchObject({ status: 429 });
+
+    vi.setSystemTime(Date.now() + 15 * 60_000);
+    await expect(auth.login({ email, password: 'the right password' })).resolves.toHaveProperty('accessToken');
+  });
+
+  it('the right password clears them, and other emails are not affected', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ ...TARGET, email: 'other@example.com', passwordHash } as any);
+    for (let i = 0; i < 19; i++) await expect(auth.login({ email: 'other@example.com', password: 'a guess' })).rejects.toMatchObject({ status: 401 });
+    await expect(auth.login({ email: 'other@example.com', password: 'the right password' })).resolves.toHaveProperty('accessToken');
+    for (let i = 0; i < 19; i++) await expect(auth.login({ email: 'other@example.com', password: 'a guess' })).rejects.toMatchObject({ status: 401 });
+    await expect(auth.login({ email: 'other@example.com', password: 'the right password' })).resolves.toHaveProperty('accessToken');
+  });
+
+  it('forget the oldest of the 10,000 emails they keep, so made-up emails cannot fill memory', () => {
+    const limit = new FailedSignIns(1);
+    limit.attempt('first@example.com');
+    expect(() => limit.attempt('first@example.com')).toThrow();
+    for (let i = 0; i < 10_000; i++) limit.attempt(`made-up-${i}@example.com`);
+    expect(() => limit.attempt('first@example.com')).not.toThrow();
   });
 });
 

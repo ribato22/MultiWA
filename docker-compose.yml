@@ -1,11 +1,11 @@
 # ============================================
-# MultiWA — Docker Compose
+# MultiWA — Docker Compose, to try MultiWA on one machine
 # Quick Start: cp .env.docker .env && docker compose up -d
 # ============================================
 #
-# Profiles:
-#   default         → API + Admin + PostgreSQL + Redis (minimal)
-#   --profile full  → + Nginx reverse proxy
+# It runs the release images of MULTIWA_VERSION (default: this checkout's release). To build them from this
+# checkout instead: docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+# For a server that other machines reach, over HTTPS, use docker-compose.production.yml (docs/16).
 #
 # Access:
 #   Admin Dashboard: http://localhost:3001
@@ -56,11 +56,13 @@ services:
 
   # ─── API Server (NestJS + WhatsApp Engine) ─
   api:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.api
+    image: ghcr.io/ribato22/multiwa-api:${MULTIWA_VERSION:-2.3.0}
     container_name: multiwa-api
     restart: unless-stopped
+    # Every variable in .env reaches the api, such as SMTP_* or DURABLE_SEND. The environment below adds the defaults.
+    env_file:
+      - path: .env
+        required: false
     # tini as PID 1: node here registers SIGTRAP/SEGV handlers (puppeteer), so as
     # PID 1 a fatal V8 abort spins at 100% CPU instead of exiting and `restart`
     # never fires. With an init process the crash exits and the container restarts.
@@ -88,7 +90,7 @@ services:
       # Sign-up is open only to the first account (the server's owner), unless exactly true.
       ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3001,http://localhost:3333}
-      # The API port is published, so no proxy is trusted unless set (behind nginx: 172.16.0.0/12).
+      # The API port is published, so no proxy is trusted unless set (behind a proxy on this network: 172.16.0.0/12).
       TRUST_PROXY: ${TRUST_PROXY:-}
       # Where the WhatsApp engines run. The api and the worker must agree: with 'worker' the api hands its engine work
       # to the worker, and must not open the sessions itself (each profile would run twice, on the same sessions volume).
@@ -164,11 +166,12 @@ services:
   # in a future ENGINE_HOST=worker cut-over (default ENGINE_HOST=api: engine
   # stays in the API; the worker only drains queues).
   worker:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.worker
+    image: ghcr.io/ribato22/multiwa-worker:${MULTIWA_VERSION:-2.3.0}
     container_name: multiwa-worker
     restart: unless-stopped
+    env_file:  # see the api service
+      - path: .env
+        required: false
     init: true  # see the api service
     shm_size: "1gb"
     environment:
@@ -225,22 +228,15 @@ services:
       - multiwa
 
   # ─── Admin Dashboard (Next.js) ─────────────
+  # The release image passes the dashboard's /api calls on to http://api:3333. Opened on localhost, the dashboard opens
+  # its realtime connection to http://localhost:3333; elsewhere, to its own address. Both are baked into the image:
+  # docker-compose.build.yml builds it with other values.
   admin:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.admin
-      args:
-        # NEXT_PUBLIC_API_URL → browser (client-side) requests
-        # INTERNAL_API_URL → server-side proxy over the Docker network.
-        # Both are baked into the Next.js build, so they must be build args.
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3333}
-        INTERNAL_API_URL: ${INTERNAL_API_URL:-http://api:3333}
+    image: ghcr.io/ribato22/multiwa-admin:${MULTIWA_VERSION:-2.3.0}
     container_name: multiwa-admin
     restart: unless-stopped
     environment:
       NODE_ENV: production
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3333}
-      INTERNAL_API_URL: ${INTERNAL_API_URL:-http://api:3333}
     ports:
       - "${ADMIN_PORT:-3001}:3001"
     depends_on:
@@ -252,26 +248,6 @@ services:
       timeout: 10s
       retries: 3
       start_period: 40s
-    networks:
-      - multiwa
-
-  # ─── Nginx Reverse Proxy (optional) ────────
-  nginx:
-    image: nginx:alpine
-    container_name: multiwa-nginx
-    restart: unless-stopped
-    profiles: ["full"]
-    ports:
-      - "${HTTP_PORT:-80}:80"
-      - "${HTTPS_PORT:-443}:443"
-    volumes:
-      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./docker/nginx/ssl:/etc/nginx/ssl:ro
-    depends_on:
-      api:
-        condition: service_started
-      admin:
-        condition: service_started
     networks:
       - multiwa
 

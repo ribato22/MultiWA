@@ -10,6 +10,7 @@ import { TwoFactorService } from './two-factor.service';
 import { SessionsService } from './sessions.service';
 import { assertServerOwnerMayLeave, isServerOwner } from './server-owner';
 import { withoutLookupSecret } from '../customers/customer-settings';
+import { FailedSignIns } from './failed-sign-ins';
 import * as crypto from 'crypto';
 import * as bcrypt from 'bcrypt';
 
@@ -27,6 +28,10 @@ const SIGN_IN_AGAIN = 'Sign-in expired: enter your email and password again';
 
 @Injectable()
 export class AuthService {
+  /** Wrong passwords per email, and wrong 2FA codes per user, from any address: 20 and 10 per 15 minutes. */
+  private readonly failedPasswords = new FailedSignIns(20);
+  private readonly failedCodes = new FailedSignIns(10);
+
   constructor(
     private readonly jwtService: JwtService,
     private readonly twoFactorService: TwoFactorService,
@@ -133,6 +138,7 @@ export class AuthService {
   }
 
   async login(dto: LoginDto, ipAddress?: string, userAgent?: string): Promise<TokenResponseDto | { requires2FA: true; twoFactorToken: string }> {
+    this.failedPasswords.attempt(dto.email);
     const user = await prisma.user.findUnique({
       where: { email: dto.email },
       include: { organization: true },
@@ -141,6 +147,7 @@ export class AuthService {
     if (!user || !await this.verifyPassword(dto.password, user.passwordHash)) {
       throw new UnauthorizedException('Invalid credentials');
     }
+    this.failedPasswords.clear(dto.email);
 
     // Check if 2FA is enabled
     if (user.twoFactorEnabled) {
@@ -181,11 +188,13 @@ export class AuthService {
     const state = pendingTwoFactor.get(pending.jti) ?? { tries: 0, spent: false, expiresAt: (pending.exp ?? 0) * 1000 };
     pendingTwoFactor.set(pending.jti, state);
     if (state.spent || state.tries >= MAX_TWO_FACTOR_TRIES) throw new UnauthorizedException(SIGN_IN_AGAIN);
+    const userId = pending.sub;
+    this.failedCodes.attempt(userId);
     state.tries += 1; // before the check: tries sent at once cannot all slip under the cap
 
-    const userId = pending.sub;
     const isValid = await this.twoFactorService.verifyTwoFactor(userId, token);
     if (!isValid) throw new UnauthorizedException('Invalid two-factor authentication code');
+    this.failedCodes.clear(userId);
     if (state.spent) throw new UnauthorizedException(SIGN_IN_AGAIN); // a right code sent beside it was first
     state.spent = true;
 

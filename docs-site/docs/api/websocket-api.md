@@ -14,8 +14,8 @@ Real-time events over Socket.IO: the QR code while a profile links, connection s
 
 | Setting | Value |
 |---------|-------|
-| URL | The API origin plus the namespace `/ws`: `http://localhost:3333/ws` with the Docker defaults, `https://wa.example.com/ws` behind the bundled nginx |
-| Socket.IO path | `/socket.io/`, the default (the bundled nginx proxies it to the API) |
+| URL | The API origin plus the namespace `/ws`: `http://localhost:3333/ws` with the Docker defaults, `https://wa.example.com/ws` behind the bundled Caddy |
+| Socket.IO path | `/socket.io/`, the default (the bundled Caddy proxies it to the API) |
 | Transports | `websocket` and `polling` |
 | Browser origins | Must be listed in `CORS_ORIGINS` |
 

@@ -2,7 +2,7 @@
 
 Complete documentation of environment variables for MultiWA Gateway.
 
-Under Docker Compose, a container sees only the variables its service lists under `environment:`. Many variables below are not listed in the stock compose files: add one to the service that reads it (or to an override file) for it to take effect. The sections say which process reads a variable where that matters: the API, the worker, or both.
+Under Docker Compose, the API and the worker read every variable in the `.env` next to the compose file. Where the compose file sets a variable itself under `environment:`, such as `DATABASE_URL` built from `DB_PASSWORD`, its value wins. The dashboard reads none: its settings are baked in when its image is built ([Admin UI](#admin-ui-nextjs)). The sections say which process reads a variable where that matters: the API, the worker, or both.
 
 ## Quick Reference
 
@@ -23,7 +23,7 @@ Under Docker Compose, a container sees only the variables its service lists unde
 | `CORS_ORIGINS` | ❌ | `http://localhost:3001,http://localhost:3333` (Docker) | Comma-separated allowed origins |
 | `ADMIN_URL` | ❌ | `http://localhost:3001` | The dashboard's address, as people open it: password reset links point at it |
 | `TRUST_PROXY` | ❌ | - (`172.16.0.0/12` in `docker-compose.production.yml`) | Address of the reverse proxy in front of the API, so rate limits and logins see the client's address |
-| `NEXT_PUBLIC_API_URL` | ❌ | `http://localhost:3333` (Docker) | URL the browser uses to reach the API. **Build-time** in the admin image. |
+| `NEXT_PUBLIC_API_URL` | ❌ | `http://localhost:3333` | Where a dashboard opened on `localhost` opens its realtime connection. **Build-time**: only for an admin image you build |
 | `DEFAULT_ENGINE` | ❌ | `whatsapp-web-js` | WhatsApp engine (`whatsapp-web-js` or `baileys`) |
 | `DEFAULT_COUNTRY_CODE` | ❌ | `62` | Country code a phone number's local `0` prefix stands for |
 | `ENGINE_HOST` | ❌ | `api` | Where the engine runs: `api` or `worker` |
@@ -188,12 +188,12 @@ CORS_ORIGINS=https://admin.yourdomain.com,https://app.yourdomain.com
 ### `TRUST_PROXY`
 **Optional** | String (comma-separated IP addresses or CIDRs) | Default: unset (`172.16.0.0/12` in `docker-compose.production.yml`)
 
-The address of the reverse proxy in front of the API. Without it, behind nginx every request comes from nginx's address: every client shares one rate limit, and logins record nginx's address. With it, the API takes the client address that proxy appended to `X-Forwarded-For`.
+The address of the reverse proxy in front of the API. Without it, behind a proxy every request comes from the proxy's address: every client shares one rate limit, and logins record the proxy's address. With it, the API takes the client address that proxy appended to `X-Forwarded-For`.
 
 Only the hop that connects to the API is trusted, and only from a listed address, so a client cannot choose its address by sending its own `X-Forwarded-For`. Keep client networks out of the list: a client that connects to the API port directly from a listed address is taken for the proxy. A value that is not an address list, such as `1` or `true`, stops the API at boot.
 
 ```env
-# nginx on a Docker network of the stock compose files
+# Caddy, or another proxy, on the Docker network of the stock compose files
 TRUST_PROXY=172.16.0.0/12
 ```
 
@@ -351,7 +351,7 @@ The WhatsApp Web version a `baileys` profile presents, such as `2.3000.101234567
 
 ## Profile Connections
 
-Timers of the process that hosts the engines (the API, or the worker with `ENGINE_HOST=worker`). The stock compose files do not pass them. `0`, or a value that is not a number, means the default.
+Timers of the process that hosts the engines (the API, or the worker with `ENGINE_HOST=worker`). `0`, or a value that is not a number, means the default.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
@@ -364,7 +364,7 @@ Timers of the process that hosts the engines (the API, or the worker with `ENGIN
 
 ## Incoming Messages
 
-Read by the process that hosts the engines (the API, or the worker with `ENGINE_HOST=worker`). The stock compose files do not pass them.
+Read by the process that hosts the engines (the API, or the worker with `ENGINE_HOST=worker`).
 
 ### `AUTO_READ_ON_RECEIVE`
 **Optional** | `true` / `false` | Default: `false`
@@ -415,7 +415,7 @@ SEND_TIMEOUT_MS=60000
 
 ## Send Gate
 
-Every send goes through its profile's send gate ([10 - Messaging](./10-messaging.md#send-gate-pacing--daily-limit)). The API and the worker both read these variables, so set them on both. The stock compose files do not pass them.
+Every send goes through its profile's send gate ([10 - Messaging](./10-messaging.md#send-gate-pacing--daily-limit)). The API and the worker both read these variables; the compose files give both the ones in `.env`.
 
 ### `SEND_REPEAT_SUPPRESS_MS`
 **Optional** | Number (milliseconds) | Default: `60000`
@@ -443,8 +443,7 @@ enqueued in Redis (BullMQ) and delivered by an in-process consumer with retry �
 the API returns `201` with `status: "queued"` immediately, and the outcome lands
 in the message's `status` and in the `message.sent` / `message.failed` webhooks.
 With `ENGINE_HOST=worker`, every send is queued the same way, whatever
-`DURABLE_SEND` is, and the worker delivers it. The stock compose files pass
-neither variable below.
+`DURABLE_SEND` is, and the worker delivers it.
 
 ### `DURABLE_SEND`
 **Optional** | Boolean | Default: `false`
@@ -466,7 +465,7 @@ OUTBOUND_SEND_CONCURRENCY=10
 
 ## OTP Failover
 
-`POST /messages/otp` sends a one-time code from the profile's number and, when WhatsApp does not deliver it in time, sends it again through a second channel: the HTTP endpoint of a template-message provider you choose. The API reads these variables; the stock compose files do not pass them.
+`POST /messages/otp` sends a one-time code from the profile's number and, when WhatsApp does not deliver it in time, sends it again through a second channel: the HTTP endpoint of a template-message provider you choose. The API reads these variables.
 
 1. When the profile's cold circuit is open, the code goes straight to the second channel.
 2. Otherwise it is sent from the profile. A send that is refused or fails goes to the second channel at once.
@@ -533,7 +532,7 @@ time the API deletes the rows older than this. `0` keeps every row.
 How much message text the webhook delivery log keeps. When it logs a delivery, the worker cuts the `body`, `text`,
 `caption` and `message` fields of the event's `data`, where they are text, to this many characters. `0` keeps no
 payload at all (`{}`); a negative value, or one that is not a number, keeps it whole. The webhook itself always
-carries the whole payload. The stock compose files pass it to the worker.
+carries the whole payload.
 
 ### `WEBHOOK_ALLOW_PRIVATE_TARGETS`
 **Optional** | Boolean | Default: `false`
@@ -618,9 +617,7 @@ Set it on profiles that normally receive messages throughout the active hours: a
 profile that is quiet for long stretches will raise and recover regularly.
 
 Silence is counted only inside a daily active window, so a quiet night does not
-raise an alarm. Two variables set that window. The stock compose files do not
-forward them: add them under `environment:` of the API service to override the
-defaults.
+raise an alarm. Two variables set that window.
 
 ### `QUIET_ALARM_ACTIVE_HOURS`
 **Optional** | `HH:MM-HH:MM` | Default: `07:00-22:00`
@@ -645,7 +642,7 @@ QUIET_ALARM_TIMEZONE=Asia/Jakarta
 
 ## Calls
 
-Timers for incoming WhatsApp calls. They are read by the process that hosts the engine: the API by default, the worker with `ENGINE_HOST=worker`. The stock Compose files do not pass them through, so add them to the `environment:` of that service. A value that is not a positive number falls back to the default.
+Timers for incoming WhatsApp calls. They are read by the process that hosts the engine: the API by default, the worker with `ENGINE_HOST=worker`. A value that is not a positive number falls back to the default.
 
 ### `CALL_RING_TIMEOUT_MS`
 **Optional** | Number (milliseconds) | Default: `90000`
@@ -668,7 +665,7 @@ The timers live in memory. When the engine host starts, every call still `ringin
 
 ## Calls answered in the dashboard
 
-Agents can answer a profile's incoming calls in the dashboard (`PUT /profiles/:id/calls-settings`) through a media server in the API. It runs only where the API hosts the engines (`ENGINE_HOST=api`). The stock Compose files pass these settings to the API, except the last two (add those to the `environment:` of the API service); publish the media port by adding `docker-compose.calls-media.yml`.
+Agents can answer a profile's incoming calls in the dashboard (`PUT /profiles/:id/calls-settings`) through a media server in the API. It runs only where the API hosts the engines (`ENGINE_HOST=api`). Publish the media port by adding `docker-compose.calls-media.yml`.
 
 ### `CALLS_MEDIA_ENABLED`
 **Optional** | `true` / `false` | Default: `false`
@@ -849,30 +846,43 @@ Environment mode: `development`, `production`, `test`.
 ## Admin UI (Next.js)
 
 ### `NEXT_PUBLIC_API_URL`
-**Required for Admin** | String
+**Optional** | String | Default: `http://localhost:3333`
 
-API backend URL for the Admin UI. **This value is baked into the Next.js client bundle at build time.** Changing it in `.env` alone is not enough — you must rebuild the admin image, for example:
+The dashboard calls the REST API on its own address, under `/api/v1`, and its server passes those calls on to `INTERNAL_API_URL` (default `http://api:3333`). Opened on `localhost`, the dashboard opens its realtime connection at `NEXT_PUBLIC_API_URL`; opened anywhere else, on its own address, where a proxy passes `/socket.io/` to the API, as Caddy does in `docker-compose.production.yml`.
+
+Both are baked into the admin image when it is built, so they matter only for an image you build ([Building the images yourself](./16-deployment-docker.md#building-the-images-yourself)). The release image has the defaults. After a change, rebuild it:
 
 ```bash
-docker compose build --no-cache admin
-docker compose up -d --no-deps --force-recreate admin
-```
-
-```env
-# Docker default (matches docker-compose.yml)
-NEXT_PUBLIC_API_URL=http://localhost:3333
-
-# Production behind a reverse proxy on the same origin
-NEXT_PUBLIC_API_URL=https://multiwa.example.com
-
-# Production with a dedicated API subdomain
-NEXT_PUBLIC_API_URL=https://api.example.com
+docker compose -f docker-compose.yml -f docker-compose.build.yml build --no-cache admin
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --no-deps --force-recreate admin
 ```
 
 ### `INTERNAL_API_URL`
-**Optional** | URL | Default: `NEXT_PUBLIC_API_URL`, else `http://localhost:3333` (`http://api:3333` in the admin image and `docker-compose.yml`)
+**Optional** | URL | Default: `NEXT_PUBLIC_API_URL`, else `http://localhost:3333` (`http://api:3333` in the admin image and `docker-compose.build.yml`)
 
 Where the dashboard's own server forwards requests to `/api/...`: they go to `<INTERNAL_API_URL>/api/...`. Set it to an address the admin container reaches, such as the API's service name on the Docker network. Like `NEXT_PUBLIC_API_URL`, it is read when the dashboard is built, so rebuild the admin image after you change it.
+
+---
+
+## Docker Compose
+
+Read by the compose files, not by MultiWA ([16 - Docker Deployment](./16-deployment-docker.md)).
+
+| Variable | Compose file | Default | Description |
+|---|---|---|---|
+| `MULTIWA_VERSION` | both | The release of the checkout | The release images to run: `ghcr.io/ribato22/multiwa-api`, `-worker` and `-admin` |
+| `MULTIWA_DOMAIN` | `docker-compose.production.yml` | None: the compose file refuses to start without it | The name people open. Caddy serves the dashboard and the API on it, over HTTPS |
+| `MULTIWA_TLS` | `docker-compose.production.yml` | `auto` | Caddy's certificate: `auto` (Let's Encrypt or ZeroSSL), `internal` (Caddy's own CA) or `cert` (yours, in `docker/caddy/certs`). See [HTTPS](./16-deployment-docker.md#https) |
+| `HTTP_PORT`, `HTTPS_PORT` | `docker-compose.production.yml` | `80`, `443` | The ports Caddy publishes |
+| `DB_PASSWORD` | both | `multiwa123`; required in `docker-compose.production.yml` | PostgreSQL's password, set when its volume is created, and part of the `DATABASE_URL` the compose file builds |
+| `DB_NAME` | both | `multiwa` | The database |
+| `DB_USER` | `docker-compose.production.yml` | `multiwa` | The database user |
+| `DB_PORT` | `docker-compose.yml` | `5433` | The host port of PostgreSQL, on `127.0.0.1` |
+| `REDIS_PORT` | `docker-compose.yml` | `6380` | The host port of Redis, on `127.0.0.1` |
+| `REDIS_PASSWORD` | `docker-compose.production.yml` | required | Redis's password, and part of the `REDIS_URL` the compose file builds |
+| `REDIS_MAXMEMORY` | `docker-compose.production.yml` | `512mb` | Redis's memory limit. Past it Redis refuses writes (`noeviction`) instead of dropping queued jobs |
+| `API_PORT` | `docker-compose.yml` | `3333` | The host port of the API; inside its container the API always listens on 3333 |
+| `ADMIN_PORT` | `docker-compose.yml` | `3001` | The host port of the dashboard |
 
 ---
 
@@ -913,7 +923,7 @@ With `STORAGE_TYPE=s3` and the endpoint or a key missing, the API stops at start
 
 ### Email (SMTP)
 
-The mail server for password reset links and notification emails. The server's owner can set it in the dashboard's Settings instead; what is saved there wins, field by field, and these variables fill in the rest. Without a host, a user and a password, no email is sent. The API reads them. A worker that hosts the engines (`ENGINE_HOST=worker`) reads them too, for the notification emails it sends, and does not see the dashboard's settings. The stock compose files do not pass them.
+The mail server for password reset links and notification emails. The server's owner can set it in the dashboard's Settings instead; what is saved there wins, field by field, and these variables fill in the rest. Without a host, a user and a password, no email is sent. The API reads them. A worker that hosts the engines (`ENGINE_HOST=worker`) reads them too, for the notification emails it sends, and does not see the dashboard's settings.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
@@ -921,25 +931,6 @@ The mail server for password reset links and notification emails. The server's o
 | `SMTP_PORT` | `587` | Its port. With `465` the connection uses TLS from the start |
 | `SMTP_USER`, `SMTP_PASS` | none | The login |
 | `SMTP_FROM` | `SMTP_USER` | The sender address |
-
----
-
-## Docker Compose
-
-The compose files read these to fill in the services' settings and published ports. MultiWA itself does not read them.
-
-| Variable | Compose file | Default | Description |
-|----------|--------------|---------|-------------|
-| `DB_PASSWORD` | both | `multiwa123`; required in `docker-compose.production.yml` | PostgreSQL's password, set when its volume is created, and part of the `DATABASE_URL` the compose file builds |
-| `DB_NAME` | both | `multiwa` | The database |
-| `DB_USER` | `docker-compose.production.yml` | `multiwa` | The database user |
-| `DB_PORT` | `docker-compose.yml` | `5433` | The host port of PostgreSQL, on `127.0.0.1` |
-| `REDIS_PORT` | `docker-compose.yml` | `6380` | The host port of Redis, on `127.0.0.1` |
-| `REDIS_PASSWORD` | `docker-compose.production.yml` | required | Redis's password, and part of the `REDIS_URL` the compose file builds |
-| `REDIS_MAXMEMORY` | `docker-compose.production.yml` | `512mb` | Redis's memory limit. Past it Redis refuses writes (`noeviction`) instead of dropping queued jobs |
-| `API_PORT` | `docker-compose.yml` | `3333` | The host port of the API; inside its container the API always listens on 3333 |
-| `ADMIN_PORT` | `docker-compose.yml` | `3001` | The host port of the dashboard |
-| `API_URL` | `docker-compose.production.yml` | `https://api.example.com` | The dashboard's `NEXT_PUBLIC_API_URL`, baked in when the admin image is built |
 
 ---
 
@@ -961,7 +952,7 @@ NODE_ENV=development
 
 ### Production
 
-With `docker-compose.production.yml`, these go in `.env` next to it. Start from `.env.production.example`, because compose does not read a file named `.env.production`. That compose file builds `DATABASE_URL` and `REDIS_URL` from `DB_PASSWORD` and `REDIS_PASSWORD`, and takes the dashboard's API address as `API_URL`.
+With `docker-compose.production.yml`, these go in `.env` next to it. Start from `.env.production.example`, because compose does not read a file named `.env.production`. That compose file builds `DATABASE_URL` and `REDIS_URL` from `DB_PASSWORD` and `REDIS_PASSWORD`, and serves the stack on `MULTIWA_DOMAIN` through Caddy.
 
 ```env
 DATABASE_URL=postgresql://user:password@db.host.com:5432/multiwa?sslmode=require
@@ -972,7 +963,7 @@ ENCRYPTION_KEY=32-hex-chars-from-openssl-rand-hex-32
 JWT_EXPIRES_IN=7d
 API_PORT=3333
 CORS_ORIGINS=https://admin.yourdomain.com
-NEXT_PUBLIC_API_URL=https://multiwa.yourdomain.com
+MULTIWA_DOMAIN=wa.example.com
 SESSIONS_DIR=/data/sessions
 LOG_LEVEL=info
 NODE_ENV=production
@@ -988,5 +979,5 @@ NODE_ENV=production
 - [ ] `CORS_ORIGINS` only whitelists required domains (no `localhost` in production).
 - [ ] `LOG_LEVEL` is not `debug` in production: `debug` logs phone numbers and email addresses.
 - [ ] `SESSIONS_DIR` uses a persistent volume and is backed up like credentials.
-- [ ] `NEXT_PUBLIC_API_URL` matches the public URL the browser will hit, and the admin image was rebuilt after setting it.
+- [ ] With `docker-compose.production.yml`: `MULTIWA_DOMAIN` is the name people open, and its certificate is valid.
 - [ ] `NODE_ENV=production` is set.

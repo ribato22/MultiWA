@@ -45,8 +45,6 @@ You need:
 
    ```bash
    docker compose -f docker-compose.yml -f docker-compose.calls-media.yml up -d
-   # with Nginx too
-   docker compose --profile full -f docker-compose.yml -f docker-compose.calls-media.yml up -d
    # with the production file
    docker compose -f docker-compose.production.yml -f docker-compose.calls-media.yml up -d
    ```
