@@ -59,12 +59,27 @@ export class TwoFactorService implements OnModuleInit {
     throw new InternalServerErrorException('Two-factor authentication cannot be checked on this server. Ask its administrator.');
   }
 
-  /** Whether `token` is the current code of the secret. Anything but six digits is not (otplib throws on it). */
+  /**
+   * The 30-second step of each user's last accepted code. A code works once (RFC 6238 5.2), so one read over a shoulder or
+   * from a proxy log cannot sign in again. Per API process, like the pending sign-ins in AuthService.
+   */
+  private readonly lastStep = new Map<string, number>();
+
+  /**
+   * Whether `token` is the code of the secret for the previous, current or next 30 seconds (a phone clock a little off, or
+   * a code typed as it turned), and newer than the last code this user used. Anything but six digits is not.
+   */
   private totpMatches(user: { id: string; twoFactorSecret: string }, token: string): boolean {
     const code = token.replace(/\s/g, '');
     if (!/^\d{6}$/.test(code)) return false;
-    const result = verifySync({ token: code, secret: this.openSecret(user) });
-    return typeof result === 'object' ? result.valid : Boolean(result);
+    const secret = this.openSecret(user);
+    const last = this.lastStep.get(user.id);
+    // The server clock went back past the last code: none is newer yet (and otplib throws on such an afterTimeStep).
+    if (last !== undefined && last > Math.floor(Date.now() / 30_000) + 1) return false;
+    const result = verifySync({ token: code, secret, epochTolerance: 30, afterTimeStep: last });
+    if (!result.valid || !('timeStep' in result)) return false;
+    this.lastStep.set(user.id, result.timeStep);
+    return true;
   }
 
   /**
