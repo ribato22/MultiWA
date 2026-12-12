@@ -14,6 +14,7 @@ vi.mock('@multiwa/database', () => ({
     profile: { findUnique: vi.fn() },
     conversation: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
     message: { create: vi.fn(), update: vi.fn() },
+    $executeRaw: vi.fn(),
     scheduledMessage: { findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
   },
 }));
@@ -90,7 +91,7 @@ describe('MessagesService: send through a disconnected profile (API-hosted synch
 
     await svc.sendText(DTO as any).catch(() => undefined);
 
-    expect(prisma.message.update).toHaveBeenCalledWith({ where: { id: 'm1' }, data: { status: 'failed' } });
+    expect(prisma.$executeRaw).toHaveBeenCalledWith(expect.anything(), expect.stringContaining('"code":"PROFILE_DISCONNECTED"'), 'm1');
     expect(eventEmitter.emit).toHaveBeenCalledWith(AppEvents.MESSAGE.FAILED, {
       profileId: 'p1',
       messageId: 'm1',
@@ -98,6 +99,7 @@ describe('MessagesService: send through a disconnected profile (API-hosted synch
       type: 'text',
       conversationId: 'c1',
       error: 'Profile not connected',
+      code: 'PROFILE_DISCONNECTED',
     });
   });
 

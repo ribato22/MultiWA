@@ -7,6 +7,7 @@
 
 import { prisma } from '@multiwa/database';
 import { withDeadlockRetry } from './db-retry';
+import { markAckFailed } from './send-failure';
 
 export interface AckPriorState {
   status: string;
@@ -48,11 +49,14 @@ export async function applyAckStatusUpdate(
 
   // Retry the hot-row write on a transient Postgres deadlock / write conflict:
   // concurrent acks for overlapping message rows periodically deadlock under load.
-  const { count } = await withDeadlockRetry(() =>
-    prisma.message.updateMany({
-      where: { messageId },
-      data: { status },
-    }),
+  // An ack error keeps why on the message (metadata.failure), as every other failed send does.
+  const { count } = await withDeadlockRetry(async () =>
+    status === 'failed'
+      ? { count: await markAckFailed(messageId) }
+      : prisma.message.updateMany({
+          where: { messageId },
+          data: { status },
+        }),
   );
 
   return { prior, count };
