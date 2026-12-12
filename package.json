@@ -98,7 +98,15 @@
       "engine.io@>=6.0.0 <6.6.13": "^6.6.13",
       "terser@>=5.0.0 <5.51.3": "^5.51.3",
       "unzipper@>=0.12.0 <0.12.4": "^0.12.4",
-      "tar@>=7.0.0 <7.5.24": "^7.5.24"
+      "tar@>=7.0.0 <7.5.24": "^7.5.24",
+      "vitest>tinypool": "2.1.2"
+    },
+    "auditConfig": {
+      "ignoreGhsas": [
+        "GHSA-jmr9-qjv8-65gv",
+        "GHSA-7pqw-9j4j-h8q3",
+        "GHSA-mrhx-c7xc-m3w5"
+      ]
     },
     "neverBuiltDependencies": [
       "isolated-vm"

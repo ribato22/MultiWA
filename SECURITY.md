@@ -104,3 +104,12 @@ Before you go live:
 - **Call recordings** are private to owners and admins, and every play, download and delete is written to the audit log.
 - **Error reports** go to Sentry only when you set `SENTRY_DSN`, and phone numbers, chat IDs and email addresses are replaced before they are sent.
 - **The code and its dependencies** are checked in CI by CodeQL, gitleaks secret scanning, `pnpm audit` and Dependabot. Release images ship with an SBOM and build provenance.
+
+### Advisories we accept
+
+A high or critical `pnpm audit` advisory fails CI, except these. Each has no fixed version that MultiWA can use, and no path that takes input from outside. They are listed in `package.json` under `pnpm.auditConfig.ignoreGhsas`.
+
+| Advisory | Package | Why it does not apply |
+| --- | --- | --- |
+| GHSA-jmr9-qjv8-65gv, GHSA-7pqw-9j4j-h8q3 | extract-zip 2.0.1, through puppeteer | It only unpacks the Chrome archive that puppeteer downloads from Google when it is installed, never a file a user sends. The images skip that download (`PUPPETEER_SKIP_DOWNLOAD=true`) and use the system Chromium. No version is fixed. |
+| GHSA-mrhx-c7xc-m3w5 | zod 3.25.76, through puppeteer's chromium-bidi | chromium-bidi validates WebDriver BiDi messages. MultiWA drives Chromium over CDP, and the messages would come from that local browser anyway. Only zod 4 is fixed, and chromium-bidi needs zod 3. |
