@@ -111,6 +111,12 @@ describe('the settings the API answers with', () => {
     for (const settings of [null, undefined, 'x', {}, { autoRejectCalls: true }].map(frozen)) expect(publicSettings(settings)).toBe(settings);
   });
 
+  it("leave the bot's settings out: owners and admins read them at /autoreply", () => {
+    const bot = { replyWebhook: { url: 'https://example.com/reply?key=s3cr3t', enabled: true }, aiHook: { enabled: true, prompt: 'Be brief.' } };
+    expect(publicSettings(frozen({ ...bot, autoRejectCalls: true }))).toEqual({ autoRejectCalls: true });
+    expect(publicSettings(frozen({ ...bot, callsAnnouncement: ANNOUNCEMENT }))).toEqual({ callsAnnouncement: SHOWN });
+  });
+
   it('a profile row keeps every other field', () => {
     expect(publicProfile(frozen({ id: 'p1', displayName: 'Line 1', settings: { callsAnnouncement: ANNOUNCEMENT } }))).toEqual({
       id: 'p1',

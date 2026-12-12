@@ -2,7 +2,7 @@
 // apps/api/src/modules/autoreply/dto/index.ts
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsObject, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUrl, Matches, MaxLength } from 'class-validator';
 
 // Quick Reply (preset response)
 export class QuickReplyDto {
@@ -10,16 +10,22 @@ export class QuickReplyDto {
   @IsString()
   profileId: string;
 
-  @ApiProperty({ example: '/greeting', description: 'Shortcut command' })
+  @ApiProperty({ example: '/greeting', description: "Shortcut command, one per profile" })
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(50)
   shortcut: string;
 
   @ApiProperty({ example: 'Greeting Message' })
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
   title: string;
 
   @ApiProperty({ example: 'Hello! How can I help you today?' })
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(4096)
   message: string;
 }
 
@@ -107,16 +113,33 @@ export class UpdateAutoreplyDto {
   cooldownSecs?: number;
 }
 
-/** The profile's webhook-driven reply. The URL is checked against the SSRF guard each time it is called. */
+/** The profile's reply webhook. The URL is checked against the SSRF guard each time it is called. */
 export class WebhookReplyConfigDto {
   @ApiProperty() @IsString() @IsNotEmpty() profileId: string;
-  @ApiProperty({ example: 'https://example.com/reply' }) @IsString() @MaxLength(2048) webhookUrl: string;
+  @ApiProperty({ example: 'https://example.com/reply' })
+  @IsUrl({ require_tld: false, require_protocol: true, protocols: ['http', 'https'] })
+  @MaxLength(2048)
+  webhookUrl: string;
   @ApiProperty() @IsBoolean() enabled: boolean;
 }
 
+/** The profile's AI hook. It answers with the server's OpenAI key (OPENAI_API_KEY); a profile sets prompt and model. */
 export class AiHookConfigDto {
   @ApiProperty() @IsString() @IsNotEmpty() profileId: string;
-  @ApiProperty({ example: 'openai', description: 'openai, dialogflow, langchain or custom' }) @IsString() @MaxLength(50) provider: string;
-  @ApiPropertyOptional({ type: Object, description: "The provider's settings" }) @IsOptional() @IsObject() config?: Record<string, unknown>;
   @ApiProperty() @IsBoolean() enabled: boolean;
+  @ApiPropertyOptional({ example: 'You answer for Example Store. Keep it short.', description: "The bot's instructions; the default when left out" })
+  @IsOptional()
+  @IsString()
+  @MaxLength(4000)
+  prompt?: string;
+  @ApiPropertyOptional({ example: 'gpt-4o-mini', description: "The model; the server's default when left out" })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  @Matches(/^[\w.:/-]+$/, { message: 'model is a model name, such as gpt-4o-mini' })
+  model?: string;
+  @ApiPropertyOptional({ example: 'openai', enum: ['openai'] })
+  @IsOptional()
+  @IsIn(['openai'], { message: "provider can only be openai: the AI hook uses the server's OpenAI key" })
+  provider?: string;
 }
