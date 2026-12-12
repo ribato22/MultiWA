@@ -12,6 +12,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { api, Profile } from '@/lib/api';
+import { flowToRules, saveFlowRules } from '@/lib/flow-rules';
 import { DesktopOnlyGuard } from '@/components/ui/desktop-only-guard';
 
 // Dynamic import to avoid SSR issues with reactflow
@@ -27,214 +28,15 @@ const FlowBuilder = dynamic(
   )}
 );
 
-// Convert flow nodes/edges into automation rules for the API
-function convertFlowToAutomations(nodes: any[], edges: any[], profileId: string) {
-  const automations: any[] = [];
+// The rule ids a flow saved, for each number: { [profileId]: { [rule key]: automation id } }.
+const SAVED_RULES = 'multiwa-flow-rules';
 
-  // Find trigger nodes
-  const triggerNodes = nodes.filter(n => n.type === 'trigger');
-
-  for (const triggerNode of triggerNodes) {
-    const data = triggerNode.data || {};
-    
-    // Walk the graph from this trigger to find connected actions/conditions
-    const actions: any[] = [];
-    const conditions: any[] = [];
-    const visited = new Set<string>();
-    const queue = [triggerNode.id];
-
-    while (queue.length > 0) {
-      const currentId = queue.shift()!;
-      if (visited.has(currentId)) continue;
-      visited.add(currentId);
-
-      // Find edges from current node
-      const outEdges = edges.filter(e => e.source === currentId);
-      for (const edge of outEdges) {
-        const targetNode = nodes.find(n => n.id === edge.target);
-        if (!targetNode) continue;
-
-        if (targetNode.type === 'condition') {
-          const condData = targetNode.data || {};
-          // Map FlowBuilder condition fields to rule engine conditions
-          const field = condData.field || 'message.text';
-          const operator = condData.operator || 'contains';
-          const value = condData.value || condData.conditionValue || '';
-          
-          // Convert FlowBuilder field/operator to rule engine condition types
-          let condType = condData.conditionType || 'is_private';
-          if (field === 'message.text') {
-            condType = 'match_text';
-          } else if (field === 'conversation.type') {
-            condType = operator === 'equals' && value === 'group' ? 'is_group' : 'is_private';
-          } else if (field === 'message.type') {
-            condType = 'message_type';
-          }
-          
-          conditions.push({
-            type: condType,
-            field,
-            operator,
-            value,
-            tags: condData.tags ? condData.tags.split(',').map((t: string) => t.trim()) : undefined,
-          });
-          queue.push(targetNode.id);
-        } else if (targetNode.type === 'action') {
-          const actData = targetNode.data || {};
-          const actionType = actData.actionType || 'send_text';
-          const config = (actData.config || {}) as any;
-          // Map FlowBuilder action types to rule engine action types
-          const ruleActionType = actionType === 'send_text' ? 'reply' : actionType;
-          
-          const actionEntry: any = { type: ruleActionType };
-          
-          switch (actionType) {
-            case 'send_text':
-              actionEntry.message = config.text || actData.message || actData.replyMessage || '';
-              break;
-            case 'send_image':
-              actionEntry.url = config.url || '';
-              actionEntry.caption = config.caption || '';
-              actionEntry.mimetype = config.mimetype || 'image/jpeg';
-              break;
-            case 'send_document':
-              actionEntry.url = config.url || '';
-              actionEntry.filename = config.filename || 'document';
-              actionEntry.caption = config.caption || '';
-              actionEntry.mimetype = config.mimetype || 'application/octet-stream';
-              break;
-            case 'send_poll':
-              actionEntry.question = config.question || '';
-              actionEntry.options = config.options || [];
-              break;
-            case 'send_video':
-              actionEntry.url = config.url || '';
-              actionEntry.caption = config.caption || '';
-              actionEntry.mimetype = config.mimetype || 'video/mp4';
-              break;
-            case 'send_audio':
-              actionEntry.url = config.url || '';
-              actionEntry.mimetype = config.mimetype || 'audio/mpeg';
-              actionEntry.ptt = config.ptt || false;
-              break;
-            case 'send_location':
-              actionEntry.latitude = config.latitude || 0;
-              actionEntry.longitude = config.longitude || 0;
-              actionEntry.name = config.name || '';
-              actionEntry.address = config.address || '';
-              break;
-            case 'send_contact':
-              actionEntry.contactName = config.contactName || '';
-              actionEntry.contactPhone = config.contactPhone || '';
-              break;
-            case 'add_tag':
-            case 'remove_tag':
-              actionEntry.tags = actData.tags
-                ? actData.tags.split(',').map((t: string) => t.trim())
-                : config.tags || [];
-              break;
-            case 'assign_agent':
-              actionEntry.assignedUserId = config.assignedUserId || '';
-              break;
-            case 'ai_reply':
-              actionEntry.systemPrompt = config.systemPrompt || '';
-              break;
-            case 'webhook':
-              actionEntry.url = actData.webhookUrl || config.url || '';
-              actionEntry.method = actData.webhookMethod || config.method || 'POST';
-              break;
-          }
-          
-          actions.push(actionEntry);
-          queue.push(targetNode.id);
-        } else if (targetNode.type === 'delay') {
-          const delayData = targetNode.data || {};
-          actions.push({
-            type: 'delay',
-            seconds: parseInt(delayData.seconds || delayData.delaySeconds || '5', 10),
-          });
-          queue.push(targetNode.id);
-        }
-      }
-    }
-
-    // Determine trigger type and config
-    // Map FlowBuilder trigger types to rule engine types (handle both old and new values)
-    let triggerType = data.triggerType || 'all';
-    let triggerConfig: any = {};
-
-    // Normalize old trigger type values to rule engine values
-    if (triggerType === 'message.received') triggerType = 'all';
-    if (triggerType === 'message.keyword') triggerType = 'keyword';
-    if (triggerType === 'contact.created') triggerType = 'new_contact';
-    if (triggerType === 'all_messages') triggerType = 'all';
-
-    // Auto-promote: if triggerType is 'all' but there are match_text conditions on message.text,
-    // promote to 'keyword' trigger and move the text values into triggerConfig.keywords.
-    // This handles the case where the user sets trigger=all and adds a condition node with text matching.
-    if (triggerType === 'all' && conditions.length > 0) {
-      const textConditions = conditions.filter((c: any) =>
-        c.type === 'match_text' && (c.field === 'message.text' || c.field === 'Message Text')
-      );
-      if (textConditions.length > 0) {
-        triggerType = 'keyword';
-        const keywords = textConditions.map((c: any) => c.value).filter(Boolean);
-        const matchMode = textConditions[0]?.operator === 'equals' ? 'exact'
-          : textConditions[0]?.operator === 'startsWith' ? 'startsWith'
-          : textConditions[0]?.operator === 'endsWith' ? 'endsWith'
-          : 'contains';
-        triggerConfig = { keywords, matchMode };
-        // Remove consumed match_text conditions from the conditions array
-        for (const tc of textConditions) {
-          const idx = conditions.indexOf(tc);
-          if (idx >= 0) conditions.splice(idx, 1);
-        }
-      }
-    }
-
-    if (triggerType === 'keyword') {
-      // Extract keywords from trigger node data (filters.keyword or keywords field)
-      const keywordStr = data.keywords || data.keyword || (data.filters as any)?.keyword || '';
-      const keywords = keywordStr.split(',').map((k: string) => k.trim()).filter(Boolean);
-      triggerConfig = { keywords, matchMode: data.matchMode || 'contains' };
-      
-      // If no keywords found in trigger, check condition nodes for text match values
-      if (keywords.length === 0 && conditions.length > 0) {
-        const textConditions = conditions.filter((c: any) => 
-          c.type === 'match_text' || c.field === 'message.text' || c.field === 'Message Text'
-        );
-        for (const tc of textConditions) {
-          if (tc.value) keywords.push(tc.value);
-        }
-        if (keywords.length > 0) {
-          triggerConfig = { keywords, matchMode: 'contains' };
-        }
-      }
-    } else if (triggerType === 'regex') {
-      triggerConfig = { pattern: data.pattern || data.regex || '', flags: data.flags || 'i' };
-    } else if (triggerType === 'new_contact') {
-      triggerConfig = {};
-    } else if (triggerType === 'all') {
-      triggerConfig = {};
-    }
-
-    if (actions.length === 0) {
-      // Add a default no-op action if no actions connected
-      actions.push({ type: 'reply', message: 'Auto-reply from Flow Builder' });
-    }
-
-    automations.push({
-      profileId,
-      name: data.label || data.name || `Flow Rule ${automations.length + 1}`,
-      isActive: true,
-      triggerType,
-      triggerConfig,
-      conditions,
-      actions,
-    });
+function savedRules(): Record<string, Record<string, string>> {
+  try {
+    return JSON.parse(localStorage.getItem(SAVED_RULES) || '{}') || {};
+  } catch {
+    return {};
   }
-
-  return automations;
 }
 
 export default function AutomationBuilderPage() {
@@ -276,28 +78,15 @@ export default function AutomationBuilderPage() {
         return;
       }
 
-      const automationRules = convertFlowToAutomations(nodes, edges, selectedProfile);
+      // Saving again updates the rules the flow saved before, instead of adding copies of them.
+      const rules = flowToRules(nodes, edges, selectedProfile);
+      const all = savedRules();
+      const { ids, failed } = await saveFlowRules(api, rules, all[selectedProfile] || {});
+      localStorage.setItem(SAVED_RULES, JSON.stringify({ ...all, [selectedProfile]: ids }));
 
-      if (automationRules.length === 0) {
-        setSaveStatus('draft');
-        setTimeout(() => setSaveStatus('idle'), 3000);
-        return;
-      }
-
-      // Save each automation rule to the API
-      let successCount = 0;
-      for (const rule of automationRules) {
-        const res = await api.createAutomation(rule);
-        if (res.data) successCount++;
-      }
-
-      if (successCount > 0) {
-        setSaveStatus('saved');
-        setTimeout(() => setSaveStatus('idle'), 4000);
-      } else {
-        setSaveStatus('draft');
-        setTimeout(() => setSaveStatus('idle'), 3000);
-      }
+      const status = failed ? 'error' : rules.length ? 'saved' : 'draft';
+      setSaveStatus(status);
+      setTimeout(() => setSaveStatus('idle'), status === 'draft' ? 3000 : 4000);
     } catch (error) {
       console.error('Failed to save flow:', error);
       setSaveStatus('error');
@@ -379,7 +168,7 @@ export default function AutomationBuilderPage() {
               className="text-sm text-amber-300 inline-flex items-center gap-1.5"
             >
               <FileText className="w-4 h-4" aria-hidden="true" />
-              Draft saved (add trigger nodes to save to API)
+              Draft saved. A trigger saves a rule once an action follows it.
             </span>
           )}
           {saveStatus === 'error' && (

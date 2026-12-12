@@ -61,7 +61,12 @@ export class AutomationCondition {
   @IsBoolean()
   caseSensitive?: boolean;
 
-  @ApiPropertyOptional({ description: 'Condition field (e.g. message.text)' })
+  @ApiPropertyOptional({ example: true, description: 'The condition must not hold (the Flow Builder saves its No branch so)' })
+  @IsOptional()
+  @IsBoolean()
+  negate?: boolean;
+
+  @ApiPropertyOptional({ description: 'match_text and message_matches: what they test, message.text (the default), sender.name or sender.phone' })
   @IsOptional()
   @IsString()
   field?: string;

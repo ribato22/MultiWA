@@ -494,7 +494,12 @@ function FlowCanvas({
                   <label style={labelStyle}>Field</label>
                   <select
                     value={selectedNode.data.field || 'message.text'}
-                    onChange={(e) => updateNodeData(selectedNode.id, 'field', e.target.value)}
+                    onChange={(e) => {
+                      // An operator and a value of one field mean nothing to another: the new field starts from its defaults.
+                      updateNodeData(selectedNode.id, 'field', e.target.value);
+                      updateNodeData(selectedNode.id, 'operator', undefined);
+                      updateNodeData(selectedNode.id, 'value', undefined);
+                    }}
                     style={inputStyle}
                   >
                     <option value="message.text">Message Text</option>
