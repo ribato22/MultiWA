@@ -130,7 +130,7 @@ pnpm --filter @multiwa/sdk test
 pnpm --filter @multiwa/sdk typecheck
 ```
 
-The API's integration (e2e) suite boots the real app against PostgreSQL and Redis, and writes to the database: give it a database of its own.
+The API's integration (e2e) suite boots the real app against PostgreSQL and Redis, and writes to both: it adds jobs to the queues and runs some of them. Give it a database and a Redis of its own.
 
 ```bash
 export DATABASE_URL=postgresql://test:test@localhost:5432/multiwa_test REDIS_URL=redis://localhost:6379
