@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Team inbox: assignment and status.** A chat can be assigned to an owner, admin or member, who gets a notification, and has a status: open (it needs an answer), pending (it waits for the customer), snoozed (until a time, then open again) or resolved. A message from the customer opens it again, whatever its status. The chat list starts on the open chats and filters by status and by assignee (all, mine, unassigned), and the chat's header sets both; a viewer sees them only. The API has `PATCH /conversations/:id`, the `status` and `assignee` filters of `GET /conversations` ([07](docs/07-api-specification.md#conversations-conversations)), and the `conversation:update` realtime event ([08](docs/08-websocket-api.md#conversationupdate)). The chats get two columns, added by a migration when the API starts; every existing chat is open.
+
 ### Changed
 
 - **One engine manager for the API and the worker.** The code that runs the WhatsApp engines (connecting a profile, the connect watchdog, the reconnect sweep, the retries after a disconnect, and what each engine event writes and announces) was two copies, one in the API and one in the worker, and they had drifted apart. It is now one, in `@multiwa/engine-runtime`, and each process binds it to its own services. A worker that hosts the engines (`ENGINE_HOST=worker`) now behaves like the API: it loads the recent chats after connecting (`HISTORY_SYNC_ON_CONNECT`) and reports the engine's internal events. The one-off `RECONCILE_LID` repair of old `@lid` conversations, until now worker-only, runs in either process, before the history sync. Answering calls in the dashboard still needs `ENGINE_HOST=api`.

@@ -62,7 +62,7 @@ const EXPECTED: Array<[any, Record<string, string[] | undefined>]> = [
   [ConversationsController, {
     findAll: ['messages:read'], unreadCount: ['messages:read'], findOne: ['messages:read'], getMessages: ['messages:read'],
     markAsRead: ['messages:write'], archive: ['messages:write'], unarchive: ['messages:write'], toggleMute: ['messages:write'],
-    togglePin: ['messages:write'], clearMessages: ['messages:write'], delete: ['messages:write'],
+    togglePin: ['messages:write'], clearMessages: ['messages:write'], delete: ['messages:write'], update: ['messages:write'],
   }],
 ];
 

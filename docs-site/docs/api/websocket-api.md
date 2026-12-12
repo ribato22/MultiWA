@@ -53,7 +53,7 @@ A joined socket receives every event of that profile that its credentials may re
 
 | Events | Scope the API key needs |
 |--------|-------------------------|
-| `message`, `message:ack` | `messages:read` |
+| `message`, `message:ack`, `conversation:update` | `messages:read` |
 | `connection:status` | `profiles:read` |
 | `qr:update` | `profiles:write`, and the key's user is an owner or admin |
 | `call:update` | No scope list, or `*`: `GET /calls` takes no scope either |
@@ -70,6 +70,7 @@ Socket.IO keeps the connection alive itself, so there is no application-level pi
 | `connection:status` | The engine connects, disconnects, retries or fails | `{ profileId, status, phoneNumber?, phone?, reason? }` |
 | `message` | An incoming message was stored | `{ type: "message:received", message, conversation }` |
 | `message:ack` | WhatsApp reports a new status for an outgoing message | `{ profileId, messageId, status }` |
+| `conversation:update` | A chat's team-inbox status or assignee changes, or its snooze ends | `{ id, profileId, status, snoozedUntil, assignedUserId, assignedUser }` |
 | `call:update` | An incoming call rings, is rejected or ends, or its outcome, follow-up or assignee changes | The call, plus `profileId` |
 | `call:ringing`, `call:claimed`, `call:announcing`, `call:active`, `call:ended`, `call:availability` | Calls answered in the dashboard (below) | See below |
 
@@ -127,6 +128,14 @@ Incoming messages only; what you send is not echoed. `message` is the stored mes
 
 ```json
 { "profileId": "0b6c1e1a-3f5a-4c1e-9a52-7d1f5c3e8b41", "messageId": "true_628123456789@c.us_3EB0DEF456", "status": "read" }
+```
+
+### conversation:update
+
+Sent when a chat's status or assignee changes through `PATCH /conversations/:id` (the dashboard uses it too) and when a snoozed chat opens again at its `snoozedUntil`. Keep the newest one per `id`. A message from the customer also opens the chat again; that comes as the `message` event, whose `conversation` is then `open`.
+
+```json
+{ "id": "5f0e8a52-1c3b-4d7e-9a41-2b6c8d0e1f37", "profileId": "0b6c1e1a-3f5a-4c1e-9a52-7d1f5c3e8b41", "status": "resolved", "snoozedUntil": null, "assignedUserId": "8d2f4b6a-0c1e-4a3b-9f57-6e1d2c3b4a59", "assignedUser": { "id": "8d2f4b6a-0c1e-4a3b-9f57-6e1d2c3b4a59", "name": "Dina" } }
 ```
 
 ### call:update

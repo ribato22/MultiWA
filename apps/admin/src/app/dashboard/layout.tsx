@@ -13,6 +13,7 @@ import {
   MessagesSquare,
   PhoneIncoming,
   PhoneMissed,
+  UserCheck,
   PhoneOff,
   MessageSquare,
   Users,
@@ -89,6 +90,7 @@ const notifIcons: Record<string, NotifTypeInfo> = {
   system:        { Icon: Wrench,        tone: 'text-muted-foreground' },
   security:      { Icon: Lock,          tone: 'text-rose-300' },
   call:          { Icon: PhoneMissed,   tone: 'text-rose-300' },
+  assignment:    { Icon: UserCheck,     tone: 'text-sky-300' },
 };
 // The call alerts (the media server died, a recording failed, the recording storage) come as `system`, with a kind
 // that starts `call_` or `calls_`.

@@ -42,7 +42,7 @@ A key can carry a list of scopes. It then reaches only the routes that ask for o
 | Scope (its name in the dashboard) | Routes it guards |
 |---|---|
 | `messages:read` (Read Messages) | `GET /conversations`, `GET /conversations/unread-count`, `GET /conversations/:id`, `GET /conversations/:id/messages`, `GET /messages/:id`, `GET /messages/profile/:profileId`, `GET /messages/conversation/:conversationId` and its `/load-older`, `GET /messages/schedule/:profileId` |
-| `messages:write` (Send Messages) | every `POST /messages/...` (the sends, `schedule` and `otp` included), `DELETE /messages/:id`, `DELETE /messages/schedule/:id`; `PUT /conversations/:id/read`, `/archive`, `/unarchive`, `/mute` and `/pin`, `DELETE /conversations/:id`, `DELETE /conversations/:id/messages`; `POST /calls/:id/reply` and `POST /calls/:id/call-link` |
+| `messages:write` (Send Messages) | every `POST /messages/...` (the sends, `schedule` and `otp` included), `DELETE /messages/:id`, `DELETE /messages/schedule/:id`; `PATCH /conversations/:id`, `PUT /conversations/:id/read`, `/archive`, `/unarchive`, `/mute` and `/pin`, `DELETE /conversations/:id`, `DELETE /conversations/:id/messages`; `POST /calls/:id/reply` and `POST /calls/:id/call-link` |
 | `contacts:read` (Read Contacts) | `GET /contacts`, `GET /contacts/:id`, `GET /contacts/export/csv`, and the number checks `GET /contacts/profile/:profileId/validate/:phone` and `POST /contacts/profile/:profileId/validate`; a profile's groups: `GET /groups/profile/:profileId` and `GET /groups/:groupId` |
 | `contacts:write` (Manage Contacts) | the other contact routes: `POST /contacts`, `PUT` and `DELETE /contacts/:id`, `POST` and `DELETE /contacts/:id/tags`, `POST /contacts/import`, `/contacts/import/csv` and `/contacts/sync/whatsapp`, `POST /contacts/profile/:profileId/save-to-whatsapp`, `DELETE /contacts/profile/:profileId/whatsapp/:phone`; and the other group routes: `POST /groups`, `PATCH /groups/:groupId`, its participants (`add`, `remove`, `promote`, `demote`), `leave`, and its invite link, read or revoked (the link lets anyone join) |
 | `customers:read` (Read Customers) | every `GET /customers/...`: the search, a customer, a number's customers, the lookup and its preview, the history, the notes and the lookup settings |
@@ -271,10 +271,11 @@ An API key needs `messages:read` for the reads and `messages:write` for the chan
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/conversations` | List a profile's conversations, the latest first (`?profileId=`; `limit` up to 100, `offset`; `search` keeps those whose name, contact or number holds the text) |
+| `GET` | `/conversations` | List a profile's conversations, the latest first (`?profileId=`; `limit` up to 100, `offset`; `search` keeps those whose name, contact or number holds the text; `status` and `assignee`, below, keep those of the team inbox's status or assignee) |
 | `GET` | `/conversations/unread-count` | Total unread message count across the org |
 | `GET` | `/conversations/:id` | Get conversation |
 | `GET` | `/conversations/:id/messages` | List messages in conversation |
+| `PATCH` | `/conversations/:id` | Set the team-inbox status (`open`, `pending`, `snoozed`, `resolved`) or the assignee |
 | `PUT` | `/conversations/:id/read` | Mark conversation read |
 | `PUT` | `/conversations/:id/archive` | Archive |
 | `PUT` | `/conversations/:id/unarchive` | Unarchive |
@@ -282,6 +283,8 @@ An API key needs `messages:read` for the reads and `messages:write` for the chan
 | `PUT` | `/conversations/:id/pin` | Pin |
 | `DELETE` | `/conversations/:id` | Delete conversation |
 | `DELETE` | `/conversations/:id/messages` | Clear messages in conversation |
+
+A conversation's `status` is `open` (it needs an answer), `pending` (it waits for the customer), `snoozed` (it is open again at `snoozedUntil`) or `resolved`. A message from the customer opens it again, whatever its status. `PATCH /conversations/:id` takes `status`, `snoozedUntil` (with `snoozed` only, and required with it: a time in the future) and `assignedUserId`; `assignedUserId: null` unassigns the chat, and an assignee must be an active owner, admin or member of the organization, who gets a notification unless they took the chat themselves. It answers the chat's `id`, `profileId`, `status`, `snoozedUntil`, `assignedUserId` and `assignedUser` (`id`, `name`), and is for owners, admins and members; a viewer gets `403`. In the list, `assignee` is a user's id, `me` or `unassigned`.
 
 ### Calls (`/calls`)
 

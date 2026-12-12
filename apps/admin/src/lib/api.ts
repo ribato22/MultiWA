@@ -146,7 +146,16 @@ export interface Conversation {
     direction?: string;
   };
   lastMessageAt: string;
+  // The team inbox. A message from the customer opens the chat again.
+  status?: ConversationStatus;
+  snoozedUntil?: string | null;
+  assignedUserId?: string | null;
+  assignedUser?: { id: string; name: string } | null;
 }
+
+export type ConversationStatus = 'open' | 'pending' | 'snoozed' | 'resolved';
+/** What PATCH /conversations/:id answers and the conversation:update event carries. */
+export type ConversationTriage = Pick<Conversation, 'id' | 'profileId' | 'status' | 'snoozedUntil' | 'assignedUserId' | 'assignedUser'>;
 
 export type CallOutcome = 'ringing' | 'answered' | 'missed' | 'rejected' | 'answered_elsewhere' | 'unknown';
 export type CallFollowUp = 'open' | 'in_progress' | 'done';
@@ -689,11 +698,21 @@ class ApiClient {
   }
 
   // Conversations: a page of the profile's chats, the latest first; with `search`, only the chats it matches.
-  async getConversations(profileId: string, { offset = 0, search = '' }: { offset?: number; search?: string } = {}) {
+  async getConversations(
+    profileId: string,
+    { offset = 0, search = '', status, assignee }: { offset?: number; search?: string; status?: ConversationStatus; assignee?: string } = {},
+  ) {
     const query = new URLSearchParams({ profileId });
     if (offset) query.set('offset', String(offset));
     if (search) query.set('search', search);
+    if (status) query.set('status', status);
+    if (assignee) query.set('assignee', assignee);
     return this.request<{ conversations: Conversation[]; total: number }>(`/conversations?${query}`);
+  }
+
+  // The team inbox: status (snoozed needs snoozedUntil) or assignee (null unassigns).
+  async updateConversation(id: string, data: { status?: ConversationStatus; snoozedUntil?: string; assignedUserId?: string | null }) {
+    return this.request<ConversationTriage>(`/conversations/${id}`, { method: 'PATCH', body: JSON.stringify(data) });
   }
 
   // One conversation, shaped like a row of the list. The row of the API names the chat in `contact` (the list

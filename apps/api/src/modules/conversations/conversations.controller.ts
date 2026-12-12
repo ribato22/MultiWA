@@ -1,7 +1,7 @@
 // MultiWA Gateway - Conversations Controller
 // apps/api/src/modules/conversations/conversations.controller.ts
 
-import { Controller, Get, Put, Delete, Param, Query, UseGuards, Request } from '@nestjs/common';
+import { Body, Controller, Get, Put, Patch, Delete, Param, Query, UseGuards, Request } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiSecurity, ApiQuery } from '@nestjs/swagger';
 import { ConversationsService } from './conversations.service';
 import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
@@ -10,7 +10,8 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { ADMIN_ROLES, AGENT_ROLES } from '../auth/roles';
 import { TenantGuard } from '../../common/tenant/tenant.guard';
 import { RequireTenant } from '../../common/tenant/require-tenant.decorator';
-import { ApiAuthErrors, ApiNotFound } from '../../common/decorators/api-responses';
+import { ApiAuthErrors, ApiNotFound, ApiValidationError } from '../../common/decorators/api-responses';
+import { CONVERSATION_STATUSES, UpdateConversationDto } from './dto';
 
 @ApiTags('Conversations')
 @Controller('conversations')
@@ -33,14 +34,19 @@ export class ConversationsController {
   @ApiQuery({ name: 'limit', required: false })
   @ApiQuery({ name: 'offset', required: false })
   @ApiQuery({ name: 'search', required: false, description: "Only the chats whose name, contact's name or number holds this text (case-insensitive)." })
+  @ApiQuery({ name: 'status', required: false, enum: [...CONVERSATION_STATUSES], description: 'Only the chats of this team-inbox status.' })
+  @ApiQuery({ name: 'assignee', required: false, description: "Only the chats assigned to this user id, to the caller (`me`), or to nobody (`unassigned`)." })
   async findAll(
+    @Request() req: any,
     @Query('profileId') profileId: string,
     @Query('type') type?: string,
     @Query('limit') limit?: number,
     @Query('offset') offset?: number,
     @Query('search') search?: string,
+    @Query('status') status?: string,
+    @Query('assignee') assignee?: string,
   ) {
-    return this.service.findAll(profileId, { type, limit, offset, search });
+    return this.service.findAll(profileId, { type, limit, offset, search, status, assignee, userId: req.user?.id });
   }
 
   // NOTE: must be declared BEFORE @Get(':id') so the literal path isn't captured by :id.
@@ -63,6 +69,16 @@ export class ConversationsController {
     @Query('messageLimit') messageLimit?: number,
   ) {
     return this.service.findOne(id, messageLimit);
+  }
+
+  @Patch(':id')
+  @Roles(...AGENT_ROLES)
+  @RequireTenant({ from: 'param', key: 'id', resource: 'conversation' })
+  @ApiOperation({ summary: 'Set the team-inbox status (open, pending, snoozed, resolved) or the assignee' })
+  @ApiNotFound('Conversation')
+  @ApiValidationError()
+  async update(@Request() req: any, @Param('id') id: string, @Body() dto: UpdateConversationDto) {
+    return this.service.update(id, dto, req.user?.id);
   }
 
   @Put(':id/read')

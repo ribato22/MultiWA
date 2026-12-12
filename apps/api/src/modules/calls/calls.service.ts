@@ -38,7 +38,7 @@ import { EngineManagerService } from '../profiles/engine-manager.service';
 import { MessagesService } from '../messages/messages.service';
 import { EngineCommandsService } from '../engine-commands/engine-commands.service';
 import { isWorkerEngine } from '../../common/engine-host';
-import { AGENT_ROLES } from '../auth/roles';
+import { assignableUser } from '../auth/assignable-user';
 import { CALLS_MAX_LIMIT, UpdateCallSettingsDto } from './dto';
 import { CallRecordingsService } from './recordings/call-recordings.service';
 import { announcementOf, mergeProfileSettings, mergeProfileSettingsIfAnnounced, recordingOn, retentionDaysOf } from '../profiles/profile-settings';
@@ -162,7 +162,7 @@ export class CallsService {
     }
     if (dto.assignedUserId !== undefined) {
       const assignee = dto.assignedUserId || null;
-      if (assignee !== row.assignedUserId) data.assignedUserId = assignee ? await this.assignableUser(row.profileId, assignee) : null;
+      if (assignee !== row.assignedUserId) data.assignedUserId = assignee ? await assignableUser(row.profileId, assignee) : null;
     }
     if (Object.keys(data).length === 0) return row; // nothing differs: no write and no call.updated
     const updated = withoutClaim(await prisma.call.update({ where: { id }, data, include: CALL_INCLUDE }));
@@ -305,17 +305,6 @@ export class CallsService {
         }),
       ),
     };
-  }
-
-  // A call is followed up by an agent: a viewer reads the queue but never holds a call.
-  private async assignableUser(profileId: string, userId: string): Promise<string> {
-    const profile = await prisma.profile.findUnique({ where: { id: profileId }, select: { workspace: { select: { organizationId: true } } } });
-    const organizationId = profile?.workspace?.organizationId;
-    const user = organizationId
-      ? await prisma.user.findFirst({ where: { id: userId, organizationId, isActive: true, role: { in: [...AGENT_ROLES] } }, select: { id: true } })
-      : null;
-    if (!user) throw new BadRequestException('assignedUserId must be an active owner, admin or member of this organization');
-    return user.id;
   }
 
   /**

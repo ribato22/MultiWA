@@ -550,6 +550,11 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect, 
   }
 
   // Emit a call change (ringing, rejected, ended, follow-up/assignee updated)
+  /** A conversation's team-inbox fields changed (status, snooze, assignee): to the profile's chat lists. */
+  emitConversationUpdate(profileId: string, conversation: Record<string, unknown>) {
+    this.server.to(this.profileRoom(profileId, 'messages')).emit('conversation:update', { ...conversation, profileId });
+  }
+
   emitCallUpdate(profileId: string, call: Record<string, unknown>) {
     this.server.to(this.profileRoom(profileId, 'calls')).emit('call:update', { ...call, profileId });
   }

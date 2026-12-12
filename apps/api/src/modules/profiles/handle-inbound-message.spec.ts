@@ -91,6 +91,8 @@ describe('EngineManagerService.handleInboundMessage (characterization)', () => {
     expect(msg.messageId).toBeTypeOf('string');
     const convUpd = (prisma.conversation.update as any).mock.calls[0][0].data;
     expect(convUpd.unreadCount).toEqual({ increment: 1 });
+    // The team inbox: a message from the customer opens the chat again, whatever its status was.
+    expect(convUpd).toMatchObject({ status: 'open', snoozedUntil: null });
     expect(realtime.emitMessage).toHaveBeenCalledOnce();
     expect(emitEvent).toHaveBeenCalledWith('message.received', expect.objectContaining({ profileId: PROFILE }));
     expect(notifyOrgUsers).toHaveBeenCalledOnce();

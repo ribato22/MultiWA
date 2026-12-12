@@ -12,4 +12,6 @@ export enum NotificationType {
   SYSTEM = 'system',
   SECURITY = 'security',
   CALL = 'call',
+  /** A chat was assigned to the user. */
+  ASSIGNMENT = 'assignment',
 }

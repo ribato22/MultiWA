@@ -1,17 +1,37 @@
 // MultiWA Gateway - Conversations Service
 // apps/api/src/modules/conversations/conversations.service.ts
 
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { prisma } from '@multiwa/database';
+import { NotificationType } from '@multiwa/engine-runtime';
 import { GroupsService } from '../groups/groups.service';
+import { EventsGateway } from '../events/events.gateway';
+import { NotificationsService } from '../notifications/notifications.service';
+import { assignableUser } from '../auth/assignable-user';
+import { CONVERSATION_STATUSES, UpdateConversationDto } from './dto';
 import { clampMessagePage, pageSize } from '../../common/page-size';
 import { likeLiteral } from '../../common/like-literal';
+
+/** A conversation's team-inbox fields: the answer of PATCH /conversations/:id and the conversation:update event. */
+const TRIAGE_SELECT = {
+  id: true,
+  profileId: true,
+  status: true,
+  snoozedUntil: true,
+  assignedUserId: true,
+  assignedUser: { select: { id: true, name: true } },
+} as const;
 
 @Injectable()
 export class ConversationsService {
   private readonly logger = new Logger(ConversationsService.name);
 
-  constructor(private readonly groupsService: GroupsService) {}
+  constructor(
+    private readonly groupsService: GroupsService,
+    private readonly realtime: EventsGateway,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   // Org-wide total unread message count (sum of conversation.unreadCount across all
   // profiles in the user's organization). Tenant-scoped: only the org's own profiles.
@@ -43,12 +63,28 @@ export class ConversationsService {
     limit?: number;
     offset?: number;
     search?: string;
+    status?: string;
+    /** 'me' (with userId), 'unassigned' or a user's id. */
+    assignee?: string;
+    userId?: string;
   }) {
     const where: any = { profileId };
     
     if (options.type) {
       where.type = options.type;
     }
+
+    if (options.status) {
+      if (!(CONVERSATION_STATUSES as readonly string[]).includes(options.status)) {
+        throw new BadRequestException(`status must be one of: ${CONVERSATION_STATUSES.join(', ')}`);
+      }
+      where.status = options.status;
+    }
+    if (options.assignee === 'unassigned') where.assignedUserId = null;
+    else if (options.assignee === 'me') {
+      if (!options.userId) throw new BadRequestException('assignee=me needs a signed-in user');
+      where.assignedUserId = options.userId;
+    } else if (options.assignee) where.assignedUserId = options.assignee;
 
     // The chats whose name, contact or number holds the text typed: a list stops at 100, a search finds an older chat.
     const search = typeof options.search === 'string' ? options.search.trim() : '';
@@ -72,6 +108,7 @@ export class ConversationsService {
         include: {
           _count: { select: { messages: true } },
           contact: { select: { name: true, phone: true } },
+          assignedUser: { select: { id: true, name: true } },
         },
       }),
       prisma.conversation.count({ where }),
@@ -171,6 +208,7 @@ export class ConversationsService {
           orderBy: { timestamp: 'desc' },
         },
         contact: true,
+        assignedUser: { select: { id: true, name: true } },
       },
     });
 
@@ -180,6 +218,85 @@ export class ConversationsService {
     conversation.messages.reverse();
     
     return conversation;
+  }
+
+  /**
+   * The team inbox: sets the status (snoozed needs a snoozedUntil in the future; any other status clears it) or the
+   * assignee (null unassigns). The profile's dashboards hear of it, and a new assignee gets a notification unless they
+   * assigned themselves.
+   */
+  async update(id: string, dto: UpdateConversationDto, actorId?: string) {
+    const row = await prisma.conversation.findUnique({
+      where: { id },
+      select: { ...TRIAGE_SELECT, name: true, jid: true, contact: { select: { name: true } } },
+    });
+    if (!row) throw new NotFoundException('Conversation not found');
+
+    const data: { status?: string; snoozedUntil?: Date | null; assignedUserId?: string | null } = {};
+    if (dto.snoozedUntil !== undefined && dto.status !== 'snoozed') {
+      throw new BadRequestException('snoozedUntil goes with status snoozed');
+    }
+    if (dto.status === 'snoozed') {
+      const until = dto.snoozedUntil ? new Date(dto.snoozedUntil) : null;
+      if (!until || !(until.getTime() > Date.now())) throw new BadRequestException('status snoozed needs a snoozedUntil in the future');
+      data.status = 'snoozed';
+      data.snoozedUntil = until;
+    } else if (dto.status !== undefined) {
+      if (dto.status !== row.status) data.status = dto.status;
+      if (row.snoozedUntil) data.snoozedUntil = null;
+    }
+    if (dto.assignedUserId !== undefined) {
+      const assignee = dto.assignedUserId || null;
+      if (assignee !== row.assignedUserId) data.assignedUserId = assignee ? await assignableUser(row.profileId, assignee) : null;
+    }
+
+    const { name, jid, contact, ...unchanged } = row;
+    if (Object.keys(data).length === 0) return unchanged; // nothing differs: no write, no event
+    const updated = await prisma.conversation.update({ where: { id }, data, select: TRIAGE_SELECT });
+    this.realtime.emitConversationUpdate(updated.profileId, updated);
+
+    if (data.assignedUserId && data.assignedUserId !== actorId) {
+      const chat = name || contact?.name || jid.split('@')[0];
+      this.notifications
+        .create({
+          userId: data.assignedUserId,
+          type: NotificationType.ASSIGNMENT,
+          title: 'A chat was assigned to you',
+          body: chat,
+          metadata: { profileId: updated.profileId, conversationId: id },
+        })
+        .catch((err: Error) => this.logger.warn(`Assignment notification failed: ${err.message.replace(/[\r\n]/g, '')}`));
+    }
+    return updated;
+  }
+
+  // The cron library calls the job with its onComplete as the first argument, so the clock is taken here.
+  @Cron(CronExpression.EVERY_MINUTE)
+  async wakeSnoozed(): Promise<void> {
+    try {
+      await this.openDueSnoozed(new Date());
+    } catch (e) {
+      this.logger.error(`Opening the snoozed chats failed: ${String((e as Error)?.message ?? e).replace(/[\r\n]/g, '')}`);
+    }
+  }
+
+  /** Opens the snoozed conversations whose snoozedUntil has come, 500 a minute, and tells their profiles' dashboards. */
+  async openDueSnoozed(now: Date): Promise<number> {
+    const due = await prisma.conversation.findMany({
+      where: { status: 'snoozed', snoozedUntil: { lte: now } },
+      select: { id: true },
+      take: 500,
+    });
+    if (!due.length) return 0;
+    const ids = due.map((c) => c.id);
+    // Still snoozed and due: a change an agent made in between wins.
+    await prisma.conversation.updateMany({
+      where: { id: { in: ids }, status: 'snoozed', snoozedUntil: { lte: now } },
+      data: { status: 'open', snoozedUntil: null },
+    });
+    const opened = await prisma.conversation.findMany({ where: { id: { in: ids }, status: 'open' }, select: TRIAGE_SELECT });
+    for (const c of opened) this.realtime.emitConversationUpdate(c.profileId, c);
+    return opened.length;
   }
 
   // Mark conversation as read

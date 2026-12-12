@@ -43,29 +43,30 @@ describe("EventsGateway: a profile's events, by the API key's scopes", () => {
   const got = (client: ReturnType<typeof socket>) => {
     gateway.emitMessage('p1', { id: 'm1', body: 'hello' });
     gateway.emitMessageAck('p1', 'm1', 'read');
+    gateway.emitConversationUpdate('p1', { id: 'conv-1', status: 'resolved' });
     gateway.emitConnectionStatus('p1', 'connected', '628111000999');
     gateway.emitCallUpdate('p1', { id: 'c1' });
     return sent.filter((s) => client.rooms.has(s.room)).map((s) => s.event);
   };
 
-  const ALL = ['message', 'message:ack', 'connection:status', 'call:update'];
+  const ALL = ['message', 'message:ack', 'conversation:update', 'connection:status', 'call:update'];
 
   it.each([
     ['a dashboard login', undefined, ALL],
     ['an API key with no scope list (full access)', [], ALL],
     ['an API key with the wildcard scope', ['*'], ALL],
     ['a send-only API key', ['messages:write'], []],
-    ['an API key with messages:read', ['messages:read'], ['message', 'message:ack']],
+    ['an API key with messages:read', ['messages:read'], ['message', 'message:ack', 'conversation:update']],
     ['an API key with profiles:read', ['profiles:read'], ['connection:status']],
     // GET /calls names no scope: only full access lists calls over HTTP.
-    ['an API key with every scope but the wildcard', [...API_KEY_SCOPES], ['message', 'message:ack', 'connection:status']],
+    ['an API key with every scope but the wildcard', [...API_KEY_SCOPES], ['message', 'message:ack', 'conversation:update', 'connection:status']],
   ])('%s gets only the events it may read over HTTP', async (_, scopes, events) => {
     expect(got(await joined(scopes as string[] | undefined))).toEqual(events);
   });
 
   it('sends nothing to the profile room itself, which every socket of the profile is in', async () => {
     got(await joined(['messages:write']));
-    expect(sent).toHaveLength(4);
+    expect(sent).toHaveLength(5);
     expect(sent.map((s) => s.room)).not.toContain('profile:p1');
   });
 
