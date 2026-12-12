@@ -74,6 +74,13 @@ export function matchedKeyword(text: string, config: any): string | undefined {
   });
 }
 
+/** What a text condition tests: the message's text, or, as the Flow Builder offers, the sender's name or number. */
+function subject(field: unknown, message: IncomingMessage): string {
+  if (field === 'sender.name') return message.senderName || '';
+  if (field === 'sender.phone') return message.senderJid.split('@')[0];
+  return message.content?.text || '';
+}
+
 /** Whether a rule's trigger matches a message. POST /automation/:id/test uses it too. */
 export function triggerMatches(
   triggerType: string,
@@ -197,21 +204,24 @@ export class RuleEngine {
     });
   }
 
-  /** Every condition must hold. */
+  /** Every condition must hold, or with negate (the Flow Builder's No branch) must not. */
   private async checkConditions(automation: { id: string; conditions: unknown }, message: IncomingMessage): Promise<boolean> {
     const conditions = Array.isArray(automation.conditions) ? automation.conditions : [];
     for (const condition of conditions) {
-      if (!(await this.evaluateCondition(automation.id, condition, message))) return false;
+      const held = await this.evaluateCondition(automation.id, condition, message);
+      // A condition of a type this engine cannot check fails, negated or not.
+      if (held === undefined || held === (condition?.negate === true)) return false;
     }
     return true;
   }
 
-  private async evaluateCondition(automationId: string, condition: any, message: IncomingMessage): Promise<boolean> {
-    const text: string = message.content?.text || '';
+  /** Whether the condition holds; undefined for a type this engine cannot check. */
+  private async evaluateCondition(automationId: string, condition: any, message: IncomingMessage): Promise<boolean | undefined> {
     switch (condition?.type) {
       case 'match_text': {
         const caseSensitive = condition.caseSensitive || false;
-        const testText = caseSensitive ? text : text.toLowerCase();
+        const tested = subject(condition.field, message);
+        const testText = caseSensitive ? tested : tested.toLowerCase();
         const value = String(condition.value ?? '');
         const testValue = caseSensitive ? value : value.toLowerCase();
         switch (condition.operator || 'contains') {
@@ -231,9 +241,9 @@ export class RuleEngine {
         }
       }
 
-      // A regex on the text, refused when saved if it could backtrack for very long (tenant-regex.ts).
+      // A regex on the text (or the field), refused when saved if it could backtrack for very long (tenant-regex.ts).
       case 'message_matches':
-        return testTenantRegex(condition.value, 'i', text);
+        return testTenantRegex(condition.value, 'i', subject(condition.field, message));
 
       // value false: not a group. The Flow Builder saves value 'group'.
       case 'is_group':
@@ -265,7 +275,7 @@ export class RuleEngine {
       default:
         // A condition this engine cannot check never holds: the rule does not run on a guess.
         this.logger.warn(`Automation ${automationId} has a condition of unknown type "${String(condition?.type).replace(/[\r\n]/g, '')}"; it does not run`);
-        return false;
+        return undefined;
     }
   }
 

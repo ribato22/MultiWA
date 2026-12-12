@@ -237,21 +237,23 @@ contacts, so the `is_private` condition keeps the rule out of groups.
 | `keyword` | `keywords` (a list), `matchMode` (`contains`, the default, `exact`, `startsWith`, `endsWith` or `word`), `caseSensitive` |
 | `regex` | `pattern`, `flags` (default `i`) |
 | `new_contact` | `{}` |
-| `message_type` | `types`, a list of message types as the engine names them, such as `["image", "document"]` |
+| `message_type` | `types`, a list of message types: `text`, `image`, `video`, `audio` (voice notes too), `document`, `sticker`, `location` or `contact`, with either engine |
 | `all` | `{}`: every incoming message |
 
 The API stores any other `triggerType` too, such as `schedule` or `webhook`, but nothing runs it.
 
 | Condition (`type`) | Fields |
 |--------------------|--------|
-| `match_text` | `operator` (`contains`, the default, `equals`, `not_equals`, `not_contains`, `startsWith` or `endsWith`) and `value`; case is ignored unless `caseSensitive` is `true` |
-| `message_matches` | `value`: a regex the text matches, case ignored. A pattern longer than 200 characters, or one that repeats a repetition, is refused with `400` |
-| `message_type` | `types`, a list of message types as the engine names them (`value` also takes one or a list) |
+| `match_text` | `operator` (`contains`, the default, `equals`, `not_equals`, `not_contains`, `startsWith` or `endsWith`) and `value`; case is ignored unless `caseSensitive` is `true`. `field` picks what it tests: `message.text`, the default, `sender.name` or `sender.phone` (the number, without `@…`) |
+| `message_matches` | `value`: a regex the text matches, case ignored; `field` as for `match_text`. A pattern longer than 200 characters, or one that repeats a repetition, is refused with `400` |
+| `message_type` | `types`, a list of message types, as for the trigger (`value` also takes one or a list) |
 | `is_private`, `not_group` | none |
 | `is_group` | none; `value: false` means a chat that is not a group |
 | `time_range` | `startHour` and `endHour`: from the start hour up to, not including, the end hour, in the server's time zone |
 | `day_of_week` | `days`, with `0` for Sunday, in the server's time zone |
 | `contact_tag` | `tags`: the sender's contact has one of them |
+
+Any condition takes `negate: true`: it must then not hold. The Flow Builder saves a condition's **No** output so. A condition of a type the engine does not know fails, negated or not.
 
 | Action (`type`) | Fields |
 |-----------------|--------|

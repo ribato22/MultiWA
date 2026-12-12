@@ -147,6 +147,25 @@ describe("a rule's conditions", () => {
     expect(await runs([{ type: 'message_matches', value: '^hello\\b' }])).toBe(true);
     expect(await runs([{ type: 'message_matches', value: '^order #\\d+' }])).toBe(false);
   });
+
+  // The Flow Builder's condition fields.
+  it("match_text and message_matches test the sender's name or number when their field says so", async () => {
+    expect(await runs([{ type: 'match_text', field: 'sender.name', operator: 'equals', value: 'ana' }])).toBe(true);
+    expect(await runs([{ type: 'match_text', field: 'sender.name', operator: 'contains', value: 'hello' }])).toBe(false);
+    expect(await runs([{ type: 'match_text', field: 'sender.phone', operator: 'startsWith', value: '62811' }])).toBe(true);
+    expect(await runs([{ type: 'message_matches', field: 'sender.phone', value: '^628\\d+1$' }])).toBe(true);
+    expect(await runs([{ type: 'message_matches', field: 'sender.phone', value: '^hello' }])).toBe(false);
+    expect(await runs([{ type: 'match_text', field: 'message.text', value: 'hello' }])).toBe(true);
+  });
+
+  // The Flow Builder's No branch.
+  it('a negated condition holds when the condition does not, and one the engine cannot check fails either way', async () => {
+    expect(await runs([{ type: 'is_group', negate: true }])).toBe(true);
+    expect(await runs([{ type: 'is_group', negate: true }], { isGroup: true })).toBe(false);
+    expect(await runs([{ type: 'match_text', operator: 'startsWith', value: 'hello', negate: true }])).toBe(false);
+    expect(await runs([{ type: 'message_type', types: ['image'], negate: true }])).toBe(true);
+    expect(await runs([{ type: 'sender_name', value: 'Ana', negate: true }])).toBe(false);
+  });
 });
 
 describe('the webhook action', () => {
@@ -175,6 +194,16 @@ describe('CreateAutomationDto', () => {
     expect(await validate(dto, { whitelist: true })).toEqual([]);
     expect(dto.actions[0]).toMatchObject({ model: 'gpt-4o-mini', simulateTyping: true, typingDuration: 2 });
     expect(dto.conditions?.[0]).toMatchObject({ types: ['image'] });
+  });
+
+  it("keeps a condition's negate, which the Flow Builder's No branch saves", async () => {
+    const dto = plainToInstance(CreateAutomationDto, {
+      profileId: 'p1', name: 'r', triggerType: 'all', triggerConfig: {},
+      conditions: [{ type: 'is_group', negate: true }], actions: [{ type: 'reply', message: 'hi' }],
+    });
+    expect(await validate(dto, { whitelist: true })).toEqual([]);
+    expect(dto.conditions?.[0]).toMatchObject({ negate: true });
+    expect(await errorsFor({ conditions: [{ type: 'is_group', negate: 'yes' }] })).not.toEqual([]);
   });
 });
 

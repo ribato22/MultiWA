@@ -19,6 +19,12 @@ import { isSystemMessageType } from './system-message';
 import { applyInboundMedia } from './inbound-media';
 import { withDeadlockRetry } from './db-retry';
 
+/**
+ * The rules name a message type the way Baileys does. whatsapp-web.js says chat, ptt (a voice note) and vcard, so a
+ * rule on text, audio or contact messages would never see its messages.
+ */
+const RULE_MESSAGE_TYPES = new Map([['chat', 'text'], ['ptt', 'audio'], ['vcard', 'contact'], ['multi_vcard', 'contact']]);
+
 /** The shape apps/api and apps/worker both use for rule-engine input. */
 export interface IncomingMessage {
   profileId: string;
@@ -372,7 +378,7 @@ export async function handleInboundMessage(message: any, profileId: string, deps
             conversationId: conversation.id,
             senderJid,
             senderName,
-            messageType: msgType === 'chat' ? 'text' : msgType,
+            messageType: RULE_MESSAGE_TYPES.get(msgType) ?? msgType,
             content,
             timestamp: new Date(),
             isGroup,
