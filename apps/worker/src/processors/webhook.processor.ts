@@ -3,7 +3,7 @@ import { Job } from 'bullmq';
 import { createPrismaClient } from '@multiwa/database';
 import * as crypto from 'crypto';
 import { Counter } from 'prom-client';
-import { assertWebhookUrlSafe } from '@multiwa/engine-runtime';
+import { safeFetch } from '@multiwa/engine-runtime';
 
 const prisma = createPrismaClient();
 
@@ -95,12 +95,10 @@ export class WebhookProcessor {
       const signature = generateHmacSignature(body, webhook.secret);
       const customHeaders = (webhook.headers as Record<string, string>) || {};
 
-      // SSRF guard: block internal/metadata targets (opt out per-deploy with
-      // WEBHOOK_ALLOW_PRIVATE_TARGETS=true). `redirect: 'error'` stops a 3xx
-      // from bouncing the request to an internal host.
-      const safeUrl = await assertWebhookUrlSafe(webhook.url);
-
-      response = await fetch(safeUrl, {
+      // SSRF guard: safeFetch blocks internal/metadata targets, when the URL is checked and again on the address it
+      // dials (opt out per-deploy with WEBHOOK_ALLOW_PRIVATE_TARGETS=true). A redirect is refused, so a 3xx cannot
+      // bounce the request to an internal host.
+      response = await safeFetch(webhook.url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

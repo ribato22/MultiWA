@@ -4,7 +4,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
 import { createHmac, randomBytes } from 'crypto';
-import { assertWebhookUrlSafe } from '@multiwa/engine-runtime';
+import { safeFetch } from '@multiwa/engine-runtime';
 import { CreateWebhookDto, UpdateWebhookDto } from './dto';
 
 @Injectable()
@@ -97,13 +97,10 @@ export class WebhooksService {
       ...((webhook.headers as Record<string, string>) || {}),
     };
 
-    // SSRF guard: reject targets that resolve to internal/metadata addresses
-    // (see assertWebhookUrlSafe). Set WEBHOOK_ALLOW_PRIVATE_TARGETS=true for
-    // self-hosted delivery to internal services. `redirect: 'error'` prevents a
-    // 3xx from bouncing us to an internal host.
-    const targetUrl = await assertWebhookUrlSafe(webhook.url);
-
-    const response = await fetch(targetUrl, {
+    // SSRF guard: safeFetch refuses a target that resolves to an internal or metadata address, when the URL is
+    // checked and again on the address it dials. Set WEBHOOK_ALLOW_PRIVATE_TARGETS=true for self-hosted delivery to
+    // internal services. A redirect is refused, so a 3xx cannot bounce us to an internal host.
+    const response = await safeFetch(webhook.url, {
       method: 'POST',
       headers,
       body,

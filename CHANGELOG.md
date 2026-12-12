@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The API docs show the right body for creating a profile in an account.** `POST /accounts/:accountId/profiles` was documented with the body of `POST /profiles` (`workspaceId` and `name` required, its own fields missing), because the two body classes had one name and Swagger keeps one schema per name. The account route's class now has its own name, and a test fails when two API classes share one.
 - **The chat no longer shows a refused send as sent.** When the engine refused a message, the API answered `201` with `success: false`, and the dashboard marked the message sent. A text or a file sent from the chat now shows as failed, with the reason.
 
+### Security
+
+- **Tenant URLs are checked on the address MultiWA connects to.** The SSRF guard resolved a URL's host and checked the addresses, and the request then resolved it again, so a name that answered differently the second time (DNS rebinding) reached an internal address. Webhooks, the reply webhook, the customer lookup, automation webhook actions, media URLs and web push now connect only to an address that passes the guard, and never follow a redirect. Link-local addresses (cloud metadata), `100.100.100.200`, and IPv6 forms of a blocked IPv4 address (NAT64, 6to4, IPv4-mapped) are always refused.
+- **Media URLs have their own switch.** `WEBHOOK_ALLOW_PRIVATE_TARGETS=true` also let any member, or any key with `messages:write`, send a file from a private address into a chat. Media URLs now need `MEDIA_ALLOW_PRIVATE_TARGETS=true` for that; this server's own uploads, and files sent as `base64`, need nothing.
+
 ## [2.3.0] - 2026-12-12
 
 ### Added

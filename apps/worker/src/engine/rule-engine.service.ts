@@ -3,7 +3,7 @@
 
 import { Injectable, Inject, forwardRef, Logger } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
-import { answered, assertWebhookUrlSafe, botReply } from '@multiwa/engine-runtime';
+import { answered, botReply, safeFetch } from '@multiwa/engine-runtime';
 import { WorkerAutomationService } from './automation.service';
 import { WorkerMessagesService } from './messages.service';
 import { AIService } from './ai.service';
@@ -620,17 +620,17 @@ export class WorkerRuleEngineService {
     }
   }
 
-  // Call external webhook. The URL comes from a tenant's automation action, so it passes the SSRF guard and is
-  // fetched with redirect:error and a timeout, as in the api's copy of this service.
+  // Call external webhook. The URL comes from a tenant's automation action, so it goes through safeFetch (the SSRF
+  // guard, on the address dialed too) with redirect:error and a timeout, as in the api's copy of this service.
   private async callWebhook(url: string, method: string, data: any): Promise<any> {
-    const safeUrl = await assertWebhookUrlSafe(url);
-    const response = await fetch(safeUrl, {
+    const response = await safeFetch(url, {
       method: method || 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
       redirect: 'error',
       signal: AbortSignal.timeout(30000),
     });
+    await response.body?.cancel().catch(() => undefined); // the status is all it reads
 
     return {
       status: response.status,

@@ -4,7 +4,7 @@
 //   2. The WebhookLog PII policy (policedLogPayload / WEBHOOK_LOG_PAYLOAD_MAX_BYTES):
 //      0 => {}, -1 => full payload, N => message-body fields truncated with a
 //      marker, default 512.
-//   3. Delivery calls assertWebhookUrlSafe BEFORE fetch, sends the HMAC header, and
+//   3. Delivery goes through safeFetch (the SSRF guard), sends the HMAC header, and
 //      writes a WebhookLog row with the right statusCode on non-2xx / network failure.
 //
 // The processor calls `createPrismaClient()` at MODULE LOAD, so the database mock
@@ -27,14 +27,14 @@ vi.mock('@multiwa/database', () => {
   };
 });
 
-// assertWebhookUrlSafe is the SSRF guard; the pass-through returns the url so we
-// can assert fetch is called with the validated target.
+// safeFetch is the SSRF guard (its own spec is safe-fetch.spec.ts in the API); here it hands the request to the
+// stubbed global fetch, so we can assert what is sent.
 vi.mock('@multiwa/engine-runtime', () => ({
-  assertWebhookUrlSafe: vi.fn(async (u: string) => u),
+  safeFetch: vi.fn((url: string, init: RequestInit) => fetch(url, init)),
 }));
 
 import { createPrismaClient } from '@multiwa/database';
-import { assertWebhookUrlSafe } from '@multiwa/engine-runtime';
+import { safeFetch } from '@multiwa/engine-runtime';
 import { WebhookProcessor, webhookDeliveriesTotal } from './webhook.processor';
 
 const mockPrisma = createPrismaClient() as unknown as {
@@ -79,7 +79,7 @@ describe('WebhookProcessor', () => {
   beforeEach(() => {
     vi.mocked(mockPrisma.webhook.findUnique).mockReset();
     vi.mocked(mockPrisma.webhookLog.create).mockReset().mockResolvedValue({} as any);
-    vi.mocked(assertWebhookUrlSafe).mockClear();
+    vi.mocked(safeFetch).mockClear();
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
     delete process.env[ENV_KEY];
@@ -164,19 +164,14 @@ describe('WebhookProcessor', () => {
 
   // ---- 3. Delivery: SSRF guard + HMAC header + status logging -----------------
 
-  it('calls assertWebhookUrlSafe BEFORE fetch, then fetches the safe url with the HMAC header', async () => {
+  it('delivers through safeFetch (the SSRF guard) with the HMAC header', async () => {
     mockPrisma.webhook.findUnique.mockResolvedValueOnce(makeWebhook());
     fetchMock.mockResolvedValueOnce(makeResponse());
 
     await new WebhookProcessor().process(makeJob());
 
-    expect(assertWebhookUrlSafe).toHaveBeenCalledWith('https://hook.example.com/in');
-    // Order: the SSRF guard must run before the network request.
-    const guardOrder = vi.mocked(assertWebhookUrlSafe).mock.invocationCallOrder[0];
-    const fetchOrder = fetchMock.mock.invocationCallOrder[0];
-    expect(guardOrder).toBeLessThan(fetchOrder);
-
-    const [url, init] = fetchMock.mock.calls[0];
+    expect(safeFetch).toHaveBeenCalledTimes(1);
+    const [url, init] = vi.mocked(safeFetch).mock.calls[0] as [string, any];
     expect(url).toBe('https://hook.example.com/in');
     expect(init.method).toBe('POST');
     expect(init.headers['X-MultiWA-Signature']).toMatch(/^sha256=[0-9a-f]{64}$/);
@@ -218,8 +213,7 @@ describe('WebhookProcessor', () => {
     await expect(new WebhookProcessor().process(makeJob())).rejects.toThrow(
       'Webhook not found or disabled',
     );
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(assertWebhookUrlSafe).not.toHaveBeenCalled();
+    expect(safeFetch).not.toHaveBeenCalled();
   });
 
   it('skips (no fetch, no log) when the event is not subscribed', async () => {
