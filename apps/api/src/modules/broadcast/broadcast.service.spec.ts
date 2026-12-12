@@ -17,6 +17,9 @@ vi.mock('@multiwa/database', () => ({
       delete: vi.fn(),
     },
     contact: { findMany: vi.fn(), count: vi.fn() },
+    broadcastRecipient: { findMany: vi.fn() },
+    message: { findMany: vi.fn() },
+    $queryRaw: vi.fn(),
   },
 }));
 
@@ -44,6 +47,7 @@ describe('BroadcastService (durable execution)', () => {
     vi.mocked(prisma.broadcast.update).mockResolvedValue({} as any);
     // Default: the atomic status claim succeeds (single winner).
     vi.mocked(prisma.broadcast.updateMany).mockResolvedValue({ count: 1 } as any);
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([] as any); // no receipts
   });
 
   const updateData = () =>
@@ -498,6 +502,37 @@ describe('BroadcastService (durable execution)', () => {
       expect(msg.sendText.mock.calls[0][0].to).toBe('628999');
     });
 
+    it('records what became of each recipient with the counters, in the same write', async () => {
+      msg.sendText
+        .mockResolvedValueOnce({ success: true, messageId: 'm1', status: 'sent' })
+        .mockRejectedValueOnce(new HttpException({ error: 'DAILY_LIMIT_REACHED', limit: 1 }, HttpStatus.TOO_MANY_REQUESTS));
+      vi.mocked(prisma.broadcast.findUnique)
+        .mockResolvedValueOnce(runningBroadcast() as any)
+        .mockResolvedValue({ status: 'running' } as any);
+
+      await (service as any).runExecution('b1');
+
+      const written = updateData().filter((d: any) => d.recipientResults);
+      expect(written.map((d: any) => d.recipientResults.create)).toEqual([
+        { index: 0, phone: '628111', status: 'sent', messageId: 'm1', failure: undefined },
+        { index: 1, phone: '628222', status: 'failed', messageId: undefined, failure: { code: 'DAILY_LIMIT_REACHED', reason: "The profile's daily message limit was reached" } },
+      ]);
+      expect(written[1].stats).toMatchObject({ sent: 1, failed: 1, delivered: 0, read: 0 });
+      expect(updateData().pop().stats.delivered).toBe(0); // the receipts say, not the loop
+    });
+
+    it("keeps the failed message's id when the send comes back { success: false }", async () => {
+      msg.sendText.mockResolvedValue({ success: false, status: 'failed', messageId: 'm9', error: 'Client not ready' });
+      vi.mocked(prisma.broadcast.findUnique)
+        .mockResolvedValueOnce(runningBroadcast({ resolvedRecipients: ['a'] }) as any)
+        .mockResolvedValue({ status: 'running' } as any);
+
+      await (service as any).runExecution('b1');
+
+      const row = updateData().find((d: any) => d.recipientResults).recipientResults.create;
+      expect(row).toEqual({ index: 0, phone: 'a', status: 'failed', messageId: 'm9', failure: { code: 'ENGINE_ERROR', reason: 'Client not ready' } });
+    });
+
     it('a superseded run exits immediately without sending (run-token guard)', async () => {
       // The current active run for b1 is 99; this stale loop carries token 1
       // (models a pause→resume that spawned a newer loop while this one was in delay()).
@@ -615,6 +650,107 @@ describe('BroadcastService (durable execution)', () => {
       } as any);
 
       await expect(service.resume('b1')).rejects.toThrow(/Can only resume paused/);
+    });
+  });
+
+  describe('receipts', () => {
+    it("overlays delivered and read from the receipts, and moves a queued send that failed later to failed", async () => {
+      vi.mocked(prisma.broadcast.findMany).mockResolvedValueOnce([
+        { id: 'b1', stats: { total: 5, pending: 0, sent: 4, delivered: 0, read: 0, failed: 1 } },
+        { id: 'b2', stats: { total: 2, pending: 0, sent: 2, delivered: 2, read: 0, failed: 0 } }, // ran before recipients were recorded
+      ] as any);
+      vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([{ id: 'b1', delivered: 2, read: 1, failed: 1 }] as any);
+
+      const [b1, b2] = await service.findAll('p1', {});
+
+      expect(b1.stats).toEqual({ total: 5, pending: 0, sent: 3, delivered: 2, read: 1, failed: 2 });
+      expect(b2.stats).toEqual({ total: 2, pending: 0, sent: 2, delivered: 2, read: 0, failed: 0 });
+    });
+
+    it('asks nothing for an empty list', async () => {
+      vi.mocked(prisma.broadcast.findMany).mockResolvedValueOnce([] as any);
+      expect(await service.findAll('p1', {})).toEqual([]);
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getRecipients', () => {
+    const at = new Date('2026-12-12T10:00:00Z');
+    const broadcast = (over: any = {}) => ({
+      id: 'b1',
+      profileId: 'p1',
+      status: 'running',
+      recipients: { type: 'contacts', value: [] },
+      resolvedRecipients: ['r0', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6'],
+      cursor: 6,
+      ...over,
+    });
+    const rows = [
+      { index: 0, phone: 'r0', status: 'sent', messageId: 'm0', failure: null, createdAt: at }, // read
+      { index: 1, phone: 'r1', status: 'sent', messageId: 'm1', failure: null, createdAt: at }, // delivered
+      { index: 2, phone: 'r2', status: 'sent', messageId: 'm2', failure: null, createdAt: at }, // queued, then failed
+      { index: 3, phone: 'r3', status: 'failed', messageId: null, failure: { code: 'DAILY_LIMIT_REACHED', reason: 'cap' }, createdAt: at },
+      // r4: a restart cut its send (behind the cursor, no outcome); r5: being sent now; r6: still to come
+    ];
+    const messages = [
+      { id: 'm0', status: 'played', metadata: null },
+      { id: 'm1', status: 'delivered', metadata: null },
+      { id: 'm2', status: 'failed', metadata: { failure: { code: 'PROFILE_DISCONNECTED', reason: 'off', at: 'x' } } },
+    ];
+
+    beforeEach(() => {
+      vi.mocked(prisma.broadcastRecipient.findMany).mockResolvedValue(rows as any);
+      vi.mocked(prisma.message.findMany).mockResolvedValue(messages as any);
+    });
+
+    it("gives each recipient its message's status, and why a failed one failed", async () => {
+      vi.mocked(prisma.broadcast.findUnique).mockResolvedValueOnce(broadcast() as any);
+
+      const out = await service.getRecipients('b1', {});
+
+      expect(out.recipients.map((r: any) => [r.phone, r.status])).toEqual([
+        ['r0', 'read'], ['r1', 'delivered'], ['r2', 'failed'], ['r3', 'failed'], ['r4', 'unknown'], ['r5', 'pending'], ['r6', 'pending'],
+      ]);
+      expect(out.recipients[2].failure).toEqual({ code: 'PROFILE_DISCONNECTED', reason: 'off', at: 'x' });
+      expect(out.recipients[3]).toEqual({ index: 3, phone: 'r3', status: 'failed', messageId: null, failure: { code: 'DAILY_LIMIT_REACHED', reason: 'cap' }, attemptedAt: at });
+      expect(out.recipients[0].failure).toBeNull();
+      expect(out).toMatchObject({ total: 7, limit: 50, offset: 0 });
+      expect(prisma.message.findMany).toHaveBeenCalledWith({ where: { id: { in: ['m0', 'm1', 'm2'] } }, select: { id: true, status: true, metadata: true } });
+    });
+
+    it('filters by status and pages through the matches', async () => {
+      vi.mocked(prisma.broadcast.findUnique).mockResolvedValueOnce(broadcast() as any);
+
+      const out = await service.getRecipients('b1', { status: 'failed', limit: '1' as any, offset: '1' as any });
+
+      expect(out.recipients.map((r: any) => r.phone)).toEqual(['r3']);
+      expect(out).toMatchObject({ total: 2, limit: 1, offset: 1 });
+    });
+
+    it('says unknown for every recipient without an outcome once the broadcast has ended', async () => {
+      vi.mocked(prisma.broadcast.findUnique).mockResolvedValueOnce(broadcast({ status: 'failed' }) as any); // cancelled
+
+      const out = await service.getRecipients('b1', { status: 'unknown' });
+
+      expect(out.recipients.map((r: any) => r.phone)).toEqual(['r4', 'r5', 'r6']);
+    });
+
+    it('lists the recipients a broadcast not started would send to, all pending', async () => {
+      vi.mocked(prisma.broadcast.findUnique).mockResolvedValueOnce(
+        broadcast({ status: 'draft', resolvedRecipients: null, cursor: 0, recipients: { type: 'contacts', value: ['628111', '628222'] } }) as any,
+      );
+      vi.mocked(prisma.contact.findMany).mockResolvedValueOnce([] as any);
+      vi.mocked(prisma.broadcastRecipient.findMany).mockResolvedValueOnce([] as any);
+
+      const out = await service.getRecipients('b1', {});
+
+      expect(out.recipients.map((r: any) => [r.phone, r.status])).toEqual([['628111', 'pending'], ['628222', 'pending']]);
+      expect(prisma.message.findMany).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 for a broadcast that does not exist', async () => {
+      vi.mocked(prisma.broadcast.findUnique).mockResolvedValueOnce(null);
+      await expect(service.getRecipients('nope', {})).rejects.toThrow('Broadcast not found');
     });
   });
 });

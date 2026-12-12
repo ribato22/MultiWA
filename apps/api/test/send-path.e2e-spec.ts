@@ -104,6 +104,49 @@ describe('Send path (e2e, mock engine)', () => {
     });
   });
 
+  it("a broadcast sends to each recipient, and lists and counts them as WhatsApp's receipts say", async () => {
+    const created = await send('POST', '/broadcast', {
+      profileId,
+      name: `${tag} news`,
+      message: { type: 'text', text: 'Kabar dari uji e2e' },
+      recipients: { type: 'contacts', value: ['6281234567010', '6281234567011'] },
+      settings: { delayMin: 1, delayMax: 2 },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const id = created.json().id;
+    // Not started: the recipients it would send to
+    const draft = (await send('GET', `/broadcast/${id}/recipients`)).json();
+    expect(draft.recipients.map((r: any) => [r.phone, r.status])).toEqual([['6281234567010', 'pending'], ['6281234567011', 'pending']]);
+
+    const started = await send('POST', `/broadcast/${id}/start`);
+    expect(started.statusCode, started.body).toBe(201);
+    const listed = await until(
+      () => send('GET', `/broadcast/${id}/recipients`).then((res) => res.json()),
+      (r) => r.recipients.every((x: any) => x.status === 'read'),
+    );
+    expect(listed).toMatchObject({
+      total: 2,
+      recipients: [
+        { index: 0, phone: '6281234567010', status: 'read', messageId: expect.any(String), failure: null, attemptedAt: expect.any(String) },
+        { index: 1, phone: '6281234567011', status: 'read', messageId: expect.any(String), failure: null, attemptedAt: expect.any(String) },
+      ],
+    });
+    const message = await prisma.message.findUniqueOrThrow({ where: { id: listed.recipients[0].messageId }, include: { conversation: true } });
+    expect(message).toMatchObject({ content: { text: 'Kabar dari uji e2e' }, conversation: { jid: '6281234567010@s.whatsapp.net' } });
+
+    const stats = await until(
+      () => send('GET', `/broadcast/${id}/stats`).then((res) => res.json()),
+      (b) => b.status === 'completed',
+    );
+    expect(stats).toMatchObject({ status: 'completed', stats: { total: 2, pending: 0, sent: 2, delivered: 2, read: 2, failed: 0, successRate: 100 } });
+    const [listedBroadcast] = (await send('GET', `/broadcast?profileId=${profileId}`)).json();
+    expect(listedBroadcast.stats).toMatchObject({ delivered: 2, read: 2 });
+    expect((await send('GET', `/broadcast/${id}/recipients?status=read&limit=1&offset=1`)).json()).toMatchObject({
+      total: 2,
+      recipients: [{ phone: '6281234567011' }],
+    });
+  });
+
   it('once the profile is disconnected, a send answers 409 and its row is failed', async () => {
     const disconnect = await send('POST', `/profiles/${profileId}/disconnect`);
     expect(disconnect.statusCode, disconnect.body).toBe(201);

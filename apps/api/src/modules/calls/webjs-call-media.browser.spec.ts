@@ -2079,7 +2079,9 @@ describe('call media in a real browser (fake WhatsApp Web)', () => {
         await media.answer('CALL1', { video: true });
         await handle.attachCallerVideo();
         await handle.connectAgentVideo(agentVideoProducerId);
-        expect(await until(async () => (await cameraCarriesInPage(p, AGENT_RGB)) < NEAR, 10_000)).toBe(true);
+        // Twice the other cases' wait: this one alone decodes the caller's video and the agent's at once, and on a busy
+        // CI runner the agent's first frames once took longer than 10 s to reach the camera.
+        expect(await until(async () => (await cameraCarriesInPage(p, AGENT_RGB)) < NEAR, 20_000)).toBe(true);
         await p.evaluate(() => { (window as any).__held = (window as any).__mwBridge; });
         await ring(p, 'CALL2'); // CALL1 is over: the next call rings
         expect(await bridgeGone(p, 1500)).toBe(true);

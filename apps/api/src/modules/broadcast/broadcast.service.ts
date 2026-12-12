@@ -3,8 +3,19 @@
 
 import { Injectable, NotFoundException, BadRequestException, Inject, forwardRef, Logger, OnModuleInit, HttpException, HttpStatus } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
+import { failureOf, type SendFailure } from '@multiwa/engine-runtime';
 import { CreateBroadcastDto, UpdateBroadcastDto, ScheduleBroadcastDto } from './dto';
 import { MessagesService } from '../messages/messages.service';
+
+/** A recipient's status from its message's, once WhatsApp's receipts or a queued send have moved it on. */
+const RECIPIENT_STATUS: Record<string, string> = {
+  queued: 'pending',
+  sent: 'sent',
+  delivered: 'delivered',
+  read: 'read',
+  played: 'read',
+  failed: 'failed',
+};
 
 @Injectable()
 export class BroadcastService implements OnModuleInit {
@@ -100,17 +111,46 @@ export class BroadcastService implements OnModuleInit {
     const where: any = { profileId };
     if (options.status) where.status = options.status;
 
-    return prisma.broadcast.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-    });
+    return this.withReceipts(
+      await prisma.broadcast.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+      }),
+    );
   }
 
   // Get broadcast by ID
   async findOne(id: string) {
     const broadcast = await prisma.broadcast.findUnique({ where: { id } });
     if (!broadcast) throw new NotFoundException('Broadcast not found');
-    return broadcast;
+    return (await this.withReceipts([broadcast]))[0];
+  }
+
+  /**
+   * The broadcasts with what their recipients' messages say: delivered and read from WhatsApp's receipts, and a queued
+   * send that failed after the loop counted it moves from sent to failed. A broadcast with no recipient sent keeps its
+   * stored counts: it has sent nothing yet, or it ran before recipients were recorded.
+   */
+  private async withReceipts<T extends { id: string; stats: unknown }>(broadcasts: T[]): Promise<T[]> {
+    if (broadcasts.length === 0) return broadcasts;
+    const receipts = await prisma.$queryRaw<Array<{ id: string; delivered: number; read: number; failed: number }>>`
+      SELECT r."broadcastId" AS id,
+        count(*) FILTER (WHERE m.status IN ('delivered', 'read', 'played'))::int AS delivered,
+        count(*) FILTER (WHERE m.status IN ('read', 'played'))::int AS read,
+        count(*) FILTER (WHERE m.status = 'failed')::int AS failed
+      FROM broadcast_recipients r JOIN messages m ON m.id = r."messageId"
+      WHERE r."broadcastId" = ANY(${broadcasts.map((b) => b.id)}) AND r.status = 'sent'
+      GROUP BY r."broadcastId"`;
+    const of = new Map(receipts.map((r) => [r.id, r]));
+    return broadcasts.map((b) => {
+      const r = of.get(b.id);
+      if (!r) return b;
+      const stats = (b.stats ?? {}) as Record<string, number>;
+      return {
+        ...b,
+        stats: { ...stats, sent: (stats.sent ?? 0) - r.failed, failed: (stats.failed ?? 0) + r.failed, delivered: r.delivered, read: r.read },
+      };
+    });
   }
 
   // Update broadcast
@@ -451,6 +491,8 @@ export class BroadcastService implements OnModuleInit {
       const phone = phones[i];
       let success = false;
       let attempts = 0;
+      let messageId: string | undefined; // the Message row the send made
+      let failure: SendFailure | undefined;
 
       while (!success && attempts < (retryFailed ? retryAttempts : 1)) {
         attempts++;
@@ -509,6 +551,7 @@ export class BroadcastService implements OnModuleInit {
           // An engine failure (client not ready, a rejected recipient) comes back as a
           // returned { success: false, status: 'failed', error }, not a throw. Count it
           // as a failed attempt so the retry policy below applies to it too.
+          messageId = result?.messageId ?? messageId;
           if (result?.success === false || result?.status === 'failed') {
             throw new Error(result.error || 'Send failed');
           }
@@ -517,6 +560,7 @@ export class BroadcastService implements OnModuleInit {
           success = true;
           this.logger.debug(`Broadcast ${broadcastId}: Sent ${sentCount}/${phones.length} to ${phone}`);
         } catch (error: any) {
+          failure = failureOf(error);
           this.logger.warn(`Broadcast ${broadcastId}: Failed to send to ${phone} (attempt ${attempts}): ${error.message}`);
           // A send that timed out may still be delivered, so another attempt could send
           // it twice: it fails at once (at most once, like the cursor above).
@@ -530,7 +574,8 @@ export class BroadcastService implements OnModuleInit {
         }
       }
 
-      // Update stats periodically (every message)
+      // The counters and what became of this recipient, in one write. Delivered and read come from the messages'
+      // receipts when the broadcast is read (withReceipts).
       await prisma.broadcast.update({
         where: { id: broadcastId },
         data: {
@@ -538,9 +583,12 @@ export class BroadcastService implements OnModuleInit {
             total: phones.length,
             pending: phones.length - sentCount - failedCount,
             sent: sentCount,
-            delivered: sentCount, // Assume delivered = sent for now
+            delivered: 0,
             read: 0,
             failed: failedCount,
+          },
+          recipientResults: {
+            create: { index: i, phone, status: success ? 'sent' : 'failed', messageId, failure: success || !failure ? undefined : { ...failure } },
           },
         },
       });
@@ -569,7 +617,7 @@ export class BroadcastService implements OnModuleInit {
           total: phones.length,
           pending: 0,
           sent: sentCount,
-          delivered: sentCount,
+          delivered: 0,
           read: 0,
           failed: failedCount,
         },
@@ -696,16 +744,39 @@ export class BroadcastService implements OnModuleInit {
     };
   }
 
-  // Get recipients with status
+  /**
+   * The recipients in the broadcast's order, each with its status: sent, delivered, read or failed once the loop tried
+   * it; pending while it is still to come; unknown when none will come (the broadcast ended first, a restart cut its
+   * send, or it ran before recipients were recorded). A broadcast not started lists the recipients it would send to now.
+   */
   async getRecipients(id: string, options: { status?: string; limit?: number; offset?: number }) {
-    // This would query a broadcast_recipients table in production
-    // For now, return mock data structure
-    return {
-      recipients: [],
-      total: 0,
-      limit: options.limit || 50,
-      offset: options.offset || 0,
-    };
+    const broadcast = await prisma.broadcast.findUnique({ where: { id } });
+    if (!broadcast) throw new NotFoundException('Broadcast not found');
+    const phones = Array.isArray(broadcast.resolvedRecipients)
+      ? (broadcast.resolvedRecipients as string[])
+      : await this.resolveRecipients(broadcast);
+    const rows = await prisma.broadcastRecipient.findMany({ where: { broadcastId: id } });
+    const ids = rows.flatMap((r) => (r.messageId ? [r.messageId] : []));
+    const messages = ids.length
+      ? await prisma.message.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, metadata: true } })
+      : [];
+    const messageOf = new Map(messages.map((m) => [m.id, m]));
+    const rowAt = new Map(rows.map((r) => [r.index, r]));
+    const ended = broadcast.status === 'completed' || broadcast.status === 'failed';
+
+    const all = phones.map((phone, index) => {
+      const row = rowAt.get(index);
+      const message = row?.messageId ? messageOf.get(row.messageId) : undefined;
+      const status = row
+        ? (RECIPIENT_STATUS[message?.status ?? ''] ?? row.status)
+        : ended || index < broadcast.cursor - 1 ? 'unknown' : 'pending';
+      const failure = status === 'failed' ? (row?.failure ?? (message?.metadata as any)?.failure ?? null) : null;
+      return { index, phone, status, messageId: row?.messageId ?? null, failure, attemptedAt: row?.createdAt ?? null };
+    });
+    const matching = options.status ? all.filter((r) => r.status === options.status) : all;
+    const limit = Math.min(Math.max(Number(options.limit) || 50, 1), 500);
+    const offset = Math.max(Number(options.offset) || 0, 0);
+    return { recipients: matching.slice(offset, offset + limit), total: matching.length, limit, offset };
   }
 
   // Calculate recipient count based on recipients config

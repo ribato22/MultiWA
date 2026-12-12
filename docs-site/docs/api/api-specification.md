@@ -265,6 +265,19 @@ Every role reads batches. Sending a batch and cancelling one are for owners and 
 | `GET` | `/broadcast/:id/stats` | Broadcast delivery stats |
 | `GET` | `/broadcast/:id/recipients` | Broadcast recipient list |
 
+A broadcast's `stats` count its recipients: `total`, `pending`, `sent` and `failed` as the broadcast tried them, and `delivered` and `read` from WhatsApp's receipts for the messages it sent. A queued send that fails later counts as failed. `sent` includes the delivered ones, and `delivered` the read ones.
+
+`GET /broadcast/:id/recipients` lists the recipients in the broadcast's order, 50 at a time by default and at most 500 (`limit`, `offset`). Each one has `index`, `phone`, `messageId`, `attemptedAt` and a `status`:
+
+| `status` | Meaning |
+|---|---|
+| `pending` | Still to come. For a broadcast not started, the list is the recipients it would send to now |
+| `sent`, `delivered`, `read` | Sent, then delivered and read as WhatsApp's receipts say |
+| `failed` | Not sent. `failure` says why: `{ code, reason }`, as a failed message keeps it |
+| `unknown` | None will come: the broadcast ended before it, a restart cut its send, or it ran before recipients were recorded |
+
+`?status=` returns only the recipients with that status.
+
 ### Groups (`/groups`)
 
 Every role lists and reads groups. Everything else is for owners and admins, the invite link included: `GET /groups/:groupId/invite-link` is a read that only they may make.
