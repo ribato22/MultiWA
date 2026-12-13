@@ -113,13 +113,14 @@ export class EngineCommandsService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * BullMQ drops a job whose id exists, so two commands of one millisecond with the same id would be one job and the
-   * second request would be answered with the result of the first. A reject names its call, a call link (which has
-   * nothing to tell requests apart) gets a random part; the time stays in both, so asking again after a failure is a new job.
+   * second request would be answered with the result of the first. A reject names its call; a call link (which has
+   * nothing to tell requests apart) and a group operation (two groups read at once) get a random part. The time stays
+   * in all three, so asking again after a failure is a new job.
    */
   private jobId(name: string, data: { profileId: string; [k: string]: any }): string {
     const base = `${name}-${data.profileId}`;
     if (name === 'reject-call') return `${base}-${data.callId}-${Date.now()}`;
-    if (name === 'create-call-link') return `${base}-${Date.now()}-${randomUUID()}`;
+    if (name === 'create-call-link' || name === 'group-op') return `${base}-${Date.now()}-${randomUUID()}`;
     return `${base}-${Date.now()}`;
   }
 

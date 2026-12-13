@@ -49,7 +49,8 @@ export default defineConfig({
         'modules/customers/**': { lines: 98, statements: 98, functions: 97, branches: 95 },
         'modules/engine-commands/**': { lines: 78, statements: 78, functions: 56, branches: 93 },
         'modules/events/**': { lines: 87, statements: 87, functions: 84, branches: 91 },
-        'modules/groups/**': { lines: 43, statements: 43, functions: 14, branches: 68 },
+        // Measured again after the group operations moved to engine-runtime, with their specs: 98.11, 98.11, 100 (28 of 28), 92.
+        'modules/groups/**': { lines: 96, statements: 96, functions: 96, branches: 90 },
         'modules/messages/**': { lines: 59, statements: 59, functions: 45, branches: 74 },
         // Measured again with the specs of the shared Notifier: 100, 100, 100, 95.83 (23 of 24 branches).
         'modules/notifications/**': { lines: 98, statements: 98, functions: 94, branches: 91 },

@@ -296,6 +296,8 @@ Every role lists and reads groups. Everything else is for owners and admins, the
 | `GET` | `/groups/:groupId/invite-link` | Get invite link |
 | `POST` | `/groups/:groupId/invite-link/revoke` | Revoke invite link |
 
+A profile that is not connected answers `404`, and so does a group it does not know. WhatsApp not answering in time gives `504`, and any other failure `400` with its reason.
+
 ### Conversations (`/conversations`)
 
 An API key needs `messages:read` for the reads and `messages:write` for the changes.
