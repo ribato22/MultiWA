@@ -9,7 +9,8 @@
 
 import { Injectable } from '@nestjs/common';
 import type { StatsFs } from 'fs';
-import { statfs } from 'fs/promises';
+import { readFile, statfs } from 'fs/promises';
+import { join } from 'path';
 import { collectDefaultMetrics, Registry, Counter, Histogram, Gauge, Metric } from 'prom-client';
 import { SEND_GATE_REJECTIONS, sessionsDir } from '@multiwa/engine-runtime';
 
@@ -255,6 +256,20 @@ export class MetricsService {
       );
     disk('multiwa_disk_available_bytes', 'Bytes free to the API on the filesystem of each directory it writes to.', (s) => s.bavail * s.bsize);
     disk('multiwa_disk_size_bytes', 'Size in bytes of the filesystem of each directory the API writes to.', (s) => s.blocks * s.bsize);
+    // The time of the newest complete backup, which scripts/backup.sh writes to the sessions directory after each set
+    // (docs/19), read at each scrape. 0 before the first backup (or for a file cut short); the alert ignores 0.
+    this.getOrCreate('multiwa_backup_last_success_timestamp_seconds', () =>
+      new Gauge({
+        name: 'multiwa_backup_last_success_timestamp_seconds',
+        help: 'Unix time at which scripts/backup.sh finished its newest complete set.',
+        registers: [this.registry],
+        async collect() {
+          this.reset();
+          const seconds = Number((await readFile(join(sessionsDir(), '.last-backup'), 'utf8').catch(() => '')).trim());
+          if (seconds > 0) this.set(seconds);
+        },
+      }),
+    );
   }
 
   metrics(): Promise<string> {

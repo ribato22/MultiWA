@@ -61,6 +61,17 @@ groups:
           summary: "The disk of the api's {{ $labels.dir }} directory is almost full"
           description: "{{ $value | humanizePercentage }} of its filesystem is free. With none, the WhatsApp sessions, uploads and call recordings fail, and the database too when it shares the disk. Look for Chrome caches in the sessions, old backups, and call recordings."
 
+      # scripts/backup.sh writes the time of each complete set to the api's sessions directory (docs/19). A nightly
+      # backup that no longer runs, or fails each night (a full disk, the database down), is otherwise silent. 0 is
+      # no backup yet: nothing fires before the first one.
+      - alert: MultiWABackupStale
+        expr: time() - (multiwa_backup_last_success_timestamp_seconds > 0) > 26 * 3600
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "No complete backup for over a day"
+          description: "The newest complete backup set is {{ $value | humanizeDuration }} old. Look at the backup's log (cron mails it when MAILTO is set) and the room in BACKUP_DIR: a run that fails keeps the older sets and makes no new one."
+
   - name: multiwa-dependencies
     rules:
       # The API reaches PostgreSQL and Redis at each scrape. Without PostgreSQL nothing is stored; without Redis no

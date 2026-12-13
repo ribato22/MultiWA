@@ -2,7 +2,7 @@
 // with default runtime metrics on an isolated registry.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { statfs } from 'fs/promises';
+import { mkdtemp, rm, statfs, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { MetricsService } from './metrics.service';
@@ -47,6 +47,29 @@ describe('MetricsService', () => {
       const out = await new MetricsService().metrics();
       expect(valueOf(out, 'multiwa_disk_available_bytes', 'sessions')).toBeUndefined();
       expect(valueOf(out, 'multiwa_disk_size_bytes', 'call_recordings')).toBeUndefined();
+    });
+  });
+
+  describe('the newest backup', () => {
+    afterEach(() => vi.unstubAllEnvs());
+    const valueOf = (out: string) => {
+      const m = out.match(/^multiwa_backup_last_success_timestamp_seconds(?:\{[^}]*\})? (\S+)$/m);
+      return m ? Number(m[1]) : undefined;
+    };
+
+    it('is the time scripts/backup.sh wrote to the sessions directory, read at each scrape; 0 before the first', async () => {
+      const dir = await mkdtemp(join(tmpdir(), 'multiwa-backup-'));
+      vi.stubEnv('SESSIONS_DIR', dir);
+      try {
+        const svc = new MetricsService();
+        expect(valueOf(await svc.metrics())).toBe(0);
+        await writeFile(join(dir, '.last-backup'), '1765340000\n');
+        expect(valueOf(await svc.metrics())).toBe(1765340000);
+        await writeFile(join(dir, '.last-backup'), '');
+        expect(valueOf(await svc.metrics())).toBe(0); // cut short: no time rather than a wrong one
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
     });
   });
 
