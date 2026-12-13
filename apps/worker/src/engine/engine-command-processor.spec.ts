@@ -1,7 +1,7 @@
-// EngineCommandProcessor: the two call commands the API sends to the worker-hosted engine.
-// Only the message of a failed job crosses BullMQ (failedReason), and the API maps it to an HTTP
-// status by its text (CALL_NOT_FOUND -> 404, CALL_NOT_RINGING / "not connected" -> 409), so the
-// processor must hand the manager's and the engine's errors on exactly as they are.
+// EngineCommandProcessor: the commands the API sends to the worker-hosted engine. Only the message of a failed job
+// crosses BullMQ (failedReason), and the API maps it to an HTTP status by its text (for a call: CALL_NOT_FOUND -> 404,
+// CALL_NOT_RINGING / "not connected" -> 409; for a group operation: "not connected" -> 404), so the processor must hand
+// the manager's and the engine's errors on exactly as they are.
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('./engine-manager.service', () => ({ EngineManagerService: class {} }));
@@ -62,5 +62,62 @@ describe('EngineCommandProcessor call commands', () => {
       const p = new EngineCommandProcessor({ getEngine: vi.fn().mockReturnValue(engine) } as any);
       await expect(p.process(job('create-call-link', { profileId: 'p1', type: 'video' }))).rejects.toBe(err);
     });
+  });
+});
+
+describe('EngineCommandProcessor, the other commands', () => {
+  it('connects, disconnects and reports a profile through the engine manager', async () => {
+    const engineManager = {
+      connectProfile: vi.fn().mockResolvedValue('connected'),
+      disconnectProfile: vi.fn().mockResolvedValue('disconnected'),
+      getEngineStatus: vi.fn().mockResolvedValue('status'),
+    };
+    const p = new EngineCommandProcessor(engineManager as any);
+
+    await expect(p.process(job('connect-profile', { profileId: 'p1' }))).resolves.toBe('connected');
+    await expect(p.process(job('disconnect-profile', { profileId: 'p1' }))).resolves.toBe('disconnected');
+    await expect(p.process(job('get-status', { profileId: 'p1' }))).resolves.toBe('status');
+    for (const fn of Object.values(engineManager)) expect(fn).toHaveBeenCalledWith('p1');
+  });
+
+  it("syncs contacts, shows presence, marks read and deletes for everyone on the profile's engine", async () => {
+    const engine = {
+      getContacts: vi.fn().mockResolvedValue([{ id: '628111@c.us' }]),
+      sendPresenceUpdate: vi.fn(),
+      markAsRead: vi.fn(),
+      deleteForEveryone: vi.fn(),
+    };
+    const p = new EngineCommandProcessor({ getEngine: vi.fn().mockReturnValue(engine) } as any);
+
+    await expect(p.process(job('contacts-sync', { profileId: 'p1' }))).resolves.toEqual([{ id: '628111@c.us' }]);
+    await p.process(job('presence-update', { profileId: 'p1', to: '628111@c.us', state: 'composing' }));
+    await p.process(job('mark-read', { profileId: 'p1', chatId: '628111@c.us', messageIds: ['m1'] }));
+    await p.process(job('delete-for-everyone', { profileId: 'p1', chatId: '628111@c.us', messageId: 'm1' }));
+
+    expect(engine.sendPresenceUpdate).toHaveBeenCalledWith('628111@c.us', 'composing');
+    expect(engine.markAsRead).toHaveBeenCalledWith('628111@c.us', ['m1']);
+    expect(engine.deleteForEveryone).toHaveBeenCalledWith('628111@c.us', 'm1');
+  });
+
+  it("runs a group operation with the shared group ops on the profile's engine", async () => {
+    const engine = { addGroupParticipants: vi.fn() };
+    const p = new EngineCommandProcessor({ getEngine: vi.fn().mockReturnValue(engine) } as any);
+
+    await expect(
+      p.process(job('group-op', { profileId: 'p1', op: 'addParticipants', params: { groupId: '1@g.us', participants: ['628111'] } })),
+    ).resolves.toEqual({ success: true, added: ['628111'] });
+    expect(engine.addGroupParticipants).toHaveBeenCalledWith('1@g.us', ['628111@c.us']);
+  });
+
+  it('fails a group operation of a profile that is not connected with a message the API reads', async () => {
+    const p = new EngineCommandProcessor({ getEngine: vi.fn().mockReturnValue(undefined) } as any);
+
+    await expect(p.process(job('group-op', { profileId: 'p1', op: 'leave', params: { groupId: '1@g.us' } }))).rejects.toThrow('Profile p1 not connected');
+  });
+
+  it('refuses a command it does not know', async () => {
+    const p = new EngineCommandProcessor({} as any);
+
+    await expect(p.process(job('reboot', { profileId: 'p1' }))).rejects.toThrow('Unknown engine command: reboot');
   });
 });

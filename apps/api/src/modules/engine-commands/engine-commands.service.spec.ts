@@ -118,6 +118,14 @@ describe('EngineCommandsService', () => {
       expect(first).not.toBe(second);
     });
 
+    it('group-op has a random part: two groups read in the same millisecond are two jobs, each with its own answer', async () => {
+      await s.svc.groupOp('p1', 'getById', { groupId: 'g1@g.us' });
+      await s.svc.groupOp('p1', 'getById', { groupId: 'g2@g.us' });
+      const [first, second] = ids();
+      expect(first).toMatch(new RegExp(`^group-op-p1-${Date.now()}-[0-9a-f-]{36}$`));
+      expect(first).not.toBe(second);
+    });
+
     it('every other command keeps <name>-<profile>-<time>', async () => {
       await s.svc.connectProfile('p1');
       await s.svc.getEngineStatus('p1');
