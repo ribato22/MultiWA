@@ -313,14 +313,14 @@ An API key needs `messages:read` for the reads and `messages:write` for the chan
 | `GET` | `/conversations` | List a profile's conversations, the latest first (`?profileId=`; `limit` up to 100, `offset`; `search` keeps those whose name, contact or number holds the text; `status` and `assignee`, below, keep those of the team inbox's status or assignee) |
 | `GET` | `/conversations/unread-count` | Total unread message count across the org |
 | `GET` | `/conversations/:id` | Get conversation |
-| `GET` | `/conversations/:id/messages` | List messages in conversation |
+| `GET` | `/conversations/:id/messages` | List messages in conversation, in time order: the newest `limit` (50 by default, at most 500), with `hasMore`. `before`, the id of one of its messages, pages back from it; any other id is a `400` |
 | `PATCH` | `/conversations/:id` | Set the team-inbox status (`open`, `pending`, `snoozed`, `resolved`) or the assignee |
 | `PUT` | `/conversations/:id/read` | Mark conversation read |
 | `PUT` | `/conversations/:id/archive` | Archive |
 | `PUT` | `/conversations/:id/unarchive` | Unarchive |
 | `PUT` | `/conversations/:id/mute` | Mute |
 | `PUT` | `/conversations/:id/pin` | Pin |
-| `DELETE` | `/conversations/:id` | Delete conversation |
+| `DELETE` | `/conversations/:id` | Delete conversation, with its messages |
 | `DELETE` | `/conversations/:id/messages` | Clear messages in conversation |
 
 A conversation's `status` is `open` (it needs an answer), `pending` (it waits for the customer), `snoozed` (it is open again at `snoozedUntil`) or `resolved`. A message from the customer opens it again, whatever its status. `PATCH /conversations/:id` takes `status`, `snoozedUntil` (with `snoozed` only, and required with it: a time in the future) and `assignedUserId`; `assignedUserId: null` unassigns the chat, and an assignee must be an active owner, admin or member of the organization, who gets a notification unless they took the chat themselves. It answers the chat's `id`, `profileId`, `status`, `snoozedUntil`, `assignedUserId` and `assignedUser` (`id`, `name`), and is for owners, admins and members; a viewer gets `403`. In the list, `assignee` is a user's id, `me` or `unassigned`.

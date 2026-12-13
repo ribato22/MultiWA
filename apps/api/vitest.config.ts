@@ -46,7 +46,7 @@ export default defineConfig({
         'modules/calls/**': { lines: 96, statements: 96, functions: 94, branches: 93 },
         // Measured again with the specs of the contact book and the controller: 99.3, 99.3, 100 (38 of 38), 91.3.
         'modules/contacts/**': { lines: 97, statements: 97, functions: 97, branches: 89 },
-        'modules/conversations/**': { lines: 76, statements: 76, functions: 32, branches: 88 },
+        'modules/conversations/**': { lines: 97, statements: 97, functions: 96, branches: 89 },
         'modules/customers/**': { lines: 98, statements: 98, functions: 97, branches: 95 },
         'modules/engine-commands/**': { lines: 78, statements: 78, functions: 56, branches: 93 },
         'modules/events/**': { lines: 87, statements: 87, functions: 84, branches: 91 },

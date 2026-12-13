@@ -3,7 +3,7 @@
 // and GroupsService is stubbed so the WhatsApp engine chain never loads on Node.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 
 vi.mock('@multiwa/database', () => ({
   prisma: {
@@ -17,9 +17,10 @@ vi.mock('@multiwa/database', () => ({
       findUnique: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn(),
+      delete: vi.fn(),
     },
     contact: { findMany: vi.fn() },
-    message: { findUnique: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
+    message: { findUnique: vi.fn(), findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
   },
 }));
 
@@ -326,13 +327,13 @@ describe('ConversationsService', () => {
   describe('getMessages (cursor pagination)', () => {
     it('turns a `before` id into a timestamp `lt` filter and flags hasMore on a full page', async () => {
       const ts = new Date('2026-07-20T00:00:00.000Z');
-      vi.mocked(prisma.message.findUnique).mockResolvedValueOnce({ timestamp: ts } as any);
+      vi.mocked(prisma.message.findFirst).mockResolvedValueOnce({ timestamp: ts } as any);
       vi.mocked(prisma.message.findMany).mockResolvedValueOnce([{ id: 'b' }, { id: 'a' }] as any);
 
       const res = await makeService().getMessages('c1', { before: 'cursor-msg', limit: 2 });
 
-      expect(prisma.message.findUnique).toHaveBeenCalledWith({
-        where: { id: 'cursor-msg' },
+      expect(prisma.message.findFirst).toHaveBeenCalledWith({
+        where: { id: 'cursor-msg', conversationId: 'c1' },
         select: { timestamp: true },
       });
       expect(prisma.message.findMany).toHaveBeenCalledWith(
@@ -343,6 +344,70 @@ describe('ConversationsService', () => {
       );
       expect(res.messages.map((m: any) => m.id)).toEqual(['a', 'b']); // reversed to chronological
       expect(res.hasMore).toBe(true); // returned count === requested limit
+    });
+
+    // It answered the newest page, as if there were no cursor: a client paging back got the latest messages again.
+    it("a cursor that is not one of the chat's messages is a 400, and nothing is listed", async () => {
+      vi.mocked(prisma.message.findFirst).mockResolvedValueOnce(null);
+      await expect(makeService().getMessages('c1', { before: 'message-of-another-chat' })).rejects.toThrow(
+        new BadRequestException('before must be the id of a message of this conversation'),
+      );
+      expect(prisma.message.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('read, mute, pin, clear and delete', () => {
+    beforeEach(() => {
+      vi.mocked(prisma.message.updateMany).mockReset();
+      vi.mocked(prisma.message.deleteMany).mockReset();
+      vi.mocked(prisma.conversation.delete).mockReset();
+    });
+    const metadataWritten = () => {
+      const { calls } = vi.mocked(prisma.conversation.update).mock;
+      return (calls[calls.length - 1][0] as any).data.metadata;
+    };
+
+    it('reads a chat: no unread left, and each message not read yet is read', async () => {
+      expect(await makeService().markAsRead('c1')).toEqual({ success: true });
+      expect(prisma.conversation.update).toHaveBeenCalledWith({ where: { id: 'c1' }, data: { unreadCount: 0 } });
+      expect(prisma.message.updateMany).toHaveBeenCalledWith({ where: { conversationId: 'c1', status: { not: 'read' } }, data: { status: 'read' } });
+    });
+
+    it("mutes and pins a chat, and back, keeping the rest of its metadata", async () => {
+      const service = makeService();
+      vi.mocked(prisma.conversation.findUnique).mockResolvedValueOnce({ id: 'c1', metadata: { lid: '123@lid', isPinned: true } } as any);
+      expect(await service.toggleMute('c1')).toEqual({ success: true, isMuted: true });
+      expect(metadataWritten()).toEqual({ lid: '123@lid', isPinned: true, isMuted: true });
+      vi.mocked(prisma.conversation.findUnique).mockResolvedValueOnce({ id: 'c1', metadata: { lid: '123@lid', isPinned: true } } as any);
+      expect(await service.togglePin('c1')).toEqual({ success: true, isPinned: false });
+      expect(metadataWritten()).toEqual({ lid: '123@lid', isPinned: false });
+      vi.mocked(prisma.conversation.findUnique).mockResolvedValueOnce({ id: 'c1', metadata: null } as any);
+      expect(await service.togglePin('c1')).toEqual({ success: true, isPinned: true });
+      vi.mocked(prisma.conversation.findUnique).mockResolvedValueOnce({ id: 'c1', metadata: { isMuted: true } } as any);
+      expect(await service.toggleMute('c1')).toEqual({ success: true, isMuted: false });
+    });
+
+    it("clears a chat's messages, with no unread and no last message left", async () => {
+      vi.mocked(prisma.conversation.findUnique).mockResolvedValueOnce({ id: 'c1' } as any);
+      expect(await makeService().clearMessages('c1')).toEqual({ success: true });
+      expect(prisma.message.deleteMany).toHaveBeenCalledWith({ where: { conversationId: 'c1' } });
+      expect(prisma.conversation.update).toHaveBeenCalledWith({ where: { id: 'c1' }, data: { unreadCount: 0, lastMessageAt: null } });
+    });
+
+    it('a chat that is not there: 404, and nothing is changed', async () => {
+      vi.mocked(prisma.conversation.findUnique).mockResolvedValue(null);
+      for (const call of [makeService().toggleMute('gone'), makeService().togglePin('gone'), makeService().clearMessages('gone')]) {
+        await expect(call).rejects.toThrow(new NotFoundException('Conversation not found'));
+      }
+      expect(prisma.conversation.update).not.toHaveBeenCalled();
+      expect(prisma.message.deleteMany).not.toHaveBeenCalled();
+    });
+
+    // The messages go with the chat in the database (ON DELETE CASCADE): one statement, not two.
+    it('deletes a chat in one statement', async () => {
+      expect(await makeService().delete('c1')).toEqual({ success: true });
+      expect(prisma.conversation.delete).toHaveBeenCalledWith({ where: { id: 'c1' } });
+      expect(prisma.message.deleteMany).not.toHaveBeenCalled();
     });
   });
 
