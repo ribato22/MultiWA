@@ -603,6 +603,8 @@ The server's owner only (the owner of the oldest organization).
 |--------|----------|-------------|
 | `POST` | `/uploads/media` | Upload media for use in messages |
 
+`POST /uploads/media` takes one file as `multipart/form-data`: an image, a video or audio up to 16 MB, a document up to 20 MB. A larger file gets `413`. Any other type, a body that is not multipart, or a malformed one gets `400`.
+
 ### Statistics (`/statistics`)
 
 | Method | Endpoint | Description |

@@ -2,8 +2,8 @@
 // apps/api/src/modules/uploads/local-storage.adapter.ts
 
 import { Logger } from '@nestjs/common';
-import { createReadStream, existsSync, mkdirSync, unlinkSync, writeFileSync } from 'fs';
-import { stat } from 'fs/promises';
+import { createReadStream, existsSync, mkdirSync } from 'fs';
+import { mkdir, stat, writeFile } from 'fs/promises';
 import { basename, dirname, join, resolve } from 'path';
 import type { Readable } from 'stream';
 import type { IStorageAdapter, UploadResult } from './storage.interface';
@@ -28,14 +28,9 @@ export class LocalStorageAdapter implements IStorageAdapter {
 
   async upload(buffer: Buffer, key: string, _mimeType: string): Promise<UploadResult> {
     const filePath = join(this.basePath, key);
-    const fileDir = dirname(filePath);
-
-    // Ensure subdirectory exists
-    if (!existsSync(fileDir)) {
-      mkdirSync(fileDir, { recursive: true });
-    }
-
-    writeFileSync(filePath, buffer);
+    // Asynchronous, so writing up to 20 MB does not block the event loop the WhatsApp clients share with the API.
+    await mkdir(dirname(filePath), { recursive: true });
+    await writeFile(filePath, buffer);
     this.logger.log(`File saved locally: ${filePath} (${buffer.length} bytes)`);
 
     return {
@@ -43,18 +38,6 @@ export class LocalStorageAdapter implements IStorageAdapter {
       key,
       size: buffer.length,
     };
-  }
-
-  async delete(key: string): Promise<void> {
-    const filePath = join(this.basePath, key);
-    try {
-      if (existsSync(filePath)) {
-        unlinkSync(filePath);
-        this.logger.log(`File deleted: ${filePath}`);
-      }
-    } catch (error: any) {
-      this.logger.error(`Failed to delete file: ${error.message}`);
-    }
   }
 
   /**
@@ -70,10 +53,6 @@ export class LocalStorageAdapter implements IStorageAdapter {
    */
   getUrl(key: string): string {
     return `${this.baseUrl}/uploads/file/${key}`;
-  }
-
-  async exists(key: string): Promise<boolean> {
-    return existsSync(join(this.basePath, key));
   }
 
   /**

@@ -103,27 +103,6 @@ export class UploadsService {
   }
 
   /**
-   * Delete a file from storage.
-   */
-  async deleteFile(key: string): Promise<void> {
-    await this.storage.delete(key);
-  }
-
-  /**
-   * Get public URL for a stored file.
-   */
-  getFileUrl(key: string): string {
-    return this.storage.getUrl(key);
-  }
-
-  /**
-   * Check if a file exists.
-   */
-  async fileExists(key: string): Promise<boolean> {
-    return this.storage.exists(key);
-  }
-
-  /**
    * Determine file type from MIME type.
    */
   getFileType(mimeType: string): 'IMAGE' | 'VIDEO' | 'AUDIO' | 'DOCUMENT' {

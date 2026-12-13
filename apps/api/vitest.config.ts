@@ -61,7 +61,7 @@ export default defineConfig({
         'modules/settings/**': { lines: 96, statements: 96, functions: 95, branches: 80 },
         'modules/statistics/**': { lines: 8, statements: 8, functions: 20, branches: 93 },
         'modules/templates/**': { lines: 12, statements: 12, functions: 8, branches: 50 },
-        'modules/uploads/**': { lines: 57, statements: 57, functions: 47, branches: 88 },
+        'modules/uploads/**': { lines: 96, statements: 96, functions: 93, branches: 93 },
         'modules/webhooks/**': { lines: 54, statements: 54, functions: 46, branches: 79 },
         'modules/workspaces/**': { lines: 63, statements: 63 },
         // Same run, every file but the engine manager: lines/statements 85.1, functions 88.52, branches 85.73.
