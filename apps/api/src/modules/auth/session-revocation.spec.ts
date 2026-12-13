@@ -48,7 +48,7 @@ import { SessionsService } from './sessions.service';
 const SECRETS: Record<string, string> = { JWT_SECRET: 'test-access-secret', JWT_REFRESH_SECRET: 'test-refresh-secret' };
 const jwt = new JwtService({ secret: SECRETS.JWT_SECRET, signOptions: { expiresIn: '7d' } });
 const sessions = new SessionsService({ disconnectSession: vi.fn(), disconnectOtherSessions: vi.fn() } as any);
-const auth = new AuthService(jwt, {} as any, sessions, { get: (k: string, d?: unknown) => SECRETS[k] ?? d } as any);
+const auth = new AuthService(jwt, {} as any, sessions, { get: (k: string, d?: unknown) => SECRETS[k] ?? d } as any, {} as any);
 
 const signIn = (device: string) => auth.login({ email: db.user.email, password: 'the old password' }, '10.0.0.1', device) as Promise<{ accessToken: string; refreshToken: string }>;
 /** Whether the device is still in: its access token passes, and its refresh token gives a new pair. */

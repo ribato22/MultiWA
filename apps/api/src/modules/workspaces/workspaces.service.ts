@@ -3,6 +3,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { prisma } from '@multiwa/database';
 import * as crypto from 'crypto';
 import { publicProfile } from '../profiles/profile-settings';
+import { ProfilesService } from '../profiles/profiles.service';
 
 /** An organization's slugs are unique (@@unique([organizationId, slug])): a taken one is a 409, not a 500. */
 function slugTaken(e: unknown): never {
@@ -12,6 +13,8 @@ function slugTaken(e: unknown): never {
 
 @Injectable()
 export class WorkspacesService {
+  constructor(private readonly profiles: ProfilesService) {}
+
   async findAll(organizationId: string) {
     return prisma.workspace.findMany({
       where: { organizationId },
@@ -51,6 +54,7 @@ export class WorkspacesService {
   }
 
   async delete(id: string) {
+    await this.profiles.removeAllOf({ workspaceId: id });
     await prisma.workspace.delete({ where: { id } });
     return { success: true };
   }

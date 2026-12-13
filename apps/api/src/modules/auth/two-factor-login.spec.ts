@@ -23,7 +23,7 @@ const SECRETS: Record<string, string> = { JWT_SECRET: 'test-access-secret', JWT_
 const config = { get: (key: string, def?: unknown) => SECRETS[key] ?? def };
 const jwt = new JwtService({ secret: SECRETS.JWT_SECRET, signOptions: { expiresIn: '7d' } });
 const twoFactor = { verifyTwoFactor: vi.fn(), disableTwoFactor: vi.fn(), regenerateBackupCodes: vi.fn() };
-const auth = new AuthService(jwt, twoFactor as any, { createSession: vi.fn() } as any, config as any);
+const auth = new AuthService(jwt, twoFactor as any, { createSession: vi.fn() } as any, config as any, {} as any);
 const USER = { id: 'user-1', email: 'ada@example.com', name: 'Ada', role: 'owner', organizationId: 'org-1', twoFactorEnabled: true };
 let passwordHash: string;
 

@@ -74,6 +74,7 @@ describe('AuthService', () => {
     removeSessionByToken: vi.fn(),
     revokeAllSessions: vi.fn(),
   };
+  const mockProfilesService = { removeAllOf: vi.fn() };
   let allowRegistration: string | undefined;
   const mockConfigService = {
     // refresh-token secret + ttl (defaults mirror ConfigService.get(key, default))
@@ -119,11 +120,13 @@ describe('AuthService', () => {
     vi.mocked(isServerOwner).mockClear();
     vi.mocked(assertServerOwnerMayLeave).mockClear();
 
+    mockProfilesService.removeAllOf.mockReset();
     authService = new AuthService(
       mockJwtService as any,
       mockTwoFactorService as any,
       mockSessionsService as any,
       mockConfigService as any,
+      mockProfilesService as any,
     );
   });
 
@@ -434,14 +437,17 @@ describe('AuthService', () => {
       vi.mocked(assertServerOwnerMayLeave).mockRejectedValueOnce(new ForbiddenException("The server's owner cannot delete their account while other organizations use this server"));
       await expect(authService.deleteAccount('u1', 'pw')).rejects.toThrow(ForbiddenException);
       expect(prisma.organization.delete).not.toHaveBeenCalled();
+      expect(mockProfilesService.removeAllOf).not.toHaveBeenCalled();
     });
 
-    it('an owner who may leave deletes their organization', async () => {
+    it("an owner who may leave deletes their organization, its profiles first as one profile is deleted", async () => {
       vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ id: 'u1', role: 'owner', organizationId: 'org-1', passwordHash: await bcrypt.hash('pw', 4) } as any);
       vi.mocked(prisma.organization.delete).mockResolvedValueOnce({} as any);
       await expect(authService.deleteAccount('u1', 'pw')).resolves.toEqual({ success: true });
       expect(assertServerOwnerMayLeave).toHaveBeenCalledWith(expect.objectContaining({ role: 'owner', organizationId: 'org-1' }));
       expect(prisma.organization.delete).toHaveBeenCalledWith({ where: { id: 'org-1' } });
+      expect(mockProfilesService.removeAllOf).toHaveBeenCalledWith({ organizationId: 'org-1' });
+      expect(mockProfilesService.removeAllOf.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(prisma.organization.delete).mock.invocationCallOrder[0]);
     });
 
     it("deletes a member's own account alone, after their password; 401 for a user that is gone", async () => {
@@ -453,6 +459,7 @@ describe('AuthService', () => {
       await expect(authService.deleteAccount('u2', 'pw')).resolves.toEqual({ success: true });
       expect(prisma.user.delete).toHaveBeenCalledWith({ where: { id: 'u2' } });
       expect(prisma.organization.delete).not.toHaveBeenCalled();
+      expect(mockProfilesService.removeAllOf).not.toHaveBeenCalled();
     });
   });
 

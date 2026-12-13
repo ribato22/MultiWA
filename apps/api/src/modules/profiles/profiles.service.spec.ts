@@ -137,6 +137,22 @@ describe('ProfilesService.delete', () => {
     expect(db.profile.delete).not.toHaveBeenCalled();
     expect(existsSync(join(sessions, 'p1', 'session-p1'))).toBe(true);
   });
+
+  it.each([
+    [{ workspaceId: 'w1' }, { OR: [{ workspaceId: 'w1' }, { account: { workspaceId: 'w1' } }] }],
+    [{ organizationId: 'o1' }, { OR: [{ workspace: { organizationId: 'o1' } }, { account: { workspace: { organizationId: 'o1' } } }] }],
+  ])('deletes each profile of %o as one profile is deleted', async (scope, where) => {
+    db.profile.findMany.mockResolvedValueOnce([{ id: 'p1' }, { id: 'p2' }]);
+    db.profile.delete.mockImplementation(async ({ where: { id } }: { where: { id: string } }) => ({ id }));
+    const disconnect = vi.fn().mockResolvedValue({ status: 'disconnected' });
+
+    await make(vi.fn().mockResolvedValue(undefined), disconnect).removeAllOf(scope);
+
+    expect(db.profile.findMany).toHaveBeenLastCalledWith({ where, select: { id: true } });
+    expect(disconnect.mock.calls).toEqual([['p1'], ['p2']]);
+    expect(existsSync(join(sessions, 'p1'))).toBe(false);
+    expect(existsSync(join(sessions, 'p2'))).toBe(false);
+  });
 });
 
 // The announcement's storage key says where its file is kept: GET /profiles, GET /profiles/:id and PUT /profiles/:id
