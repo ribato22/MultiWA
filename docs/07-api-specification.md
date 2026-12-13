@@ -662,7 +662,7 @@ Every role reads. Owners and admins create, change and delete workspaces.
 | `GET` | `/workspaces` | List workspaces |
 | `POST` | `/workspaces` | Create workspace: `name`, and a `slug`, made from the name when omitted (`409` when the organization uses it) |
 | `GET` | `/workspaces/:id` | Get workspace |
-| `PUT` | `/workspaces/:id` | Update workspace |
+| `PUT` | `/workspaces/:id` | Update workspace: `name`, `slug` (`409` when the organization uses it) and `description`, each when given; an empty `name` or `slug` gets `400` |
 | `DELETE` | `/workspaces/:id` | Delete workspace |
 
 ### GDPR (`/account`)

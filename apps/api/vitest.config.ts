@@ -60,10 +60,10 @@ export default defineConfig({
         // Measured again with the specs of the S3 and SMTP forms and the controller: 97.66, 97.66, 100 (21 of 21), 82.47.
         'modules/settings/**': { lines: 96, statements: 96, functions: 95, branches: 80 },
         'modules/statistics/**': { lines: 98, statements: 98, functions: 95, branches: 97 },
-        'modules/templates/**': { lines: 12, statements: 12, functions: 8, branches: 50 },
+        'modules/templates/**': { lines: 98, statements: 98, functions: 95, branches: 97 },
         'modules/uploads/**': { lines: 96, statements: 96, functions: 93, branches: 93 },
         'modules/webhooks/**': { lines: 54, statements: 54, functions: 46, branches: 79 },
-        'modules/workspaces/**': { lines: 63, statements: 63 },
+        'modules/workspaces/**': { lines: 98, statements: 98, functions: 92, branches: 93 },
         // Same run, every file but the engine manager: lines/statements 85.1, functions 88.52, branches 85.73.
         '../../../packages/engine-runtime/src/**/!(engine-manager).ts': { lines: 83, statements: 83, functions: 86, branches: 84 },
         // The engine manager the API and the worker share, on its own floor: lines/statements 38.83, functions 55.77,
