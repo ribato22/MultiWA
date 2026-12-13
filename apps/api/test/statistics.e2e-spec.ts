@@ -1,5 +1,6 @@
-// The statistics that Postgres computes in raw SQL (the trend, the hourly spread, contact growth and response times),
-// through the real app against seeded messages: the unit specs mock Prisma, so only this runs the SQL itself.
+// The statistics that Postgres computes in raw SQL (the trend, the hourly spread, contact growth, top tags and response
+// times), and the dashboard's scope, through the real app against seeded messages: the unit specs mock Prisma, so only
+// this runs the SQL itself.
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { Test } from '@nestjs/testing';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -63,7 +64,7 @@ describe('Statistics computed in SQL (e2e)', () => {
         });
       }
     }
-    await prisma.contact.createMany({ data: [{ profileId, phone: '628111' }, { profileId, phone: '628222' }] });
+    await prisma.contact.createMany({ data: [{ profileId, phone: '628111', tags: ['vip', 'new'] }, { profileId, phone: '628222', tags: ['vip'] }] });
   }, 60_000);
 
   afterAll(async () => {
@@ -100,9 +101,20 @@ describe('Statistics computed in SQL (e2e)', () => {
     expect(hourly.filter((h: { count: number }) => h.count > 0)).toEqual([{ hour: 9, count: 8 }, { hour: 10, count: 3 }, { hour: 11, count: 1 }]);
   });
 
-  it('the new contacts of each day', async () => {
-    const { total, growth } = await get(`/statistics/contacts?profileId=${profileId}`);
-    expect(total).toBe(2);
+  it('the new contacts of each day, and the tags most used', async () => {
+    const { total, withTags, growth, topTags } = await get(`/statistics/contacts?profileId=${profileId}`);
+    expect([total, withTags]).toEqual([2, 2]);
     expect(growth).toEqual([{ date: new Date().toISOString().slice(0, 10), count: 2 }]);
+    expect(topTags).toEqual([{ tag: 'vip', count: 2 }, { tag: 'new', count: 1 }]);
+  });
+
+  it("the dashboard counts the organization's own: none for an organization without a profile", async () => {
+    expect(await get('/statistics/dashboard')).toMatchObject({ profiles: { total: 1 }, messages: { total: 12 }, contacts: { total: 2 } });
+    const other = await app.inject({
+      method: 'POST', url: '/api/v1/auth/register', remoteAddress: '10.78.0.2',
+      payload: { email: `${tag}-other@test.local`, password: 'password1234!', name: 'Other', organizationName: `${tag}-other` },
+    });
+    const res = await app.inject({ method: 'GET', url: '/api/v1/statistics/dashboard', headers: { authorization: `Bearer ${other.json().accessToken}` } });
+    expect(res.json()).toEqual({ profiles: { total: 0, connected: 0 }, messages: { total: 0, today: 0 }, contacts: { total: 0 }, broadcasts: { total: 0 } });
   });
 });

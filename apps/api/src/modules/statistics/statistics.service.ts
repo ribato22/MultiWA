@@ -1,7 +1,7 @@
 // MultiWA Gateway - Statistics Service
 // apps/api/src/modules/statistics/statistics.service.ts
 
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
 
 interface DateRange {
@@ -15,16 +15,18 @@ export class StatisticsService {
   // Dashboard Overview
   // ============================================
 
-  async getDashboard(organizationId?: string) {
-    // When organizationId is empty/undefined, return stats across ALL profiles
-    const profileWhere = organizationId ? { workspace: { organizationId } } : {};
-    
+  async getDashboard(organizationId: string) {
+    // Prisma reads an undefined filter as no filter: without the organization, these would count every organization's.
+    if (!organizationId) throw new ForbiddenException('Missing organization context');
+    const profileWhere = { workspace: { organizationId } };
+
     const profiles = await prisma.profile.findMany({
       where: profileWhere,
       select: { id: true },
     });
-    const profileIds = profiles.map(p => p.id);
-    const messageWhere = profileIds.length > 0 ? { profileId: { in: profileIds } } : {};
+    // Always the organization's profiles, even none: an empty filter (as it was for an organization without a profile)
+    // counted the messages, contacts and broadcasts of every organization on the server.
+    const messageWhere = { profileId: { in: profiles.map((p) => p.id) } };
 
     const [
       totalProfiles,
@@ -158,23 +160,17 @@ export class StatisticsService {
     };
   }
 
+  // Counted by Postgres: reading every contact's tags into the API held the event loop the WhatsApp clients share.
   private async getTopTags(profileId: string, limit: number = 10) {
-    const contacts = await prisma.contact.findMany({
-      where: { profileId },
-      select: { tags: true },
-    });
-
-    const tagCounts: Record<string, number> = {};
-    contacts.forEach(c => {
-      c.tags.forEach(tag => {
-        tagCounts[tag] = (tagCounts[tag] || 0) + 1;
-      });
-    });
-
-    return Object.entries(tagCounts)
-      .sort(([, a], [, b]) => b - a)
-      .slice(0, limit)
-      .map(([tag, count]) => ({ tag, count }));
+    const top = await prisma.$queryRaw<{ tag: string; count: bigint }[]>`
+      SELECT tag, COUNT(*) AS count
+      FROM "contacts", unnest(tags) AS tag
+      WHERE "profileId" = ${profileId}
+      GROUP BY tag
+      ORDER BY count DESC, tag ASC
+      LIMIT ${limit}
+    `;
+    return top.map((t) => ({ tag: t.tag, count: Number(t.count) }));
   }
 
   private async getContactGrowth(profileId: string, days: number) {
@@ -198,11 +194,12 @@ export class StatisticsService {
   // ============================================
 
   async getBroadcastStats(profileId: string) {
+    // ponytail: every broadcast of the profile, so the totals are of all of them (they were of the latest 50, and `total`
+    // stopped at 50). Sum the stats in SQL if a profile ever has tens of thousands.
     const broadcasts = await prisma.broadcast.findMany({
       where: { profileId },
       select: { id: true, name: true, status: true, stats: true, createdAt: true },
       orderBy: { createdAt: 'desc' },
-      take: 50,
     });
 
     let totalSent = 0;
