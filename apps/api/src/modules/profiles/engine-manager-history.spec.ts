@@ -131,6 +131,28 @@ describe('syncRecentHistory', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('deadlock detected'));
   });
 
+  it('leaves a message saved meanwhile by its message event, and goes on with the rest of the chat', async () => {
+    vi.stubEnv('WEBHOOK_BACKFILL_ON_RECONNECT', 'true');
+    const now = Date.now();
+    const { sync, bus, warn } = withChats([
+      {
+        jid: '6281234567890@c.us',
+        messages: [
+          { id: 'raced', body: 'first', type: 'chat', timestamp: sec(now - HOUR) },
+          { id: 'next', body: 'second', type: 'chat', timestamp: sec(now - HOUR) },
+        ],
+      },
+    ]);
+    // A message is stored once per profile: the database refuses the copy of one saved after the lookup.
+    db.message.create.mockRejectedValueOnce(Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }));
+    await sync();
+    expect(created().map((m: any) => m.messageId)).toEqual(['raced', 'next']);
+    expect(warn).not.toHaveBeenCalled();
+    // The raced one reached the webhooks with its message event; only the other is replayed.
+    const replayed = bus.emit.mock.calls.filter(([event]) => event === 'message.received').map(([, payload]) => (payload as any).body);
+    expect(replayed).toEqual(['second']);
+  });
+
   it('with WEBHOOK_BACKFILL_ON_RECONNECT, replays the incoming messages it stored within the window to the webhooks, oldest first', async () => {
     vi.stubEnv('WEBHOOK_BACKFILL_ON_RECONNECT', 'true');
     vi.stubEnv('WEBHOOK_BACKFILL_WINDOW_HOURS', '24');

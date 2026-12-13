@@ -362,6 +362,9 @@ model Message {
   profile      Profile      @relation(fields: [profileId], references: [id], onDelete: Cascade)
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
+  // A WhatsApp message is stored once per profile: a second save of it (WhatsApp sent it twice, or the inbound queue
+  // retried one already saved) is refused, and the saver leaves the first.
+  @@unique([profileId, messageId])
   @@index([profileId, timestamp])
   @@index([conversationId, timestamp])
   @@index([messageId])

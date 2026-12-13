@@ -385,15 +385,19 @@ export class MessagesService {
         let ts = new Date(ms);
         if (isNaN(ts.getTime()) || ts.getFullYear() > 2100 || ts.getFullYear() < 2000) ts = new Date();
 
-        await prisma.message.create({
+        const saved = await prisma.message.create({
           data: {
             profileId, conversationId, messageId,
             direction: fromMe ? 'outgoing' : 'incoming',
             senderJid, type: msgType === 'chat' ? 'text' : msgType,
             content, status: fromMe ? 'sent' : 'received', timestamp: ts,
           },
+        }).catch((err: unknown) => {
+          // Saved meanwhile, by the message event or a send: a message is stored once per profile.
+          if ((err as { code?: string })?.code === 'P2002') return null;
+          throw err;
         });
-        synced++;
+        if (saved) synced++;
       }
     } catch (err) {
       this.logger.warn(`loadOlderMessages: fetch failed for ${conversationId}: ${(err as Error).message}`);

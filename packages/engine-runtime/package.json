@@ -17,6 +17,7 @@
     "@multiwa/database": "workspace:*",
     "@multiwa/engines": "workspace:*",
     "@nestjs/common": "^11.2.12",
+    "bullmq": "6.1.1",
     "nodemailer": "^10.6.3",
     "qrcode": "^1.5.4",
     "safe-regex2": "^5.1.2",

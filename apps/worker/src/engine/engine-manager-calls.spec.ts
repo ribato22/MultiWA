@@ -12,6 +12,8 @@ Logger.overrideLogger(false); // every `new EngineManagerService` logs "initiali
 vi.mock('@multiwa/database', () => ({ prisma: { profile: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn() } } }));
 vi.mock('./rule-engine.service', () => ({ WorkerRuleEngineService: class {} }));
 vi.mock('./messages.service', () => ({ WorkerMessagesService: class {} }));
+// Starting the engines starts the inbound queue, which would reach Redis; inbound-queue.spec.ts covers it.
+vi.mock('../../../../packages/engine-runtime/src/inbound-queue', () => ({ InboundQueue: class { hold = () => () => undefined; close = async () => undefined; } }));
 // The engine manager lives in @multiwa/engine-runtime and imports the calls runtime from its own module there.
 vi.mock('../../../../packages/engine-runtime/src/calls', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),

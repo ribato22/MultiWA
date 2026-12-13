@@ -237,7 +237,7 @@ export class MockAdapter implements IWhatsAppEngine {
    */
   simulateIncomingMessage(from: string, body: string): void {
     const message = {
-      id: `mock_incoming_${Date.now()}`,
+      id: `mock_incoming_${Date.now()}_${++this.messageCounter}`, // own id: a message is stored once per profile
       from: from.includes('@') ? from : `${from}@s.whatsapp.net`,
       to: this.status.phone,
       body,

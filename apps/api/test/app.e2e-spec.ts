@@ -760,9 +760,10 @@ describe('API (e2e)', () => {
       const profileId = await profileOf(app, token);
       const jid = '628111000222@s.whatsapp.net';
       const conversation = await prisma.conversation.create({ data: { profileId, jid, unreadCount: 2 } });
+      let n = 0; // a message is stored once per profile: each its own WhatsApp id
       const message = (direction: string, status: string) =>
         prisma.message.create({
-          data: { profileId, conversationId: conversation.id, messageId: `e2e-${direction}-${status}`, direction, senderJid: jid,
+          data: { profileId, conversationId: conversation.id, messageId: `e2e-${direction}-${status}-${++n}`, direction, senderJid: jid,
             type: 'text', content: { text: status }, status, timestamp: new Date() },
         });
       for (const [direction, status] of [['incoming', 'received'], ['incoming', 'received'], ['outgoing', 'pending'],

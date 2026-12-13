@@ -174,6 +174,14 @@ it instead of the API.
 > (default 10) tunes the API's consumer; the worker sends one at a time.
 > Per-profile ordering and pacing are preserved regardless.
 
+## Incoming Messages
+
+The process that runs the engine (the API, or the worker with `ENGINE_HOST=worker`) saves each incoming message at once, then announces it: the `message` WebSocket event, the `message.received` webhook, a notification, and the automation rules.
+
+- **Once per profile.** A message is stored once per profile, by its WhatsApp id. One that WhatsApp delivers twice is saved once, and nothing runs for it a second time.
+- **Saved later rather than lost.** Before the save, a copy goes to the Redis queue `inbound`, due in 30 seconds. A saved message takes its copy out. One that was not saved, because the database refused it or the server stopped first, is saved from the copy, with up to 10 tries over about 43 minutes; its webhook and automation run then. A copy still in Redis survives a restart.
+- **Without Redis**, a message is saved as before, without the copy, and the log says so.
+
 ## Global Rate Limit
 
 - **API throttle**: 120 requests/minute per route and client IP (global `ThrottlerGuard`). Behind a reverse proxy, set `TRUST_PROXY` to its address, or every client shares the proxy's.

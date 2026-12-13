@@ -221,10 +221,7 @@ export async function sendNow(deps: SendDeps, m: StoredSend): Promise<SendNowOut
     return { sent: false, code: 'ENGINE_ERROR', error: result.error || 'Engine send failed' };
   }
 
-  const row = await prisma.message.update({
-    where: { id: m.messageDbId },
-    data: { ...(result?.messageId ? { messageId: result.messageId } : {}), status: 'sent' },
-  });
+  const row = await markSent(m.profileId, m.messageDbId, result?.messageId);
   deps.events.emit(AppEvents.MESSAGE.SENT, {
     profileId: m.profileId,
     messageId: m.messageDbId,
@@ -289,10 +286,7 @@ export async function deliverQueuedSend(deps: SendDeps, data: OutboundSendJob, i
       await fail(sendFailure('ENGINE_ERROR', result.error), result.error);
       return;
     }
-    const row = await prisma.message.update({
-      where: { id: messageDbId },
-      data: { ...(result?.messageId ? { messageId: result.messageId } : {}), status: 'sent' },
-    });
+    const row = await markSent(profileId, messageDbId, result?.messageId);
     deps.events.emit(AppEvents.MESSAGE.SENT, { profileId, messageId: messageDbId, waMessageId: result?.messageId, to, type });
     await showOutgoing(deps.realtime, profileId, messageDbId, row);
   } catch (error: any) {
@@ -304,6 +298,21 @@ export async function deliverQueuedSend(deps: SendDeps, data: OutboundSendJob, i
     // Queued again, so that the next attempt can claim it.
     if (claimed) await prisma.message.updateMany({ where: { id: messageDbId, status: 'pending' }, data: { status: 'queued' } });
     throw error; // transient: BullMQ tries again, with backoff
+  }
+}
+
+/**
+ * Marks a send done, under WhatsApp's id. A chat sync that read the chat meanwhile may have stored the message under
+ * that id already, and a message is stored once per profile: that copy gives way, since this row is the send's own.
+ */
+async function markSent(profileId: string, id: string, waMessageId: string | undefined) {
+  const data = { ...(waMessageId ? { messageId: waMessageId } : {}), status: 'sent' };
+  try {
+    return await prisma.message.update({ where: { id }, data });
+  } catch (err) {
+    if ((err as { code?: string })?.code !== 'P2002' || !waMessageId) throw err;
+    await prisma.message.deleteMany({ where: { profileId, messageId: waMessageId, NOT: { id } } });
+    return prisma.message.update({ where: { id }, data });
   }
 }
 

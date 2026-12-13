@@ -484,6 +484,25 @@ describe('MessagesService.loadOlderMessages', () => {
     expect(Math.abs(new Date(rows[2].timestamp).getTime() - Date.now())).toBeLessThan(5_000); // no time: now
   });
 
+  it('leaves a message saved meanwhile (a message is stored once per profile), and stores the rest', async () => {
+    engine.fetchChatMessages.mockResolvedValueOnce([
+      { id: 'w1', type: 'chat', body: 'raced', timestamp: 1_765_000_000 },
+      { id: 'w2', type: 'chat', body: 'next', timestamp: 1_765_000_000 },
+    ]);
+    db.message.create.mockRejectedValueOnce(Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }) as never);
+    const answer = await service.loadOlderMessages('c', 10);
+    expect(answer).toMatchObject({ synced: 1, engineReady: true });
+    expect(db.message.create.mock.calls.map(([{ data }]) => data.messageId)).toEqual(['w1', 'w2']);
+  });
+
+  it('stops at an error other than a message saved meanwhile, and answers the stored page', async () => {
+    const warn = vi.spyOn((service as any).logger, 'warn').mockImplementation(() => undefined);
+    engine.fetchChatMessages.mockResolvedValueOnce([{ id: 'w1', type: 'chat', body: 'x', timestamp: 1_765_000_000 }]);
+    db.message.create.mockRejectedValueOnce(new Error('Connection terminated') as never);
+    expect(await service.loadOlderMessages('c', 10)).toMatchObject({ synced: 0, messages: [{ id: 'm1' }] });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Connection terminated'));
+  });
+
   it("a group message is the author's", async () => {
     db.conversation.findUnique.mockResolvedValueOnce({ ...CHAT, jid: '1203630@g.us', type: 'group' } as never);
     engine.fetchChatMessages.mockResolvedValueOnce([{ id: 'w1', type: 'chat', body: 'hi', author: '628222@c.us', timestamp: 1_765_000_000 }]);
