@@ -119,6 +119,7 @@ The tables below mirror the `@Controller(...)` decorators in `apps/api/src/`. Us
 | `POST` | `/auth/refresh` | Exchange refresh token for a new access token |
 | `POST` | `/auth/logout` | Sign this device out, as `DELETE /auth/sessions/:id` does; your other devices stay signed in |
 | `GET` | `/auth/me` | Get the current user |
+| `PATCH` | `/auth/me` | Change your own name: `{ "name": "Ada Lovelace" }`, 1 to 100 characters, trimmed; an empty one gets `400`. Answers the user as `GET /auth/me` does |
 | `GET` | `/auth/preferences` | Get user preferences |
 | `PATCH` | `/auth/preferences` | Update notification preferences: the keys sent change, the others keep their values |
 | `POST` | `/auth/change-password` | Change the current user's password. Every other session is signed out, refresh tokens included |

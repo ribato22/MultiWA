@@ -25,6 +25,7 @@ vi.mock('@multiwa/database', () => ({
       findUnique: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
       delete: vi.fn(),
       count: vi.fn(),
     },
@@ -58,6 +59,9 @@ vi.mock('./server-owner', () => ({
 import { prisma } from '@multiwa/database';
 import { assertServerOwnerMayLeave, isServerOwner } from './server-owner';
 import { AuthService } from './auth.service';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { UpdateMeDto } from './dto';
 
 describe('AuthService', () => {
   let authService: AuthService;
@@ -369,6 +373,31 @@ describe('AuthService', () => {
   });
 
   // ──────────── getProfile ────────────
+  describe('updateMe', () => {
+    it("saves the user's own name, trimmed, and answers as GET /auth/me does", async () => {
+      vi.mocked(prisma.user.updateMany).mockResolvedValueOnce({ count: 1 });
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ id: 'user-1', name: 'Budi Santoso', passwordHash: 'h', organization: { id: 'org-1' } } as any);
+
+      const me = await authService.updateMe('user-1', { name: '  Budi Santoso ' });
+
+      expect(prisma.user.updateMany).toHaveBeenCalledWith({ where: { id: 'user-1' }, data: { name: 'Budi Santoso' } });
+      expect(me).toMatchObject({ id: 'user-1', name: 'Budi Santoso' });
+      expect(me).not.toHaveProperty('passwordHash');
+    });
+
+    it('401 for a user deleted since they signed in', async () => {
+      vi.mocked(prisma.user.updateMany).mockResolvedValueOnce({ count: 0 });
+      await expect(authService.updateMe('gone', { name: 'Ana' })).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('takes a name of 1 to 100 characters, and refuses an empty or blank one', async () => {
+      const errors = async (name: unknown) => (await validate(plainToInstance(UpdateMeDto, { name }))).map((e) => e.property);
+      expect(await errors('Ana')).toEqual([]);
+      expect(await errors('x'.repeat(100))).toEqual([]);
+      for (const bad of ['', '   ', 'x'.repeat(101), 42, undefined]) expect(await errors(bad)).toEqual(['name']);
+    });
+  });
+
   describe('getProfile', () => {
     it('should throw if user not found', async () => {
       vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(null);

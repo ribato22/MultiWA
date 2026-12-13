@@ -392,6 +392,25 @@ describe('API (e2e)', () => {
     });
   });
 
+  // Settings' Save Changes sent the notification preferences only: no route changed a user's name.
+  describe('your own name', () => {
+    it('a PATCH /auth/me saves it, trimmed, and an empty one is a 400', async () => {
+      const token = await register(app, `own_name_${Date.now()}@test.local`);
+      const patch = (payload: object) =>
+        app.inject({ method: 'PATCH', url: '/api/v1/auth/me', headers: { authorization: `Bearer ${token}` }, payload });
+
+      const saved = await patch({ name: '  Ada Lovelace ' });
+      expect(saved.statusCode, saved.body).toBe(200);
+      expect(saved.json()).toMatchObject({ name: 'Ada Lovelace' });
+      expect(saved.json()).not.toHaveProperty('passwordHash');
+      expect((await authGet(app, '/api/v1/auth/me', token)).json().name).toBe('Ada Lovelace');
+
+      expect((await patch({ name: '   ' })).statusCode).toBe(400);
+      expect((await patch({})).statusCode).toBe(400);
+      expect((await authGet(app, '/api/v1/auth/me', token)).json().name).toBe('Ada Lovelace');
+    });
+  });
+
   // API-key auth is how bots/integrations authenticate (not JWT). Exercises the
   // JwtOrApiKeyGuard + api-key passport strategy end-to-end.
   describe('API-key authentication', () => {

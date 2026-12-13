@@ -451,6 +451,11 @@ class ApiClient {
     return this.request<User>('/auth/me');
   }
 
+  /** Changes the signed-in user's own name. Answers the user, as me() does. */
+  async updateMe(data: { name: string }) {
+    return this.request<User>('/auth/me', { method: 'PATCH', body: JSON.stringify(data) });
+  }
+
   /** Public: whether the server takes new accounts (it closes after its first user, unless it allows more). */
   async registration() {
     return this.request<{ open: boolean }>('/auth/registration');

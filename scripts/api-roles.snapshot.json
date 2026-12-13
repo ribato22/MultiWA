@@ -1,6 +1,6 @@
 {
   "note": "Who may call each route: Public (no sign-in), Any, Agent (owner, admin, member), Admin (owner, admin) or Server owner. role-route-coverage.spec.ts compares it with the controllers' @Roles; change it together with them. Regenerate: UPDATE_ROLE_SNAPSHOT=1 pnpm --filter api test:meta",
-  "routeCount": 242,
+  "routeCount": 243,
   "routes": {
     "GET /": "Public",
     "DELETE /account/delete": "Any",
@@ -43,6 +43,7 @@
     "POST /auth/login": "Public",
     "POST /auth/logout": "Any",
     "GET /auth/me": "Any",
+    "PATCH /auth/me": "Any",
     "GET /auth/preferences": "Any",
     "PATCH /auth/preferences": "Any",
     "POST /auth/refresh": "Public",

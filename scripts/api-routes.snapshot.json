@@ -7,7 +7,7 @@
     "@ApiExcludeController()",
     "@ApiExcludeEndpoint()"
   ],
-  "routeCount": 240,
+  "routeCount": 241,
   "routes": [
     {
       "method": "DELETE",
@@ -167,6 +167,10 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/auth/me"
+    },
+    {
+      "method": "PATCH",
       "path": "/api/v1/auth/me"
     },
     {
