@@ -217,6 +217,42 @@ jobs:
       - name: Back up, change, restore and check
         run: bash scripts/backup.test.sh
 
+  # The Python and PHP SDKs on one version each, so the result the ruleset requires covers them too: their own
+  # workflows (sdk-python.yml, sdk-php.yml) run every supported version, but only when the SDK or the route snapshot
+  # changes, and nothing requires them.
+  sdks:
+    name: Python and PHP SDKs
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Python SDK (Ruff, mypy, pytest)
+        working-directory: packages/sdk-python
+        run: |
+          python -m pip install --upgrade pip && python -m pip install -e '.[dev]'
+          ruff check .
+          mypy multiwa tests
+          pytest -q -W error
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          coverage: none
+          tools: composer:v2
+
+      - name: PHP SDK (composer validate, PHPStan, PHPUnit)
+        working-directory: packages/sdk-php
+        run: |
+          composer validate --strict
+          composer update --no-interaction --no-progress --prefer-dist
+          vendor/bin/phpstan analyse --no-progress
+          vendor/bin/phpunit --fail-on-skipped
+
   test:
     name: Tests
     runs-on: ubuntu-latest
@@ -341,7 +377,7 @@ jobs:
   ci-result:
     name: CI result
     if: always()
-    needs: [lint-and-build, admin-e2e, docker-build, proxy-config, backup-restore, test]
+    needs: [lint-and-build, admin-e2e, docker-build, proxy-config, backup-restore, sdks, test]
     runs-on: ubuntu-latest
     steps:
       - name: Every CI job passed
