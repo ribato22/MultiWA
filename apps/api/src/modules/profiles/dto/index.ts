@@ -2,12 +2,10 @@
 // apps/api/src/modules/profiles/dto/index.ts
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsOptional, IsUrl, IsEnum, IsInt, IsBoolean, Min, Max, MaxLength, IsArray, ArrayMaxSize, Matches, ValidateIf } from 'class-validator';
+import { IsString, IsOptional, IsUrl, IsEnum, IsInt, IsBoolean, Min, Max, MaxLength, IsArray, ArrayMaxSize, Matches } from 'class-validator';
 import { IsWhatsAppRecipient } from '../../../common/validators/is-whatsapp-recipient.validator';
 import { INT_MAX } from '../../../common/validators/int-column';
-
-/** For a column that must have a value: a key left out leaves it as it is, and a null is refused (it was a 500). */
-const HasValue = () => ValidateIf((_dto: unknown, value: unknown) => value !== undefined);
+import { HasValue } from '../../../common/validators/has-value';
 
 export enum EngineType {
   WHATSAPP_WEB_JS = 'whatsapp-web-js',

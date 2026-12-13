@@ -59,6 +59,14 @@ describe('WebhooksService', () => {
     expect(deliver).not.toHaveBeenCalled();
   });
 
+  it('changes only the fields an update gives, and deletes a webhook that exists', async () => {
+    db.webhook.update.mockResolvedValue({ ...WEBHOOK, enabled: false });
+    expect(await svc.update('w1', { enabled: false } as any)).toMatchObject({ id: 'w1', enabled: false });
+    expect(db.webhook.update).toHaveBeenCalledWith({ where: { id: 'w1' }, data: { enabled: false } });
+    expect(await svc.delete('w1')).toEqual({ success: true });
+    expect(db.webhook.delete).toHaveBeenCalledWith({ where: { id: 'w1' } });
+  });
+
   it('tests a webhook with the attempt a delivery makes, of a test event', async () => {
     expect(await svc.testDelivery('w1')).toEqual({ success: true, message: 'Test webhook delivered successfully' });
     expect(deliver).toHaveBeenCalledWith(WEBHOOK, 'test', expect.objectContaining({ test: true }));
@@ -89,5 +97,13 @@ describe('a webhook as it is given', () => {
     expect(await errorsOf(UpdateWebhookDto, { events: [] })).toEqual(['events']);
     expect(await errorsOf(UpdateWebhookDto, { enabled: false })).toEqual([]);
     expect(await errorsOf(CreateWebhookDto, { ...NEW, events: [] })).toEqual(['events']);
+  });
+
+  // Each is a column that must have a value: a null was Prisma's 500, and a null headers was stored.
+  it('refuses a null for a field a webhook always has, and keeps a field an update leaves out', async () => {
+    for (const property of ['url', 'events', 'headers', 'enabled']) {
+      expect(await errorsOf(UpdateWebhookDto, { [property]: null })).toEqual([property]);
+    }
+    expect(await errorsOf(UpdateWebhookDto, {})).toEqual([]);
   });
 });

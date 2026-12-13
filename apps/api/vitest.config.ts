@@ -75,7 +75,9 @@ export default defineConfig({
         'modules/statistics/**': { lines: 98, statements: 98, functions: 95, branches: 97 },
         'modules/templates/**': { lines: 98, statements: 98, functions: 95, branches: 97 },
         'modules/uploads/**': { lines: 96, statements: 96, functions: 93, branches: 93 },
-        'modules/webhooks/**': { lines: 94, statements: 94, functions: 94, branches: 85 },
+        // Measured again with the specs of an update and a delete, the nulls an update refuses, the dispatcher with the
+        // engine in the API and the nightly prune's clock: 100, 100, 100 (18 of 18), 100.
+        'modules/webhooks/**': { lines: 98, statements: 98, functions: 94, branches: 98 },
         'modules/workspaces/**': { lines: 98, statements: 98, functions: 92, branches: 93 },
         // Same run, every file but the engine manager: lines/statements 85.1, functions 88.52, branches 85.73.
         '../../../packages/engine-runtime/src/**/!(engine-manager).ts': { lines: 83, statements: 83, functions: 86, branches: 84 },
