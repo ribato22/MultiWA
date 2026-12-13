@@ -33,10 +33,13 @@ export default defineConfig({
         'modules/**': { lines: 64, statements: 64, functions: 64, branches: 87 },
         // One floor per module, so a module that loses its tests fails even while the others hold `modules/**` up.
         // Measured on main at 0f49e439 (2026-12-12, browser specs included), each 1.5 points under, or one item under
-        // where a module has few. ai and plugins have none: no spec loads them yet.
+        // where a module has few. ai has none: no spec loads it yet.
         'modules/accounts/**': { lines: 98, statements: 98, functions: 96, branches: 95 },
-        'modules/api-keys/**': { lines: 88, statements: 88, functions: 62, branches: 93 },
+        // Measured again with the specs of the API-key list and delete routes: 100, 100, 100 (8 of 8), 100.
+        'modules/api-keys/**': { lines: 98, statements: 98, functions: 87, branches: 98 },
         'modules/audit/**': { lines: 98, statements: 98, functions: 90, branches: 93 },
+        // Measured again with the specs of sign-out, refresh, the auth controller and the JWT strategy: 99.83, 99.83, 100
+        // (90 of 90), 96.77.
         'modules/auth/**': { lines: 98, statements: 98, functions: 98, branches: 95 },
         'modules/automation/**': { lines: 98, statements: 98, functions: 95, branches: 94 },
         // Measured again with the specs of the keyword autoreplies and the controller: 99.22, 99.22, 100 (30 of 30), 97.5.
@@ -50,6 +53,8 @@ export default defineConfig({
         'modules/customers/**': { lines: 98, statements: 98, functions: 97, branches: 95 },
         // Measured again with the specs of each command's wait, the 504 and the client's lifecycle: 100, 100, 100 (16 of 16), 100.
         'modules/engine-commands/**': { lines: 98, statements: 98, functions: 93, branches: 98 },
+        // Measured again with the specs of the realtime bridge's lifecycle, the messages it drops and the socket handshake:
+        // 99.53, 99.53, 100 (42 of 42), 95.41.
         'modules/events/**': { lines: 98, statements: 98, functions: 97, branches: 93 },
         // Measured again after the group operations moved to engine-runtime, with their specs: 98.11, 98.11, 100 (28 of 28), 92.
         'modules/groups/**': { lines: 96, statements: 96, functions: 96, branches: 90 },
@@ -59,14 +64,13 @@ export default defineConfig({
         // Measured again with the specs of the shared Notifier: 100, 100, 100, 95.83 (23 of 24 branches).
         'modules/notifications/**': { lines: 98, statements: 98, functions: 94, branches: 91 },
         'modules/organizations/**': { lines: 98, statements: 98, functions: 94, branches: 98 },
+        // Measured with the specs of the plugins it skips, named exports, its logger and the shutdown: 100, 100,
+        // 100 (12 of 12), 98.15.
+        'modules/plugins/**': { lines: 98, statements: 98, functions: 91, branches: 96 },
         // Measured again with the specs of the controller, connect/disconnect/status in both engine hosts and the sending
         // settings: 99.41, 99.41, 100 (33 of 33), 98.39.
         'modules/profiles/**': { lines: 97, statements: 97, functions: 96, branches: 96 },
         // Measured again with the specs of the S3 and SMTP forms and the controller: 97.66, 97.66, 100 (21 of 21), 82.47.
-        // Measured again with the specs of sign-out, refresh, the auth controller and the JWT strategy: 99.83, 99.83, 100
-        // (90 of 90), 96.77.
-        // Measured again with the specs of the realtime bridge's lifecycle, the messages it drops and the socket handshake:
-        // 99.53, 99.53, 100 (42 of 42), 95.41.
         'modules/settings/**': { lines: 96, statements: 96, functions: 95, branches: 80 },
         'modules/statistics/**': { lines: 98, statements: 98, functions: 95, branches: 97 },
         'modules/templates/**': { lines: 98, statements: 98, functions: 95, branches: 97 },

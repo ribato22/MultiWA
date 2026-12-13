@@ -1,5 +1,5 @@
 // MultiWA Plugin: Example Logger
-// plugins/example-logger/index.ts
+// plugins/example-logger/index.js
 //
 // This is an example plugin that demonstrates the MultiWA plugin system.
 // It logs all incoming and outgoing messages to the console.
