@@ -182,6 +182,8 @@ Every role lists and reads profiles, and their status. Owners and admins create,
 
 > No `/profiles` route returns the QR either: after `POST /profiles/:id/connect` it arrives over the WebSocket as `qr:update` ([WebSocket API](./08-websocket-api.md)), to the owners and admins that joined the profile.
 
+With `ENGINE_HOST=worker` the engine runs in the worker, and the API waits for its answer: 60 seconds to connect, 15 to disconnect, 5 for the status, and 60 for `POST /contacts/sync/whatsapp`. A worker that does not answer in time is a `504`, here and under `/accounts/:accountId/profiles/:profileId`.
+
 ### Messages (`/messages`)
 
 Owners, admins and members send; deleting a stored message (`DELETE /messages/:id`) is for owners and admins.
