@@ -261,14 +261,28 @@ export async function deliverQueuedSend(deps: SendDeps, data: OutboundSendJob, i
   // with the message's stored lane.
   const laneRow = await prisma.message.findUnique({ where: { id: messageDbId }, select: { lane: true } });
 
+  // The message is claimed, queued to pending, right before the engine call, after the gate's wait. A process that
+  // stops in the middle of the send leaves it pending, and BullMQ runs the job again (a stalled job): that run finds it
+  // no longer queued and fails it instead of sending it twice, since it may have gone out. A scheduled message is
+  // handled the same way.
+  let claimed = false;
   try {
     const result = await deps.sendGate.executeWithGate(
       profileId,
-      () => dispatchToEngine(engine, type, to, content, quotedMessageId),
+      async () => {
+        const claim = await prisma.message.updateMany({ where: { id: messageDbId, status: 'queued' }, data: { status: 'pending' } });
+        claimed = claim.count === 1;
+        return claimed ? dispatchToEngine(engine, type, to, content, quotedMessageId) : NOT_SENT;
+      },
       to,
       laneRow?.lane === 'cold',
       repeatDedupeText(type, content),
     );
+    if (!claimed) {
+      const row = await prisma.message.findUnique({ where: { id: messageDbId }, select: { status: true } });
+      if (row?.status === 'pending') await fail(sendFailure('SEND_INTERRUPTED'), 'SEND_INTERRUPTED');
+      return; // else sent or failed by an earlier run, or deleted
+    }
     // The engine reports most failures by returning { success: false }. Fail it without retry: the error may be
     // ambiguous (a puppeteer timeout can still send).
     if (result?.success === false) {
@@ -287,6 +301,11 @@ export async function deliverQueuedSend(deps: SendDeps, data: OutboundSendJob, i
     if (status === HttpStatus.BAD_REQUEST) return fail(failureOf(error), error.message);
     if (status === HttpStatus.GATEWAY_TIMEOUT) return fail(failureOf(error), 'SEND_TIMEOUT');
     if (isLastAttempt) return fail(failureOf(error), error?.message);
+    // Queued again, so that the next attempt can claim it.
+    if (claimed) await prisma.message.updateMany({ where: { id: messageDbId, status: 'pending' }, data: { status: 'queued' } });
     throw error; // transient: BullMQ tries again, with backoff
   }
 }
+
+/** What the gate is given when the message was not claimed: no send, so it is not counted. */
+const NOT_SENT = { success: false } as const;
