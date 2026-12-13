@@ -281,7 +281,7 @@ curl -X POST https://your-multiwa-host/api/v1/broadcast \
   -d '{
     "profileId": "profile-uuid",
     "name": "February Promo",
-    "message": { "type": "text", "text": "Hi {{name}}! 20% off this week: {{link}}" },
+    "message": { "type": "text", "text": "Hi {{name}}! 20% off this week: https://example.com/promo" },
     "recipients": { "type": "tags", "value": ["vip", "newsletter"] },
     "settings": { "delayMin": 3000, "delayMax": 10000, "batchSize": 50, "retryFailed": true, "retryAttempts": 3 }
   }'
@@ -289,6 +289,8 @@ curl -X POST https://your-multiwa-host/api/v1/broadcast \
 ```
 
 `recipients.type` can be `tags` (tag names), `contacts` (contact IDs), or `all`.
+`{{name}}` and `{{phone}}` in the text are filled in for each recipient: the
+contact's name (else its WhatsApp name, else the number) and the number.
 The per-message `delayMin`/`delayMax` jitter helps stay within WhatsApp's
 anti-spam limits.
 

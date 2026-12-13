@@ -6,6 +6,7 @@ import { prisma } from '@multiwa/database';
 import { failureOf, type SendFailure } from '@multiwa/engine-runtime';
 import { CreateBroadcastDto, UpdateBroadcastDto, ScheduleBroadcastDto } from './dto';
 import { MessagesService } from '../messages/messages.service';
+import { queryDate } from '../../common/query-date';
 
 /** A recipient's status from its message's, once WhatsApp's receipts or a queued send have moved it on. */
 const RECIPIENT_STATUS: Record<string, string> = {
@@ -157,11 +158,9 @@ export class BroadcastService implements OnModuleInit {
   async update(id: string, dto: UpdateBroadcastDto) {
     const broadcast = await this.findOne(id);
 
-    // Whitelist the editable fields explicitly. The global ValidationPipe does not strip
-    // unknown properties, so forwarding the raw body would let a request write
-    // execution-state columns (status, cursor, resolvedRecipients, stats, timestamps) —
-    // e.g. flipping a completed broadcast back to 'draft' or zeroing a paused broadcast's
-    // cursor, either of which would re-send the whole list. Only these four are editable.
+    // Only these four are editable. The execution state (status, cursor, resolvedRecipients, stats, timestamps) is the
+    // loop's: a completed broadcast set back to 'draft', or a paused one's cursor set to 0, would send the whole list
+    // again.
     const data: any = {};
     if (dto.name !== undefined) data.name = dto.name;
     if (dto.message !== undefined) data.message = dto.message;
@@ -202,8 +201,9 @@ export class BroadcastService implements OnModuleInit {
       );
     }
 
-    const scheduledAt = new Date(dto.scheduledAt);
-    if (scheduledAt <= new Date()) {
+    // A date that is not one is a 400 too: it is never in the past, and Prisma fails to store it (a 500).
+    const scheduledAt = queryDate(dto.scheduledAt, 'scheduledAt');
+    if (!scheduledAt || scheduledAt <= new Date()) {
       throw new BadRequestException('Scheduled time must be in the future');
     }
 
@@ -497,8 +497,8 @@ export class BroadcastService implements OnModuleInit {
       while (!success && attempts < (retryFailed ? retryAttempts : 1)) {
         attempts++;
         try {
-          // Resolve message content with template variables
-          const messageText = this.resolveTemplate(message, phone);
+          // The text for this recipient, its {{name}} and {{phone}} filled in
+          const messageText = await this.textFor(message, profileId, phone);
 
           // Send based on message type
           let result: Awaited<ReturnType<MessagesService['sendText']>>;
@@ -628,12 +628,21 @@ export class BroadcastService implements OnModuleInit {
     this.logger.log(`Broadcast ${broadcastId}: Completed. Sent: ${sentCount}, Failed: ${failedCount}`);
   }
 
-  // Resolve template variables in message
-  private resolveTemplate(message: any, _phone: string): string {
-    if (typeof message === 'string') return message;
-    if (message?.text) return message.text;
-    if (message?.type === 'text' && message?.text) return message.text;
-    return JSON.stringify(message);
+  /**
+   * The text of a broadcast's message for one recipient: its `text` (or the message, when it is a string), with
+   * {{name}} and {{phone}} filled in as an automation reply's are: the contact's name, else its WhatsApp name, else the
+   * number. Any other {{variable}} stays as it is. A media message with no text has no caption.
+   */
+  private async textFor(message: any, profileId: string, phone: string): Promise<string> {
+    const text: string = typeof message === 'string' ? message : typeof message?.text === 'string' ? message.text : '';
+    if (!text.includes('{{')) return text;
+    const number = phone.split('@')[0];
+    const contact = await prisma.contact.findFirst({ where: { profileId, phone: number }, select: { name: true, whatsappName: true } });
+    const variables: Record<string, string> = {
+      name: [contact?.name, contact?.whatsappName].find((n) => n && n !== number) ?? number,
+      phone: number,
+    };
+    return text.replace(/\{\{(\w+)\}\}/g, (match, key: string) => variables[key] ?? match);
   }
 
   private delay(ms: number): Promise<void> {

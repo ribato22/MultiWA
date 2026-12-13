@@ -105,10 +105,15 @@ describe('Send path (e2e, mock engine)', () => {
   });
 
   it("a broadcast sends to each recipient, and lists and counts them as WhatsApp's receipts say", async () => {
+    await prisma.contact.upsert({
+      where: { profileId_phone: { profileId, phone: '6281234567010' } },
+      create: { profileId, phone: '6281234567010', name: 'Ana' },
+      update: { name: 'Ana' },
+    });
     const created = await send('POST', '/broadcast', {
       profileId,
       name: `${tag} news`,
-      message: { type: 'text', text: 'Kabar dari uji e2e' },
+      message: { type: 'text', text: 'Kabar untuk {{name}} ({{phone}}) dari uji e2e' },
       recipients: { type: 'contacts', value: ['6281234567010', '6281234567011'] },
       settings: { delayMin: 1, delayMax: 2 },
     });
@@ -132,7 +137,10 @@ describe('Send path (e2e, mock engine)', () => {
       ],
     });
     const message = await prisma.message.findUniqueOrThrow({ where: { id: listed.recipients[0].messageId }, include: { conversation: true } });
-    expect(message).toMatchObject({ content: { text: 'Kabar dari uji e2e' }, conversation: { jid: '6281234567010@s.whatsapp.net' } });
+    expect(message).toMatchObject({ content: { text: 'Kabar untuk Ana (6281234567010) dari uji e2e' }, conversation: { jid: '6281234567010@s.whatsapp.net' } });
+    // No contact for the second number: its {{name}} is the number.
+    const second = await prisma.message.findUniqueOrThrow({ where: { id: listed.recipients[1].messageId } });
+    expect(second.content).toMatchObject({ text: 'Kabar untuk 6281234567011 (6281234567011) dari uji e2e' });
 
     const stats = await until(
       () => send('GET', `/broadcast/${id}/stats`).then((res) => res.json()),
@@ -145,6 +153,18 @@ describe('Send path (e2e, mock engine)', () => {
       total: 2,
       recipients: [{ phone: '6281234567011' }],
     });
+  });
+
+  // Prisma refused a broadcast with no recipients, and a scheduledAt that is not a date: both answered 500.
+  it('a broadcast with no recipients, or scheduled for a time that is not one, is a 400', async () => {
+    const message = { type: 'text', text: 'Tidak dikirim' };
+    const none = await send('POST', '/broadcast', { profileId, name: `${tag} none`, message });
+    expect([none.statusCode, none.json().message]).toEqual([400, ['recipients should not be null or undefined']]);
+    const draft = await send('POST', '/broadcast', { profileId, name: `${tag} later`, message, recipients: { type: 'all', value: [] } });
+    expect(draft.statusCode, draft.body).toBe(201);
+    const scheduled = await send('POST', `/broadcast/${draft.json().id}/schedule`, { scheduledAt: 'next week' });
+    expect([scheduled.statusCode, scheduled.json().message]).toEqual([400, 'scheduledAt must be a date, such as 2026-12-01 or 2026-12-01T09:00:00Z']);
+    expect(await prisma.broadcast.findUniqueOrThrow({ where: { id: draft.json().id } })).toMatchObject({ status: 'draft', scheduledAt: null });
   });
 
   it('once the profile is disconnected, a send answers 409 and its row is failed', async () => {
