@@ -827,7 +827,8 @@ production. A library that writes to stdout itself keeps its own format.
 
 Every API response carries an `X-Request-Id` header. A tidy one in the request (letters, digits and `_.:-`, at most
 128 characters), such as one from a reverse proxy, is kept; otherwise the API makes a UUID. The same ID is the `reqId`
-of Fastify's two log lines for the request, so a caller who quotes it leads you to the request:
+of Fastify's two log lines for the request, and ends the line of an error the API did not expect (a `500`), as
+`(request <id>)`, before its stack. So a caller who quotes it leads you to the request and to what failed:
 
 ```bash
 docker compose logs api | grep 3f2b9c1d-0e7a-46c5-8b1d-2e3f4a5b6c7d
