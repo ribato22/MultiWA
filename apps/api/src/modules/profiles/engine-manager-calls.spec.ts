@@ -11,6 +11,15 @@ import { HttpException } from '@nestjs/common';
 vi.mock('@multiwa/database', () => ({ prisma: { profile: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn() } } }));
 vi.mock('../automation/rule-engine.service', () => ({ RuleEngineService: class {} }));
 vi.mock('../messages/messages.service', () => ({ MessagesService: class {} }));
+// Starting the engines starts the inbound queue, which would reach Redis; inbound-queue.spec.ts covers it.
+const inboundQueues = vi.hoisted(() => [] as Array<{ deps: (profileId: string) => any; close: () => Promise<void> }>);
+vi.mock('../../../../../packages/engine-runtime/src/inbound-queue', () => ({
+  InboundQueue: class {
+    hold = () => () => undefined;
+    close = vi.fn(async () => undefined);
+    constructor(public deps: (profileId: string) => any) { inboundQueues.push(this); }
+  },
+}));
 // The engine manager lives in @multiwa/engine-runtime and imports the calls runtime from its own module there.
 vi.mock('../../../../../packages/engine-runtime/src/calls', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -373,6 +382,37 @@ describe('the boot sweep of calls left ringing', () => {
     vi.stubEnv('ENGINE_HOST', 'worker');
     await boot();
     expect(runtime.closeStaleRingingCalls).not.toHaveBeenCalled();
+  });
+});
+
+describe('the inbound queue', () => {
+  beforeEach(() => {
+    inboundQueues.length = 0;
+    runtime.closeStaleRingingCalls.mockResolvedValue(0);
+  });
+
+  it('starts where the engines run, before they reconnect, and closes after them', async () => {
+    const { svc, engine } = make();
+    const order: string[] = [];
+    vi.spyOn(svc as any, 'autoReconnectProfiles').mockImplementation(async () => { order.push(`reconnect, ${inboundQueues.length} queue`); });
+    (engine as any).destroy = vi.fn(async () => { order.push('engine destroyed'); });
+    await svc.onModuleInit();
+    expect(inboundQueues).toHaveLength(1);
+    // What it saves a copy with: the profile's engine and its own collaborators.
+    const deps = inboundQueues[0].deps(P);
+    expect(deps.getEngine()).toBe(engine);
+    expect(deps.autoReadOnReceive).toBe(false);
+    vi.mocked(inboundQueues[0].close).mockImplementation(async () => { order.push('queue closed'); });
+    await svc.onModuleDestroy();
+    expect(order).toEqual(['reconnect, 1 queue', 'engine destroyed', 'queue closed']);
+  });
+
+  it('is not started where the engines do not run', async () => {
+    vi.stubEnv('ENGINE_HOST', 'worker');
+    const { svc } = make();
+    await svc.onModuleInit();
+    await svc.onModuleDestroy();
+    expect(inboundQueues).toHaveLength(0);
   });
 });
 

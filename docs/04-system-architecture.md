@@ -94,6 +94,8 @@ sequenceDiagram
 
 With `ENGINE_HOST=worker` or `DURABLE_SEND=true`, the API saves the message, queues the send in Redis and answers `201` with status `"queued"` at once; the engine sends it from the queue. The dashboard gets the same events over Socket.IO.
 
+An incoming message takes the other way: the process that runs the engine saves it, once per profile, then announces it to the dashboard, the webhooks and the automation rules. A copy waits in Redis for 30 seconds first, and the message is saved from it when the save failed ([Incoming Messages](./10-messaging.md#incoming-messages)).
+
 ---
 
 ## Multi-Tenant Architecture

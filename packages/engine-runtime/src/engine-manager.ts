@@ -22,7 +22,8 @@ import { isSystemMessageType } from './system-message';
 import { isSessionInvalidReason } from './engine-lifecycle';
 import { ConnectWatchdog, type StuckPhase } from './connect-watchdog';
 import { resolveEngineType as resolveEngineTypeShared } from './engine-type';
-import { handleInboundMessage as handleInboundMessageShared, type IncomingMessage, type InboundAutomationResult } from './inbound-message';
+import { handleInboundMessage as handleInboundMessageShared, type IncomingMessage, type InboundAutomationResult, type InboundMessageDeps } from './inbound-message';
+import { InboundQueue } from './inbound-queue';
 import { sessionsDir } from './sessions-dir';
 import { NotificationType } from './notification-type';
 import { InternalEngineEvents, type CallEngineSignalPayload, type EngineLostPayload } from './internal-engine-events';
@@ -146,6 +147,8 @@ export abstract class EngineManager {
   // back. Added on manual disconnect, cleared on manual (re)connect. A manual disconnect
   // is also kept in the row (manuallyDisconnectedAt), so it outlives a restart.
   private manuallyDisconnected = new Set<string>();
+  // The inbound queue (a copy of each incoming message, saved from it when the save fails); only where the engines run.
+  private inboundQueue?: InboundQueue;
 
   private clearReadyTimer(profileId: string): void {
     this.watchdog.clear(profileId);
@@ -458,7 +461,12 @@ export abstract class EngineManager {
                 status: fromMe ? 'sent' : 'received',
                 timestamp: ts,
               },
+            }).catch((err: unknown) => {
+              // Saved meanwhile, by the message event or a send: a message is stored once per profile.
+              if ((err as { code?: string })?.code === 'P2002') return null;
+              throw err;
             });
+            if (!created) continue;
             newMsgs++;
             if (!lastTs || ts > lastTs) lastTs = ts;
             if (backfillEnabled && !fromMe && ts >= backfillCutoff && missed.length < BACKFILL_MAX) {
@@ -533,6 +541,8 @@ export abstract class EngineManager {
     }
 
     this.logger.log(`${this.host === 'worker' ? 'Worker ' : ''}EngineManagerService initializing...`);
+    // Before any engine starts, so that every incoming message has its copy.
+    this.inboundQueue = new InboundQueue((profileId) => this.inboundDeps(profileId));
 
     // Calls left "ringing" by the previous process lost their ring timers. Not awaited and never throws:
     // a calls table that is missing or slow must not hold the boot (or the reconnects) back.
@@ -709,6 +719,8 @@ export abstract class EngineManager {
       }
     }
     this.engines.clear();
+    // After the engines: no message comes in any more, and the copies being saved are waited for.
+    await this.inboundQueue?.close().catch((error) => this.logger.warn(`Inbound queue close: ${(error as Error).message}`));
   }
 
   /**
@@ -738,7 +750,12 @@ export abstract class EngineManager {
    * See architecture/engine-worker-migration-sop.md.
    */
   private async handleInboundMessage(message: any, profileId: string): Promise<void> {
-    await handleInboundMessageShared(message, profileId, {
+    await handleInboundMessageShared(message, profileId, this.inboundDeps(profileId), this.inboundQueue);
+  }
+
+  /** What saving an incoming message of the profile needs, here or from the inbound queue. */
+  private inboundDeps(profileId: string): InboundMessageDeps {
+    return {
       logger: this.logger,
       getEngine: () => this.engines.get(profileId)?.engine,
       resolveGroupName: (jid, fallback) => this.resolveGroupName(profileId, jid, fallback),
@@ -747,7 +764,7 @@ export abstract class EngineManager {
       notify: (title, body, meta) => this.notifyOrgUsers(profileId, NotificationType.MESSAGE, title, body, meta),
       processAutomation: (msg) => this.processAutomation(msg),
       autoReadOnReceive: process.env.AUTO_READ_ON_RECEIVE === 'true',
-    });
+    };
   }
   async connectProfile(profileId: string): Promise<{ status: string; message: string }> {
     // Defense-in-depth: profileId is server-generated (uuid) and the DB lookup below

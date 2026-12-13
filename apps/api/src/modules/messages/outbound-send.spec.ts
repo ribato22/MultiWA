@@ -14,7 +14,7 @@ import { HttpException, HttpStatus, Logger } from '@nestjs/common';
 vi.mock('@multiwa/database', () => ({
   prisma: {
     conversation: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
-    message: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+    message: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
     $executeRaw: vi.fn(),
   },
 }));
@@ -51,6 +51,24 @@ describe('deliverQueuedSend', () => {
     expect(prisma.message.updateMany).toHaveBeenCalledWith(claim);
     expect(prisma.message.update).toHaveBeenCalledWith({ where: { id: 'm1' }, data: { messageId: 'wa-1', status: 'sent' } });
     expect(d.events.emit).toHaveBeenCalledWith(AppEvents.MESSAGE.SENT, { profileId: 'p1', messageId: 'm1', waMessageId: 'wa-1', to: JOB.to, type: 'text' });
+  });
+
+  // A message is stored once per profile. A chat sync that read the chat between the send and this row taking the
+  // WhatsApp id stored a copy under it: the copy gives way, and the send is not tried (and sent) again.
+  it('marks it sent when a chat sync stored a copy under its WhatsApp id meanwhile: the copy gives way', async () => {
+    const d = deps();
+    vi.mocked(prisma.message.update)
+      .mockRejectedValueOnce(Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }))
+      .mockResolvedValueOnce({} as any);
+    vi.mocked(prisma.message.deleteMany).mockResolvedValue({ count: 1 });
+    await expect(deliverQueuedSend(d, JOB, false)).resolves.toBeUndefined();
+    expect(prisma.message.deleteMany).toHaveBeenCalledWith({ where: { profileId: 'p1', messageId: 'wa-1', NOT: { id: 'm1' } } });
+    expect(vi.mocked(prisma.message.update).mock.calls).toEqual([
+      [{ where: { id: 'm1' }, data: { messageId: 'wa-1', status: 'sent' } }],
+      [{ where: { id: 'm1' }, data: { messageId: 'wa-1', status: 'sent' } }],
+    ]);
+    expect(d.engines.getEngine('p1').sendText).toHaveBeenCalledOnce();
+    expect(d.events.emit).toHaveBeenCalledWith(AppEvents.MESSAGE.SENT, expect.objectContaining({ messageId: 'm1', waMessageId: 'wa-1' }));
   });
 
   it('fails a send the engine refuses, without a retry: the engine may have sent it anyway', async () => {
@@ -189,6 +207,22 @@ describe('sendNow', () => {
     expect(d.events.emit).toHaveBeenCalledWith(AppEvents.MESSAGE.SENT, {
       profileId: 'p1', messageId: 'm1', waMessageId: 'wa-1', to: JOB.to, type: 'text', conversationId: 'c1',
     });
+  });
+
+  it('marks it sent when a chat sync stored a copy under its WhatsApp id meanwhile, and keeps any other error', async () => {
+    const d = deps();
+    const copy = () => Object.assign(new Error('Unique constraint failed'), { code: 'P2002' });
+    vi.mocked(prisma.message.update).mockRejectedValueOnce(copy()).mockResolvedValueOnce({} as any);
+    vi.mocked(prisma.message.deleteMany).mockResolvedValue({ count: 1 });
+    await expect(sendNow(d, SEND)).resolves.toEqual({ sent: true, waMessageId: 'wa-1' });
+    expect(prisma.message.deleteMany).toHaveBeenCalledWith({ where: { profileId: 'p1', messageId: 'wa-1', NOT: { id: 'm1' } } });
+
+    vi.mocked(prisma.message.deleteMany).mockClear();
+    vi.mocked(prisma.message.update).mockRejectedValueOnce(new Error('Connection terminated'));
+    await expect(sendNow(deps(), SEND)).rejects.toThrow('Connection terminated');
+    vi.mocked(prisma.message.update).mockRejectedValueOnce(copy());
+    await expect(sendNow(deps({ sendText: vi.fn().mockResolvedValue({ success: true }) }), SEND)).rejects.toThrow('Unique constraint failed');
+    expect(prisma.message.deleteMany).not.toHaveBeenCalled();
   });
 
   it('marks a send sent when the engine names no message id, as the queued send does', async () => {

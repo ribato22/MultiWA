@@ -13,7 +13,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('@multiwa/database', () => ({
   prisma: {
     conversation: { findFirst: vi.fn(), findFirstOrThrow: vi.fn(), create: vi.fn(), update: vi.fn() },
-    message: { create: vi.fn() },
+    message: { create: vi.fn(), findFirst: vi.fn() },
     contact: { findFirst: vi.fn(), create: vi.fn() },
     profile: { findUnique: vi.fn() },
   },
@@ -22,11 +22,11 @@ vi.mock('@multiwa/database', () => ({
 // EngineManagerService imports MessagesService (the send-gated reply of an auto-rejected call); nothing here sends.
 vi.mock('../messages/messages.service', () => ({ MessagesService: class {} }));
 
-import { mkdtempSync, readFileSync, rmSync } from 'fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { prisma } from '@multiwa/database';
-import { apiBaseUrl, resetInboundMediaStore } from '@multiwa/engine-runtime';
+import { apiBaseUrl, resetInboundMediaStore, saveInboundMessage, type InboundJob } from '@multiwa/engine-runtime';
 import { EngineManagerService } from './engine-manager.service';
 
 const PROFILE = '1eb28399-5fe1-40ed-bd0a-39a4b8ad4858';
@@ -275,6 +275,126 @@ describe('EngineManagerService.handleInboundMessage (characterization)', () => {
       await call(service, dm({ from: '120363@g.us', author: '628123456789@c.us' }));
       expect(created(prisma.message.create)).toMatchObject({ conversationId: 'conv-9' });
       expect(received(emitEvent)).toHaveLength(1);
+    });
+  });
+});
+
+// A message is stored once per profile (unique profileId + messageId), and with the inbound queue a copy of it waits
+// there until it is saved.
+describe('EngineManagerService.handleInboundMessage, once per profile and with the inbound queue', () => {
+  const duplicate = () => Object.assign(new Error('Unique constraint failed'), { code: 'P2002' });
+  const received = (emitEvent: any) => emitEvent.mock.calls.filter(([name]: any) => name === 'message.received');
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    (prisma.conversation.findFirst as any).mockResolvedValue(null);
+    (prisma.conversation.create as any).mockImplementation(async ({ data }: any) => ({ id: 'conv-1', ...data }));
+    (prisma.conversation.update as any).mockResolvedValue({});
+    (prisma.message.create as any).mockImplementation(async ({ data }: any) => ({ id: 'msg-1', ...data }));
+    (prisma.contact.findFirst as any).mockResolvedValue(null);
+    (prisma.contact.create as any).mockResolvedValue({});
+    (prisma.profile.findUnique as any).mockResolvedValue({ id: PROFILE, dailyMessageLimit: null, dailyMessageCount: 0, dailyResetAt: null });
+  });
+
+  it('leaves a message saved before as it is: WhatsApp sent it twice, so nothing runs for it twice', async () => {
+    const { service, realtime, emitEvent, ruleEngine, notifyOrgUsers } = makeService();
+    (prisma.message.create as any).mockRejectedValue(duplicate());
+    await call(service, dm());
+    expect(realtime.emitMessage).not.toHaveBeenCalled();
+    expect(received(emitEvent)).toHaveLength(0);
+    expect(notifyOrgUsers).not.toHaveBeenCalled();
+    expect(ruleEngine.processMessage).not.toHaveBeenCalled();
+    expect(prisma.conversation.update).not.toHaveBeenCalled();
+  });
+
+  it("deletes the media a second copy kept, and never the saved row's own", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'inbound-'));
+    vi.stubEnv('STORAGE_PATH', dir);
+    resetInboundMediaStore();
+    try {
+      const { service } = makeService();
+      const photo = () => dm({ type: 'image', hasMedia: true, downloadMedia: vi.fn().mockResolvedValue({ data: 'aGVsbG8=', mimetype: 'image/jpeg' }) });
+      const keyOf = (n: number) => (prisma.message.create as any).mock.calls[n][0].data.content.mediaKey as string;
+      (prisma.message.create as any).mockRejectedValue(duplicate());
+
+      // The saved row kept other media: this copy's goes.
+      (prisma.message.findFirst as any).mockResolvedValueOnce({ content: { mediaKey: `inbound/${PROFILE}/other.jpg` } });
+      await call(service, photo());
+      expect(existsSync(join(dir, keyOf(0)))).toBe(false);
+
+      // The saved row is this copy (the queue ran a copy whose message was saved): its media stays.
+      (prisma.message.findFirst as any).mockImplementationOnce(async () => ({ content: { mediaKey: keyOf(1) } }));
+      await call(service, photo());
+      expect(existsSync(join(dir, keyOf(1)))).toBe(true);
+      expect((prisma.message.findFirst as any).mock.calls[1][0]).toMatchObject({ where: { profileId: PROFILE, messageId: expect.any(String) } });
+    } finally {
+      vi.unstubAllEnvs();
+      resetInboundMediaStore();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('holds a plain-JSON copy in the queue before the save, and takes it out once saved', async () => {
+    const { service } = makeService();
+    const order: string[] = [];
+    const queue = { hold: vi.fn(() => { order.push('hold'); return () => { order.push('taken out'); }; }) };
+    (service as any).inboundQueue = queue;
+    (prisma.message.create as any).mockImplementation(async ({ data }: any) => { order.push('saved'); return { id: 'msg-1', ...data }; });
+
+    await call(service, dm({ id: { _serialized: 'false_628123456789@c.us_ABC' }, _data: { notifyName: 'Ani' } }));
+
+    expect(order).toEqual(['hold', 'saved', 'taken out']);
+    const job: InboundJob = (queue.hold.mock.calls as any)[0][0];
+    expect(JSON.parse(JSON.stringify(job))).toEqual(job);
+    expect(job).toEqual({
+      profileId: PROFILE,
+      messageId: 'false_628123456789@c.us_ABC',
+      from: '628123456789@c.us',
+      type: 'chat',
+      pushName: 'Ani',
+      content: { text: 'hello' },
+      timestamp: 1_700_000_000_000,
+    });
+    expect(created(prisma.message.create)).toMatchObject({ messageId: 'false_628123456789@c.us_ABC', timestamp: new Date(1_700_000_000_000) });
+  });
+
+  it('leaves the copy in the queue when the save fails, and says so', async () => {
+    const { service } = makeService();
+    const takeOut = vi.fn();
+    (service as any).inboundQueue = { hold: vi.fn(() => takeOut) };
+    const error = vi.spyOn((service as any).logger, 'error').mockImplementation(() => undefined);
+    (prisma.message.create as any).mockRejectedValue(new Error('Connection terminated'));
+    await call(service, dm());
+    expect(takeOut).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('(the inbound queue tries again)'), expect.any(Error));
+  });
+
+  it('holds nothing for own or system messages', async () => {
+    const { service } = makeService();
+    const queue = { hold: vi.fn() };
+    (service as any).inboundQueue = queue;
+    await call(service, dm({ fromMe: true }));
+    await call(service, dm({ type: 'e2e_notification' }));
+    expect(queue.hold).not.toHaveBeenCalled();
+  });
+
+  describe('saveInboundMessage, which the queue runs on a copy', () => {
+    const job: InboundJob = { profileId: PROFILE, messageId: 'false_628123456789@c.us_Q', from: '628123456789@c.us', type: 'chat', content: { text: 'hi' }, timestamp: 1_700_000_000_000 };
+
+    it('throws when the message is not saved, so that the queue tries again', async () => {
+      const { service } = makeService();
+      (prisma.message.create as any).mockRejectedValue(new Error('Connection terminated'));
+      await expect(saveInboundMessage(job, (service as any).inboundDeps(PROFILE))).rejects.toThrow('Connection terminated');
+    });
+
+    it('does not throw past the save: a retry would find the message saved', async () => {
+      const { service, realtime } = makeService();
+      const error = vi.spyOn((service as any).logger, 'error').mockImplementation(() => undefined);
+      (prisma.contact.findFirst as any).mockRejectedValue(new Error('Connection terminated'));
+      await expect(saveInboundMessage(job, (service as any).inboundDeps(PROFILE))).resolves.toBeUndefined();
+      expect(created(prisma.message.create)).toMatchObject({ messageId: job.messageId, senderJid: '628123456789@s.whatsapp.net', type: 'text' });
+      expect(realtime.emitMessage).toHaveBeenCalledOnce();
+      expect(error).toHaveBeenCalledWith('Error after saving incoming message false_628123456789@c.us_Q:', expect.any(Error));
     });
   });
 });
