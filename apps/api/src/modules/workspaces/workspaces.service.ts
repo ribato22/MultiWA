@@ -4,6 +4,12 @@ import { prisma } from '@multiwa/database';
 import * as crypto from 'crypto';
 import { publicProfile } from '../profiles/profile-settings';
 
+/** An organization's slugs are unique (@@unique([organizationId, slug])): a taken one is a 409, not a 500. */
+function slugTaken(e: unknown): never {
+  if ((e as { code?: string }).code === 'P2002') throw new ConflictException('A workspace with this slug already exists');
+  throw e;
+}
+
 @Injectable()
 export class WorkspacesService {
   async findAll(organizationId: string) {
@@ -32,18 +38,16 @@ export class WorkspacesService {
           description: dto.description,
         },
       })
-      .catch((e: unknown) => {
-        // An organization's slugs are unique (@@unique([organizationId, slug])).
-        if ((e as { code?: string }).code === 'P2002') throw new ConflictException('A workspace with this slug already exists');
-        throw e;
-      });
+      .catch(slugTaken);
   }
 
   async update(id: string, dto: any) {
-    return prisma.workspace.update({
-      where: { id },
-      data: { name: dto.name, description: dto.description },
-    });
+    return prisma.workspace
+      .update({
+        where: { id },
+        data: { name: dto.name, slug: dto.slug, description: dto.description },
+      })
+      .catch(slugTaken);
   }
 
   async delete(id: string) {
