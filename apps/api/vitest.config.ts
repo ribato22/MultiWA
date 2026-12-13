@@ -62,7 +62,7 @@ export default defineConfig({
         'modules/statistics/**': { lines: 98, statements: 98, functions: 95, branches: 97 },
         'modules/templates/**': { lines: 98, statements: 98, functions: 95, branches: 97 },
         'modules/uploads/**': { lines: 96, statements: 96, functions: 93, branches: 93 },
-        'modules/webhooks/**': { lines: 54, statements: 54, functions: 46, branches: 79 },
+        'modules/webhooks/**': { lines: 94, statements: 94, functions: 94, branches: 85 },
         'modules/workspaces/**': { lines: 98, statements: 98, functions: 92, branches: 93 },
         // Same run, every file but the engine manager: lines/statements 85.1, functions 88.52, branches 85.73.
         '../../../packages/engine-runtime/src/**/!(engine-manager).ts': { lines: 83, statements: 83, functions: 86, branches: 84 },
