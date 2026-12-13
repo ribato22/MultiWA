@@ -32,8 +32,10 @@ import {
   sendNow,
   showOutgoing,
   storeOutgoingMessage,
+  outboundContent,
+  recipientJid,
 } from '@multiwa/engine-runtime';
-import { isWhatsAppRecipient, normalizePhone, REALTIME_EMITTER, type RealtimeEmitter } from '@multiwa/core';
+import { isWhatsAppRecipient, REALTIME_EMITTER, type RealtimeEmitter } from '@multiwa/core';
 import {
   OUTBOUND_SEND_QUEUE,
   OUTBOUND_SEND_MAX_ATTEMPTS,
@@ -73,75 +75,33 @@ export class MessagesService {
     @Inject(REALTIME_EMITTER)
     private readonly realtime: RealtimeEmitter,
   ) {}
-  // Send text message
+  // The content of each type is engine-runtime's outboundContent, which the worker's automation replies use too.
   async sendText(dto: SendTextDto) {
-    return this.queueMessage(dto.profileId, dto.to, 'text', {
-      text: dto.text,
-    }, dto.quotedMessageId);
+    return this.queueMessage(dto.profileId, dto.to, 'text', outboundContent.text(dto), dto.quotedMessageId);
   }
 
-  // Send image
   async sendImage(dto: SendImageDto) {
-    return this.queueMessage(dto.profileId, dto.to, 'image', {
-      url: dto.url,
-      base64: dto.base64,
-      caption: dto.caption,
-      mimetype: dto.mimetype || 'image/jpeg',
-    });
+    return this.queueMessage(dto.profileId, dto.to, 'image', outboundContent.image(dto));
   }
 
-  // Send video
   async sendVideo(dto: SendVideoDto) {
-    return this.queueMessage(dto.profileId, dto.to, 'video', {
-      url: dto.url,
-      base64: dto.base64,
-      caption: dto.caption,
-      mimetype: dto.mimetype || 'video/mp4',
-    });
+    return this.queueMessage(dto.profileId, dto.to, 'video', outboundContent.video(dto));
   }
 
-  // Send audio
   async sendAudio(dto: SendAudioDto) {
-    return this.queueMessage(dto.profileId, dto.to, 'audio', {
-      url: dto.url,
-      base64: dto.base64,
-      mimetype: dto.mimetype || 'audio/mpeg',
-      ptt: dto.ptt || false, // Push to talk (voice note)
-    });
+    return this.queueMessage(dto.profileId, dto.to, 'audio', outboundContent.audio(dto));
   }
 
-  // Send document
   async sendDocument(dto: SendDocumentDto) {
-    return this.queueMessage(dto.profileId, dto.to, 'document', {
-      url: dto.url,
-      base64: dto.base64,
-      filename: dto.filename,
-      caption: dto.caption,
-      mimetype: dto.mimetype || 'application/octet-stream',
-    });
+    return this.queueMessage(dto.profileId, dto.to, 'document', outboundContent.document(dto));
   }
 
-  // Send location
   async sendLocation(dto: SendLocationDto) {
-    return this.queueMessage(dto.profileId, dto.to, 'location', {
-      latitude: dto.latitude,
-      longitude: dto.longitude,
-      name: dto.name,
-      address: dto.address,
-    });
+    return this.queueMessage(dto.profileId, dto.to, 'location', outboundContent.location(dto));
   }
 
-  // Send contact card
   async sendContact(dto: SendContactDto) {
-    return this.queueMessage(dto.profileId, dto.to, 'contact', {
-      contacts: dto.contacts.map(c => ({
-        displayName: c.name,
-        vcard: this.generateVCard(c),
-      })),
-      // Also pass original contact data for engine compatibility
-      name: dto.contacts[0]?.name,
-      phone: dto.contacts[0]?.phone,
-    });
+    return this.queueMessage(dto.profileId, dto.to, 'contact', outboundContent.contact(dto));
   }
 
   // Send reaction
@@ -194,11 +154,7 @@ export class MessagesService {
       throw new BadRequestException('Poll cannot have more than 12 options');
     }
     
-    return this.queueMessage(dto.profileId, dto.to, 'poll', {
-      question: dto.question,
-      options: dto.options,
-      allowMultipleAnswers: dto.allowMultipleAnswers || false,
-    });
+    return this.queueMessage(dto.profileId, dto.to, 'poll', outboundContent.poll(dto));
   }
 
   // Core queue method
@@ -331,29 +287,7 @@ export class MessagesService {
       throw new BadRequestException(`Invalid recipient: ${to}`);
     }
 
-    // If already a valid JID (contains @), return as-is
-    // This preserves @g.us for groups and @s.whatsapp.net for individuals
-    if (input.includes('@')) {
-      this.logger.debug(`JID already formatted: ${input}`);
-      return input;
-    }
-
-    // A phone number's digits, a local 0 read as the default country code (DEFAULT_COUNTRY_CODE)
-    const jid = `${normalizePhone(input)}@s.whatsapp.net`;
-    this.logger.debug(`Phone normalized to JID: ${to} -> ${jid}`);
-    return jid;
-  }
-
-  // Generate vCard
-  private generateVCard(contact: { name: string; phone: string; email?: string }): string {
-    return [
-      'BEGIN:VCARD',
-      'VERSION:3.0',
-      `FN:${contact.name}`,
-      `TEL;type=CELL;type=VOICE;waid=${contact.phone.replace(/\D/g, '')}:${contact.phone}`,
-      contact.email ? `EMAIL:${contact.email}` : '',
-      'END:VCARD',
-    ].filter(Boolean).join('\n');
+    return recipientJid(input);
   }
 
   // Find messages by profile
