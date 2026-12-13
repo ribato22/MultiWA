@@ -1,11 +1,12 @@
 // The send of an outgoing message, for the process that hosts the engines. A message is stored first
 // (storeOutgoingMessage), then sent at once (sendNow: the API without DURABLE_SEND, the worker's automation replies) or
 // queued and delivered from the `outbound-send` queue (deliverQueuedSend: the API with DURABLE_SEND=true, the worker
-// with ENGINE_HOST=worker). Each process binds them to its own engine manager, send gate and event bus.
+// with ENGINE_HOST=worker). Each process binds them to its own engine manager, send gate, event bus and realtime
+// emitter; a send that settled reaches the open chats as `message:outgoing`.
 
 import { HttpException, HttpStatus, Logger } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
-import { AppEvents } from '@multiwa/core';
+import { AppEvents, type RealtimeEmitter } from '@multiwa/core';
 import { failureOf, markSendFailed, sendFailure, type SendFailure } from './send-failure';
 import { resolveOutboundMedia } from './outbound-media';
 import { repeatDedupeText, type SendGateService } from './send-gate.service';
@@ -26,6 +27,33 @@ export interface OutboundSendJob {
 }
 
 type EventBus = { emit(event: string, ...values: unknown[]): unknown };
+
+/** What a send runs with, in the process that hosts the engines. */
+type SendDeps = {
+  engines: { getEngine(profileId: string): unknown };
+  sendGate: SendGateService;
+  events: EventBus;
+  realtime: Pick<RealtimeEmitter, 'emitOutgoingMessage'>;
+};
+
+/**
+ * Shows a settled send (sent or failed) in the profile's open chats as `message:outgoing`, whatever sent it: its row,
+ * read again unless given. Best effort: the row is already settled, and a throw out of deliverQueuedSend would send the
+ * message again.
+ */
+export async function showOutgoing(
+  realtime: SendDeps['realtime'],
+  profileId: string,
+  id: string,
+  row?: unknown,
+): Promise<void> {
+  try {
+    const message = row ?? (await prisma.message.findUnique({ where: { id } }));
+    if (message) realtime.emitOutgoingMessage(profileId, message);
+  } catch (err) {
+    logger.warn(`Message ${id} not shown live: ${String((err as Error)?.message ?? err).replace(/[\r\n]/g, '')}`);
+  }
+}
 
 /**
  * Hands a message to the engine by its type. A media URL is downloaded here first, so the engine gets the bytes and
@@ -147,12 +175,11 @@ export type SendNowOutcome =
   | { sent: false; code: string; error?: string; thrown?: unknown };
 
 /** Sends a stored message now, through the send gate. */
-export async function sendNow(
-  deps: { engines: { getEngine(profileId: string): unknown }; sendGate: SendGateService; events: EventBus },
-  m: StoredSend,
-): Promise<SendNowOutcome> {
-  const fail = (failure: SendFailure, errorMsg?: string) =>
-    failSend(deps.events, m.messageDbId, m.profileId, m.jid, m.type, failure, errorMsg, m.conversationId);
+export async function sendNow(deps: SendDeps, m: StoredSend): Promise<SendNowOutcome> {
+  const fail = async (failure: SendFailure, errorMsg?: string) => {
+    await failSend(deps.events, m.messageDbId, m.profileId, m.jid, m.type, failure, errorMsg, m.conversationId);
+    await showOutgoing(deps.realtime, m.profileId, m.messageDbId);
+  };
 
   // No live engine means the profile is disconnected. Nothing ever resends a pending row, so it fails visibly. Only
   // DB-generated ids reach the log; the recipient and the body never do (CodeQL js/log-injection).
@@ -194,7 +221,7 @@ export async function sendNow(
     return { sent: false, code: 'ENGINE_ERROR', error: result.error || 'Engine send failed' };
   }
 
-  await prisma.message.update({
+  const row = await prisma.message.update({
     where: { id: m.messageDbId },
     data: { ...(result?.messageId ? { messageId: result.messageId } : {}), status: 'sent' },
   });
@@ -206,6 +233,7 @@ export async function sendNow(
     type: m.type,
     conversationId: m.conversationId,
   });
+  await showOutgoing(deps.realtime, m.profileId, m.messageDbId, row);
   return { sent: true, waMessageId: result?.messageId };
 }
 
@@ -216,13 +244,12 @@ export async function sendNow(
  * - A daily limit (429), a media URL refused (400) and a timeout (504) fail it at once: a retry would be refused again,
  *   or, after a timeout, could send it twice.
  */
-export async function deliverQueuedSend(
-  deps: { engines: { getEngine(profileId: string): unknown }; sendGate: SendGateService; events: EventBus },
-  data: OutboundSendJob,
-  isLastAttempt: boolean,
-): Promise<void> {
+export async function deliverQueuedSend(deps: SendDeps, data: OutboundSendJob, isLastAttempt: boolean): Promise<void> {
   const { messageDbId, profileId, to, type, content, quotedMessageId } = data;
-  const fail = (failure: SendFailure, errorMsg?: string) => failSend(deps.events, messageDbId, profileId, to, type, failure, errorMsg);
+  const fail = async (failure: SendFailure, errorMsg?: string) => {
+    await failSend(deps.events, messageDbId, profileId, to, type, failure, errorMsg);
+    await showOutgoing(deps.realtime, profileId, messageDbId);
+  };
 
   const engine = deps.engines.getEngine(profileId);
   if (!engine) {
@@ -248,11 +275,12 @@ export async function deliverQueuedSend(
       await fail(sendFailure('ENGINE_ERROR', result.error), result.error);
       return;
     }
-    await prisma.message.update({
+    const row = await prisma.message.update({
       where: { id: messageDbId },
       data: { ...(result?.messageId ? { messageId: result.messageId } : {}), status: 'sent' },
     });
     deps.events.emit(AppEvents.MESSAGE.SENT, { profileId, messageId: messageDbId, waMessageId: result?.messageId, to, type });
+    await showOutgoing(deps.realtime, profileId, messageDbId, row);
   } catch (error: any) {
     const status = error instanceof HttpException ? error.getStatus?.() : undefined;
     if (status === HttpStatus.TOO_MANY_REQUESTS) return fail(failureOf(error), 'DAILY_LIMIT_REACHED');

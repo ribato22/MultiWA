@@ -96,6 +96,9 @@ export class RealtimeBridgeService implements OnModuleInit, OnModuleDestroy {
       case 'message:ack':
         this.eventsGateway.emitMessageAck(msg.profileId, msg.payload.messageId, msg.payload.status);
         break;
+      case 'message:outgoing':
+        this.eventsGateway.emitOutgoingMessage(msg.profileId, msg.payload);
+        break;
       case 'call:update':
         this.eventsGateway.emitCallUpdate(msg.profileId, msg.payload);
         break;

@@ -53,7 +53,7 @@ A joined socket receives every event of that profile that its credentials may re
 
 | Events | Scope the API key needs |
 |--------|-------------------------|
-| `message`, `message:ack`, `conversation:update` | `messages:read` |
+| `message`, `message:outgoing`, `message:ack`, `conversation:update` | `messages:read` |
 | `connection:status` | `profiles:read` |
 | `qr:update` | `profiles:write`, and the key's user is an owner or admin |
 | `call:update` | No scope list, or `*`: `GET /calls` takes no scope either |
@@ -69,6 +69,7 @@ Socket.IO keeps the connection alive itself, so there is no application-level pi
 | `qr:update` | A new QR code is shown while the profile links (owners and admins only) | `{ profileId, qrCode }` |
 | `connection:status` | The engine connects, disconnects, retries or fails | `{ profileId, status, phoneNumber?, phone?, reason? }` |
 | `message` | An incoming message was stored | `{ type: "message:received", message, conversation }` |
+| `message:outgoing` | A message to a chat was sent, or failed, whatever sent it | `{ message }` |
 | `message:ack` | WhatsApp reports a new status for an outgoing message | `{ profileId, messageId, status }` |
 | `conversation:update` | A chat's team-inbox status or assignee changes, or its snooze ends | `{ id, profileId, status, snoozedUntil, assignedUserId, assignedUser }` |
 | `call:update` | An incoming call rings, is rejected or ends, or its outcome, follow-up or assignee changes | The call, plus `profileId` |
@@ -95,7 +96,7 @@ The event reaches owners and admins only: a dashboard sign-in of one qualifies, 
 
 ### message
 
-Incoming messages only; what you send is not echoed. `message` is the stored message and `conversation` the conversation it belongs to (abridged):
+Incoming messages only: what goes out comes as `message:outgoing`. `message` is the stored message and `conversation` the conversation it belongs to (abridged):
 
 ```json
 {
@@ -122,9 +123,31 @@ Incoming messages only; what you send is not echoed. `message` is the stored mes
 }
 ```
 
+### message:outgoing
+
+A message to a chat once its send settled: sent, or failed. It comes for every send, whatever sent it: the dashboard, the API, an automation or a broadcast, so a chat open in two places shows the same messages. `message` is the stored message. When sent, its `messageId` is the WhatsApp id that later `message:ack` events name, a queued send's too. When failed, `metadata.failure` says why: its `code` and `reason`.
+
+```json
+{
+  "message": {
+    "id": "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+    "profileId": "0b6c1e1a-3f5a-4c1e-9a52-7d1f5c3e8b41",
+    "conversationId": "9e8d7c6b-5a49-4382-a1b0-c9d8e7f6a5b4",
+    "messageId": "true_628123456789@c.us_3EB0DEF456",
+    "direction": "outgoing",
+    "type": "text",
+    "content": { "text": "We will call you back" },
+    "status": "sent",
+    "timestamp": "2026-10-28T10:01:00.000Z"
+  }
+}
+```
+
+A message that is still queued, waiting for the send gate or another try, has not settled: it comes once it does. Messages written on the phone itself do not come.
+
 ### message:ack
 
-`messageId` is the WhatsApp message id: the `messageId` field of the stored message (not its `id`), which a direct send also returns as `waMessageId`. A queued send (`status: "queued"`) gets its WhatsApp id only once it goes out, so match those through the stored message. `status` is one of `pending`, `sent`, `delivered`, `read`, `played` (a voice note was played) or `failed`.
+`messageId` is the WhatsApp message id: the `messageId` field of the stored message (not its `id`), which a direct send also returns as `waMessageId`. A queued send (`status: "queued"`) gets its WhatsApp id only once it goes out: `message:outgoing` brings it, in the message whose `id` is the `messageId` the send answered with. `status` is one of `pending`, `sent`, `delivered`, `read`, `played` (a voice note was played) or `failed`.
 
 ```json
 { "profileId": "0b6c1e1a-3f5a-4c1e-9a52-7d1f5c3e8b41", "messageId": "true_628123456789@c.us_3EB0DEF456", "status": "read" }
@@ -186,6 +209,7 @@ socket.on('connect', () => {
 socket.on('disconnect', (reason) => console.log('disconnected:', reason)); // 'io server disconnect' = bad or revoked credentials
 
 socket.on('message', ({ message, conversation }) => console.log(conversation.jid, message.content));
+socket.on('message:outgoing', ({ message }) => console.log(message.id, message.status));
 socket.on('message:ack', ({ messageId, status }) => console.log(messageId, status));
 socket.on('connection:status', ({ status, phoneNumber, reason }) => console.log(status, phoneNumber ?? reason ?? ''));
 socket.on('qr:update', ({ qrCode }) => { /* show qrCode (a data URL) in an <img> */ });

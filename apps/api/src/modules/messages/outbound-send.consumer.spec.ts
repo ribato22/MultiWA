@@ -37,8 +37,9 @@ function makeService(over: { engine?: any; gate?: any } = {}) {
   const eventEmitter = { emit: vi.fn() };
   const queue = { add: vi.fn() };
   const engineCommands = {};
-  const svc = new MessagesService(engineManager as any, sendGate as any, eventEmitter as any, queue as any, engineCommands as any);
-  return { svc, engine, engineManager, sendGate, eventEmitter };
+  const realtime = { emitOutgoingMessage: vi.fn() };
+  const svc = new MessagesService(engineManager as any, sendGate as any, eventEmitter as any, queue as any, engineCommands as any, realtime as any);
+  return { svc, engine, engineManager, sendGate, eventEmitter, realtime };
 }
 
 describe('MessagesService.deliverQueued', () => {

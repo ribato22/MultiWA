@@ -57,6 +57,7 @@ function makeService() {
     eventEmitter as any,
     { add: vi.fn() } as any, // outboundQueue
     {} as any, // engineCommands
+    { emitOutgoingMessage: vi.fn() } as any, // realtime
   );
   return svc;
 }
@@ -146,6 +147,7 @@ describe('MessagesService.sendText, sent at once: the answer', () => {
       { emit: vi.fn() } as any,
       { add: vi.fn() } as any, // outboundQueue
       {} as any, // engineCommands
+      { emitOutgoingMessage: vi.fn() } as any, // realtime
     );
     return svc;
   }
