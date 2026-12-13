@@ -24,7 +24,10 @@ import {
   Megaphone,
   Mail,
   Calendar,
+  CalendarClock,
   BarChart3,
+  Tag,
+  BookUser,
   Image as ImageIcon,
   Video,
   Music,
@@ -33,7 +36,7 @@ import {
 } from 'lucide-react';
 import { api, Contact, Profile } from '@/lib/api';
 import { canConfigure, currentUser } from '@/lib/current-user';
-import { formatRelative, formatFull } from '@/lib/datetime';
+import { formatRelative, formatFull, formatDateTime } from '@/lib/datetime';
 import TemplatePicker from '@/components/templates/TemplatePicker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -83,7 +86,10 @@ interface GroupItem {
   participantCount?: number;
 }
 
-type RecipientTab = 'manual' | 'contacts' | 'groups';
+type RecipientTab = 'manual' | 'contacts' | 'groups' | 'tags' | 'all';
+
+/** A datetime-local value for a moment: its minute on the browser's clock. */
+const localMinute = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 type MessageType = 'text' | 'image' | 'video' | 'audio' | 'document';
 
 const MESSAGE_TYPES: { value: MessageType; label: string; Icon: LucideIcon }[] = [
@@ -139,6 +145,15 @@ export default function BroadcastPage() {
   const [contactSearch, setContactSearch] = useState('');
   const [groupSearch, setGroupSearch] = useState('');
   const [loadingRecipients, setLoadingRecipients] = useState(false);
+  // Every contact of the profile (the picker holds at most its 1000 most recently updated), its tags, and the ones chosen.
+  const [contactTotal, setContactTotal] = useState(0);
+  const [tags, setTags] = useState<{ tag: string; count: number }[]>([]);
+  const [selectedTags, setSelectedTags] = useState<Set<string>>(new Set());
+  // How many contacts carry any chosen tag, as the server counts them; null until it answers.
+  const [taggedCount, setTaggedCount] = useState<number | null>(null);
+  // Send now, or at a time in the browser's time zone (a datetime-local value).
+  const [when, setWhen] = useState<'now' | 'later'>('now');
+  const [sendAt, setSendAt] = useState('');
 
   // Template picker
   const [showTemplatePicker, setShowTemplatePicker] = useState(false);
@@ -173,7 +188,7 @@ export default function BroadcastPage() {
 
   const startedToast = (count: number) =>
     toast({
-      title: `Sending to ${count} recipient${count === 1 ? '' : 's'}`,
+      title: `Sending to ${count.toLocaleString()} recipient${count === 1 ? '' : 's'}`,
       description: 'The server sends them a few seconds apart, and goes on if you close this page.',
     });
 
@@ -232,6 +247,7 @@ export default function BroadcastPage() {
 
   const fetchContactsAndGroups = async (profileId: string) => {
     setLoadingRecipients(true);
+    setSelectedTags(new Set());
     const token = localStorage.getItem('accessToken');
     try {
       // Fetch contacts
@@ -242,6 +258,7 @@ export default function BroadcastPage() {
         const data = await contactsRes.json();
         const contactsList = Array.isArray(data) ? data : (data.contacts || data.data || []);
         setContacts(contactsList);
+        setContactTotal(typeof data.total === 'number' ? data.total : contactsList.length);
       }
 
       // Fetch groups
@@ -252,6 +269,15 @@ export default function BroadcastPage() {
         const data = await groupsRes.json();
         const groupsList = Array.isArray(data) ? data : (data.groups || data.data || []);
         setGroups(groupsList);
+      }
+
+      // Its tags, for a broadcast to every contact with one of them
+      const tagsRes = await fetch(`/api/v1/contacts/tags?profileId=${profileId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (tagsRes.ok) {
+        const data = await tagsRes.json();
+        setTags(Array.isArray(data) ? data : []);
       }
     } catch (error) {
       console.error('Failed to fetch contacts/groups:', error);
@@ -294,6 +320,28 @@ export default function BroadcastPage() {
     }
   };
 
+  const toggleTag = (tag: string) => {
+    setSelectedTags(prev => {
+      const next = new Set(prev);
+      if (next.has(tag)) next.delete(tag);
+      else next.add(tag);
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    setTaggedCount(null);
+    if (selectedTags.size === 0 || !newBroadcast.profileId) return;
+    let current = true;
+    const query = new URLSearchParams({ profileId: newBroadcast.profileId, limit: '1' });
+    for (const tag of selectedTags) query.append('tags', tag);
+    fetch(`/api/v1/contacts?${query}`, { headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => { if (current && typeof data?.total === 'number') setTaggedCount(data.total); })
+      .catch(() => undefined);
+    return () => { current = false; };
+  }, [selectedTags, newBroadcast.profileId]);
+
   const selectAllGroups = () => {
     const filtered = filteredGroups;
     const allSelected = filtered.every(g => selectedGroups.has(g.jid || g.id));
@@ -305,14 +353,11 @@ export default function BroadcastPage() {
     }
   };
 
-  const getTotalRecipientCount = () => {
-    let count = 0;
-    if (recipientTab === 'manual') {
-      count = newBroadcast.recipients.split('\n').filter(r => r.trim()).length;
-    } else {
-      count = selectedContacts.size + selectedGroups.size;
-    }
-    return count;
+  const getTotalRecipientCount = (): number | null => {
+    if (recipientTab === 'manual') return newBroadcast.recipients.split('\n').filter(r => r.trim()).length;
+    if (recipientTab === 'tags') return selectedTags.size === 0 ? 0 : taggedCount;
+    if (recipientTab === 'all') return contactTotal;
+    return selectedContacts.size + selectedGroups.size;
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -350,34 +395,61 @@ export default function BroadcastPage() {
       return;
     }
 
-    // Build recipients list
-    let recipients: string[] = [];
-    if (recipientTab === 'manual') {
-      if (!newBroadcast.recipients.trim()) {
-        toast({ title: 'Please add recipients', variant: 'destructive' });
+    // Who it goes to: typed numbers or picked contacts and groups, every contact with a chosen tag, or every contact.
+    // The server reads the tags and "all" when the broadcast starts.
+    let audience: { type: 'contacts' | 'tags' | 'all'; value: string[] };
+    if (recipientTab === 'tags') {
+      if (selectedTags.size === 0) {
+        toast({ title: 'Please choose at least one tag', variant: 'destructive' });
         return;
       }
-      recipients = newBroadcast.recipients
-        .split('\n')
-        .map(r => r.trim())
-        .filter(r => r.length > 0)
-        // A number goes as typed: the server reads a local 0 as its default country code.
-        .map(r => r.replace(/[\s-]/g, ''));
+      audience = { type: 'tags', value: [...selectedTags] };
+    } else if (recipientTab === 'all') {
+      if (contactTotal === 0) {
+        toast({ title: 'This number has no contacts yet', variant: 'destructive' });
+        return;
+      }
+      audience = { type: 'all', value: [] };
     } else {
-      recipients = [...selectedContacts, ...selectedGroups];
+      let recipients: string[] = [];
+      if (recipientTab === 'manual') {
+        if (!newBroadcast.recipients.trim()) {
+          toast({ title: 'Please add recipients', variant: 'destructive' });
+          return;
+        }
+        recipients = newBroadcast.recipients
+          .split('\n')
+          .map(r => r.trim())
+          .filter(r => r.length > 0)
+          // A number goes as typed: the server reads a local 0 as its default country code.
+          .map(r => r.replace(/[\s-]/g, ''));
+      } else {
+        recipients = [...selectedContacts, ...selectedGroups];
+      }
+      if (recipients.length === 0) {
+        toast({ title: 'Please select at least one recipient', variant: 'destructive' });
+        return;
+      }
+      audience = { type: 'contacts', value: recipients };
     }
 
-    if (recipients.length === 0) {
-      toast({ title: 'Please select at least one recipient', variant: 'destructive' });
-      return;
+    // A time in the browser's time zone, sent as an instant.
+    let scheduledAt: string | null = null;
+    if (when === 'later') {
+      const at = new Date(sendAt);
+      if (!sendAt || Number.isNaN(at.getTime()) || at <= new Date()) {
+        toast({ title: 'Please choose a time in the future', variant: 'destructive' });
+        return;
+      }
+      scheduledAt = at.toISOString();
     }
 
     setSending(true);
     try {
       const token = localStorage.getItem('accessToken');
 
-      // Check if profile is connected before sending
-      try {
+      // Sent now, it needs the number connected; scheduled, at its time.
+      if (!scheduledAt) try {
         const profileRes = await fetch(`/api/v1/profiles/${newBroadcast.profileId}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
@@ -436,7 +508,7 @@ export default function BroadcastPage() {
           profileId: newBroadcast.profileId,
           name: newBroadcast.name,
           message: messageData,
-          recipients: { type: 'contacts', value: recipients },
+          recipients: audience,
         }),
       });
       if (!createRes.ok) {
@@ -445,16 +517,34 @@ export default function BroadcastPage() {
         return;
       }
       const created = await createRes.json();
-      const started = await onServer(created.id, 'start');
-      if (!started) {
-        // Kept as a draft, with its Send button
-        fetchBroadcasts();
-        return;
+      if (scheduledAt) {
+        const scheduleRes = await apiFetch(`/broadcast/${created.id}/schedule`, {
+          method: 'POST',
+          body: JSON.stringify({ scheduledAt }),
+        });
+        if (!scheduleRes.ok) {
+          // Kept as a draft, with its Send button
+          const body = await scheduleRes.json().catch(() => ({}));
+          toast({ title: 'Broadcast not scheduled', description: body.message, variant: 'destructive' });
+          fetchBroadcasts();
+          return;
+        }
+        toast({ title: 'Broadcast scheduled', description: `It starts ${formatDateTime(scheduledAt)}.` });
+      } else {
+        const started = await onServer(created.id, 'start');
+        if (!started) {
+          // Kept as a draft, with its Send button
+          fetchBroadcasts();
+          return;
+        }
+        startedToast(started.recipientCount ?? getTotalRecipientCount() ?? 0);
       }
-      startedToast(started.recipientCount ?? recipients.length);
       setNewBroadcast({ name: '', profileId: profiles[0]?.id || '', message: '', recipients: '' });
       setSelectedContacts(new Set());
       setSelectedGroups(new Set());
+      setSelectedTags(new Set());
+      setWhen('now');
+      setSendAt('');
       setMessageType('text');
       clearMedia();
       setIsDialogOpen(false);
@@ -488,6 +578,8 @@ export default function BroadcastPage() {
   const filteredGroups = groups.filter(g =>
     (g.name || '').toLowerCase().includes(groupSearch.toLowerCase())
   );
+
+  const recipientTotal = getTotalRecipientCount();
 
   if (loading) {
     return (
@@ -564,7 +656,7 @@ export default function BroadcastPage() {
               {/* Message Type Selector */}
               <div className="space-y-2">
                 <Label>Message Type</Label>
-                <div className="flex gap-1 p-1 bg-secondary/50 rounded-lg" role="tablist" aria-label="Message type">
+                <div className="flex flex-wrap gap-1 p-1 bg-secondary/50 rounded-lg" role="tablist" aria-label="Message type">
                   {MESSAGE_TYPES.map(mt => {
                     const Icon = mt.Icon;
                     const active = messageType === mt.value;
@@ -575,7 +667,7 @@ export default function BroadcastPage() {
                         role="tab"
                         aria-selected={active}
                         onClick={() => { setMessageType(mt.value); if (mt.value === 'text') clearMedia(); }}
-                        className={`flex-1 inline-flex items-center justify-center gap-1.5 text-sm py-2 px-2 rounded-md transition-colors font-medium cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/50 ${
+                        className={`flex-1 whitespace-nowrap inline-flex items-center justify-center gap-1.5 text-sm py-2 px-2 rounded-md transition-colors font-medium cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/50 ${
                           active
                             ? 'bg-card text-foreground shadow-sm ring-1 ring-border'
                             : 'text-muted-foreground hover:text-foreground'
@@ -678,8 +770,8 @@ export default function BroadcastPage() {
               {/* Recipients Section with Tabs */}
               <div className="space-y-3">
                 <Label>Recipients *</Label>
-                <div className="flex gap-1 p-1 bg-secondary/50 rounded-lg" role="tablist" aria-label="Recipient source">
-                  {(['manual', 'contacts', 'groups'] as RecipientTab[]).map(tab => {
+                <div className="flex flex-wrap gap-1 p-1 bg-secondary/50 rounded-lg" role="tablist" aria-label="Recipient source">
+                  {(['manual', 'contacts', 'groups', 'tags', 'all'] as RecipientTab[]).map(tab => {
                     const active = recipientTab === tab;
                     return (
                       <button
@@ -688,15 +780,17 @@ export default function BroadcastPage() {
                         role="tab"
                         aria-selected={active}
                         onClick={() => setRecipientTab(tab)}
-                        className={`flex-1 inline-flex items-center justify-center gap-1.5 text-sm py-2 px-3 rounded-md transition-colors font-medium cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/50 ${
+                        className={`flex-1 whitespace-nowrap inline-flex items-center justify-center gap-1.5 text-sm py-2 px-3 rounded-md transition-colors font-medium cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/50 ${
                           active
                             ? 'bg-card text-foreground shadow-sm ring-1 ring-border'
                             : 'text-muted-foreground hover:text-foreground'
                         }`}
                       >
                         {tab === 'manual' && (<><Pencil className="w-3.5 h-3.5" aria-hidden="true" /> Manual</>)}
-                        {tab === 'contacts' && (<><User className="w-3.5 h-3.5" aria-hidden="true" /> Contacts{contacts.length > 0 ? ` (${contacts.length})` : ''}</>)}
+                        {tab === 'contacts' && (<><User className="w-3.5 h-3.5" aria-hidden="true" /> Contacts{contactTotal > 0 ? ` (${contactTotal.toLocaleString()})` : ''}</>)}
                         {tab === 'groups' && (<><Users className="w-3.5 h-3.5" aria-hidden="true" /> Groups{groups.length > 0 ? ` (${groups.length})` : ''}</>)}
+                        {tab === 'tags' && (<><Tag className="w-3.5 h-3.5" aria-hidden="true" /> Tags</>)}
+                        {tab === 'all' && (<><BookUser className="w-3.5 h-3.5" aria-hidden="true" /> All contacts</>)}
                       </button>
                     );
                   })}
@@ -781,7 +875,59 @@ export default function BroadcastPage() {
                         {selectedContacts.size} contact{selectedContacts.size !== 1 ? 's' : ''} selected
                       </p>
                     )}
+                    {contactTotal > contacts.length && (
+                      <p className="text-xs text-muted-foreground">
+                        This list holds the {contacts.length.toLocaleString()} most recently updated of {contactTotal.toLocaleString()} contacts.
+                        To reach the others, use Tags or All contacts.
+                      </p>
+                    )}
                   </div>
+                )}
+
+                {/* Tags Tab */}
+                {recipientTab === 'tags' && (
+                  <div className="space-y-2">
+                    {loadingRecipients ? (
+                      <div className="py-8 text-center text-sm text-muted-foreground">Loading tags...</div>
+                    ) : tags.length === 0 ? (
+                      <div className="py-8 text-center text-sm text-muted-foreground">
+                        No tags yet. Tag contacts on the <Link href="/dashboard/contacts" className="text-primary hover:underline">Contacts</Link> page.
+                      </div>
+                    ) : (
+                      <div className="max-h-48 overflow-y-auto rounded-lg border border-border divide-y divide-border">
+                        {tags.map(({ tag, count }) => {
+                          const isSelected = selectedTags.has(tag);
+                          return (
+                            <label
+                              key={tag}
+                              className={`flex items-center gap-3 p-3 cursor-pointer hover:bg-secondary/50 transition-colors ${isSelected ? 'bg-primary/5' : ''}`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => toggleTag(tag)}
+                                className="rounded border-gray-300 w-4 h-4 accent-primary"
+                              />
+                              <span className="flex-1 min-w-0 font-medium text-sm truncate">{tag}</span>
+                              <span className="text-xs text-muted-foreground tabular-nums">
+                                {count.toLocaleString()} contact{count === 1 ? '' : 's'}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                      Every contact with any of the chosen tags, as they are when it starts.
+                    </p>
+                  </div>
+                )}
+
+                {/* All contacts Tab */}
+                {recipientTab === 'all' && (
+                  <p className="rounded-lg border border-border p-3 text-sm text-muted-foreground">
+                    Every contact of this number, as they are when it starts: {contactTotal.toLocaleString()} now.
+                  </p>
                 )}
 
                 {/* Groups Tab */}
@@ -846,12 +992,54 @@ export default function BroadcastPage() {
                 )}
 
                 {/* Total count */}
-                {getTotalRecipientCount() > 0 && (
+                {!!recipientTotal && (
                   <div className="flex items-center gap-2 p-2 bg-primary/10 border border-primary/20 rounded-lg">
                     <Mail className="w-4 h-4 text-primary" aria-hidden="true" />
                     <span className="text-sm font-medium text-primary">
-                      Total: {getTotalRecipientCount()} recipient{getTotalRecipientCount() !== 1 ? 's' : ''}
+                      Total: {recipientTotal.toLocaleString()} recipient{recipientTotal !== 1 ? 's' : ''}
                     </span>
+                  </div>
+                )}
+              </div>
+
+              {/* When */}
+              <div className="space-y-2">
+                <Label>When</Label>
+                <div className="flex gap-1 p-1 bg-secondary/50 rounded-lg" role="radiogroup" aria-label="When to send">
+                  {(['now', 'later'] as const).map(option => {
+                    const active = when === option;
+                    return (
+                      <button
+                        key={option}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => setWhen(option)}
+                        className={`flex-1 inline-flex items-center justify-center gap-1.5 text-sm py-2 px-3 rounded-md transition-colors font-medium cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/50 ${
+                          active
+                            ? 'bg-card text-foreground shadow-sm ring-1 ring-border'
+                            : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        {option === 'now'
+                          ? (<><Send className="w-3.5 h-3.5" aria-hidden="true" /> Send now</>)
+                          : (<><CalendarClock className="w-3.5 h-3.5" aria-hidden="true" /> Schedule</>)}
+                      </button>
+                    );
+                  })}
+                </div>
+                {when === 'later' && (
+                  <div className="space-y-1">
+                    <Input
+                      type="datetime-local"
+                      aria-label="Send at"
+                      value={sendAt}
+                      min={localMinute(new Date())}
+                      onChange={e => setSendAt(e.target.value)}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      In your browser&apos;s time zone. The number has to be connected then.
+                    </p>
                   </div>
                 )}
               </div>
@@ -859,8 +1047,10 @@ export default function BroadcastPage() {
             <DialogFooter>
               <Button variant="outline" onClick={() => setIsDialogOpen(false)} className="cursor-pointer">Cancel</Button>
               <Button onClick={handleCreateBroadcast} disabled={sending} className="gap-2 cursor-pointer">
-                <Send className="w-4 h-4" aria-hidden="true" />
-                {sending ? (uploadProgress || 'Sending...') : `Send to ${getTotalRecipientCount()} recipient${getTotalRecipientCount() !== 1 ? 's' : ''}`}
+                {when === 'later' ? <CalendarClock className="w-4 h-4" aria-hidden="true" /> : <Send className="w-4 h-4" aria-hidden="true" />}
+                {sending
+                  ? (uploadProgress || 'Sending...')
+                  : `${when === 'later' ? 'Schedule for' : 'Send to'} ${recipientTotal === null ? '' : `${recipientTotal.toLocaleString()} `}recipient${recipientTotal === 1 ? '' : 's'}`}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -894,7 +1084,7 @@ export default function BroadcastPage() {
       {(() => {
         const totalBroadcasts = broadcasts.length;
         const totalSent = broadcasts.reduce((sum, b) => sum + ((b.stats as any)?.sent || b.sentCount || 0), 0);
-        const totalRecipients = broadcasts.reduce((sum, b) => sum + ((b.stats as any)?.total || ((b.recipients as any)?.value?.length) || b.recipientCount || 0), 0);
+        const totalRecipients = broadcasts.reduce((sum, b) => sum + ((b.stats as any)?.total || (['tags', 'all'].includes((b.recipients as any)?.type) ? 0 : (b.recipients as any)?.value?.length) || b.recipientCount || 0), 0);
         const deliveryRate = totalRecipients > 0 ? Math.round((totalSent / totalRecipients) * 100) : 0;
         const scheduledCount = broadcasts.filter(b => b.status === 'scheduled').length;
         return (
@@ -950,8 +1140,15 @@ export default function BroadcastPage() {
           <div className="divide-y divide-border">
             {broadcasts.map(broadcast => {
               const stats = (broadcast.stats as any) || {};
-              const recipientList = (broadcast.recipients as any)?.value || [];
-              const recipientCount = broadcast.recipientCount || stats.total || recipientList.length || 0;
+              const audience = (broadcast.recipients as any) || {};
+              const recipientList: string[] = audience.value || [];
+              // Tags and "all" are read when it starts; until then (or until it is scheduled) there is no count.
+              const recipientCount = broadcast.recipientCount || stats.total || (['tags', 'all'].includes(audience.type) ? 0 : recipientList.length);
+              const countText = `${recipientCount.toLocaleString()} recipient${recipientCount === 1 ? '' : 's'}`;
+              const audienceText =
+                audience.type === 'tags' ? `Tagged ${recipientList.join(', ')}${recipientCount ? ` · ${countText}` : ''}`
+                : audience.type === 'all' ? `All contacts${recipientCount ? ` · ${countText}` : ''}`
+                : countText;
               const sentCount = broadcast.sentCount || stats.sent || 0;
               const failedCount = broadcast.failedCount || stats.failed || 0;
 
@@ -959,7 +1156,7 @@ export default function BroadcastPage() {
                 const broadcastRecipients = (broadcast.recipients as any)?.value || [];
                 const broadcastMessage = (broadcast.message as any);
                 
-                if (broadcastRecipients.length === 0) {
+                if (audience.type !== 'all' && broadcastRecipients.length === 0) {
                   toast({ title: 'No recipients found in this broadcast', variant: 'destructive' });
                   return;
                 }
@@ -1045,7 +1242,10 @@ export default function BroadcastPage() {
                 <div className="min-w-0">
                   <div className="font-medium text-foreground truncate">{broadcast.name}</div>
                   <div className="text-sm text-muted-foreground">
-                    {recipientCount} recipient{recipientCount === 1 ? '' : 's'}
+                    {audienceText}
+                    {broadcast.status === 'scheduled' && broadcast.scheduledAt && (
+                      <> · <span title={formatFull(broadcast.scheduledAt)}>starts {formatDateTime(broadcast.scheduledAt)}</span></>
+                    )}
                     {profiles.length > 1 && <> · {numberName(broadcast.profileId)}</>}
                     {' · '}<span title={formatFull(broadcast.createdAt)}>{formatRelative(broadcast.createdAt)}</span>
                   </div>
@@ -1108,7 +1308,7 @@ export default function BroadcastPage() {
                       Resume
                     </Button>
                   )}
-                  {admin && ['running', 'paused'].includes(broadcast.status) && (
+                  {admin && ['scheduled', 'running', 'paused'].includes(broadcast.status) && (
                     <Button
                       variant="ghost"
                       size="sm"

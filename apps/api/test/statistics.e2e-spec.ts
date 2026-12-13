@@ -1,6 +1,6 @@
 // The statistics that Postgres computes in raw SQL (the trend, the hourly spread, contact growth, top tags and response
-// times), and the dashboard's scope (an organization, or one of its profiles), through the real app against seeded
-// messages: the unit specs mock Prisma, so only this runs the SQL itself.
+// times, and the tag counts a broadcast's picker shows), and the dashboard's scope (an organization, or one of its
+// profiles), through the real app against seeded messages: the unit specs mock Prisma, so only this runs the SQL itself.
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { Test } from '@nestjs/testing';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -106,6 +106,10 @@ describe('Statistics computed in SQL (e2e)', () => {
     expect([total, withTags]).toEqual([2, 2]);
     expect(growth).toEqual([{ date: new Date().toISOString().slice(0, 10), count: 2 }]);
     expect(topTags).toEqual([{ tag: 'vip', count: 2 }, { tag: 'new', count: 1 }]);
+  });
+
+  it('the tags a broadcast can go to, each with how many contacts carry it', async () => {
+    expect(await get(`/contacts/tags?profileId=${profileId}`)).toEqual([{ tag: 'vip', count: 2 }, { tag: 'new', count: 1 }]);
   });
 
   it("the dashboard counts the organization's own: none for an organization without a profile", async () => {

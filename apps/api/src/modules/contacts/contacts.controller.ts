@@ -55,6 +55,18 @@ export class ContactsController {
     return this.service.findAll(profileId, { search, tags: tagList(tags), limit, offset });
   }
 
+  @Get('tags')
+  @RequireScope('contacts:read')
+  @RequireTenant({ from: 'query', key: 'profileId', resource: 'profile' })
+  @ApiOperation({
+    summary: "List a profile's contact tags",
+    description: "Each tag with how many of the profile's contacts carry it, the most used first (at most 500). A broadcast's `tags` recipients take these names.",
+  })
+  @ApiQuery({ name: 'profileId', required: true })
+  async tags(@Query('profileId') profileId: string) {
+    return this.service.tagCounts(profileId);
+  }
+
   @Get(':id')
   @RequireScope('contacts:read')
   @RequireTenant({ from: 'param', key: 'id', resource: 'contact' })
