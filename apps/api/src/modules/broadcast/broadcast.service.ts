@@ -584,9 +584,11 @@ export class BroadcastService implements OnModuleInit {
       }
 
       // The counters and what became of this recipient, in one write. Delivered and read come from the messages'
-      // receipts when the broadcast is read (withReceipts).
+      // receipts when the broadcast is read (withReceipts). It reads back only the id: the whole row holds the
+      // recipient list, every number of it, and this runs once per recipient.
       await prisma.broadcast.update({
         where: { id: broadcastId },
+        select: { id: true },
         data: {
           stats: {
             total: phones.length,
