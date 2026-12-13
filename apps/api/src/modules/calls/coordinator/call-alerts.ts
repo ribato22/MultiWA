@@ -9,7 +9,7 @@
 // organization, the bell for its owner and admins only.
 // And a call whose recording failed (the recorder did not start, the announcement did not play, or it could not be
 // stored): the same channel, per profile, the bell for its organization's owners and admins only.
-import { Inject, Injectable, Logger, forwardRef } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
 import { NotificationsService, NotificationType } from '../../notifications/notifications.service';
 import { MessagesService } from '../../messages/messages.service';
@@ -39,7 +39,7 @@ export class CallAlerts {
 
   constructor(
     private readonly notifications: NotificationsService,
-    @Inject(forwardRef(() => MessagesService)) private readonly messages: MessagesService,
+    private readonly messages: MessagesService,
   ) {}
 
   /** `cutProfileIds`: one profile id per call that was cut. */

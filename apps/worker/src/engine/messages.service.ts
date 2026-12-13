@@ -5,7 +5,7 @@
 // deliverQueued (for the outbound-send queue). Storing, sending through the send
 // gate and failing a message are engine-runtime's, shared with the API.
 
-import { Injectable, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, Inject } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { prisma } from '@multiwa/database';
 import {
@@ -22,7 +22,6 @@ import { EngineManagerService } from './engine-manager.service';
 @Injectable()
 export class WorkerMessagesService {
   constructor(
-    @Inject(forwardRef(() => EngineManagerService))
     private readonly engineManager: EngineManagerService,
     private readonly sendGate: SendGateService,
     private readonly eventEmitter: EventEmitter2,

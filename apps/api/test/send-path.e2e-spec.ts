@@ -11,6 +11,7 @@ import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify
 import { prisma } from '@multiwa/database';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.factory';
+import { EngineManagerService } from '../src/modules/profiles/engine-manager.service';
 
 const tag = `sp${Date.now()}`;
 // Every request comes from its own address: registration allows 5 a minute per address, and every route 120.
@@ -184,6 +185,27 @@ describe('Send path (e2e, mock engine)', () => {
     });
     const refused = await send('GET', `/conversations/${chat.id}/messages?before=${elsewhere.id}`);
     expect([refused.statusCode, refused.json().message]).toEqual([400, 'before must be the id of a message of this conversation']);
+  });
+
+  // AutomationModule and MessagesModule hand the engine manager these when the app boots (useAutomation, useGatedText):
+  // an inbound message's automations, and the send gate a call's auto-reject reply goes out through.
+  it('the engine manager runs the automations and the send gate the modules handed it at boot', async () => {
+    const engines = app.get(EngineManagerService) as any;
+    const inbound = {
+      profileId,
+      conversationId: 'none',
+      senderJid: '6281234567030@s.whatsapp.net',
+      senderName: 'Ana',
+      messageType: 'text',
+      content: { text: 'Halo' },
+      timestamp: new Date(),
+      isGroup: false,
+      isNewContact: false,
+    };
+    // This profile has no automation, reply webhook or AI hook: nothing runs, and nothing fails.
+    await expect(engines.processAutomation(inbound)).resolves.toEqual([]);
+    const reply = await engines.sendGatedText({ profileId, to: '6281234567030', text: 'Maaf, panggilan tidak bisa diterima' });
+    expect(reply).toMatchObject({ success: true, status: 'sent' });
   });
 
   it('once the profile is disconnected, a send answers 409 and its row is failed', async () => {

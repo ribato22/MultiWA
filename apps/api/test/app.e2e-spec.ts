@@ -28,6 +28,9 @@ const engineStub = {
   onModuleDestroy: () => undefined,
   getEngine: () => null,
   getStatus: () => 'DISCONNECTED',
+  // AutomationModule and MessagesModule hand the engine manager their work when the app boots.
+  useAutomation: () => undefined,
+  useGatedText: () => undefined,
   disconnectProfile: async (profileId: string) => {
     stopped.push(profileId);
     return { status: 'disconnected' };

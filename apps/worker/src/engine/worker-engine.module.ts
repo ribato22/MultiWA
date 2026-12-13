@@ -52,7 +52,17 @@ import { WorkerWebhookDispatcherService, WORKER_WEBHOOK_QUEUE } from './webhook-
   exports: [EngineManagerService, WorkerMessagesService],
 })
 export class WorkerEngineModule implements OnModuleDestroy {
-  constructor(@Inject(WORKER_WEBHOOK_QUEUE) private readonly webhookQueue: Queue) {}
+  constructor(
+    @Inject(WORKER_WEBHOOK_QUEUE) private readonly webhookQueue: Queue,
+    engines: EngineManagerService,
+    rules: WorkerRuleEngineService,
+    messages: WorkerMessagesService,
+  ) {
+    // The rule engine and the send gate use the engine manager, so they are handed to it here, before onModuleInit
+    // starts any engine. The auto-reject reply of a call goes out through the send gate, never engine.sendText.
+    engines.useAutomation((message) => rules.processMessage(message));
+    engines.useGatedText((input) => messages.sendText(input));
+  }
 
   async onModuleDestroy(): Promise<void> {
     await this.webhookQueue.close();

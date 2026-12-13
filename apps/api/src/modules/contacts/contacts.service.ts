@@ -1,7 +1,7 @@
 // MultiWA Gateway - Contacts Service (Enhanced)
 // apps/api/src/modules/contacts/contacts.service.ts
 
-import { Injectable, NotFoundException, BadRequestException, ConflictException, HttpException, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException, HttpException } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
 import { CreateContactDto, UpdateContactDto, ImportContactsDto, ImportCsvDto } from './dto';
 import { EngineManagerService } from '../profiles/engine-manager.service';
@@ -21,7 +21,6 @@ function contactPhone(input: string): string {
 @Injectable()
 export class ContactsService {
   constructor(
-    @Inject(forwardRef(() => EngineManagerService))
     private readonly engineManager: EngineManagerService,
     private readonly engineCommands: EngineCommandsService,
   ) {}

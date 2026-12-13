@@ -1,24 +1,18 @@
 // MultiWA Gateway API - Profiles Module
 // apps/api/src/modules/profiles/profiles.module.ts
 
-import { Module, forwardRef } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { REALTIME_EMITTER } from '@multiwa/core';
 import { ProfilesController } from './profiles.controller';
 import { ProfilesService } from './profiles.service';
 import { EngineManagerService } from './engine-manager.service';
 import { EventsGateway } from '../events/events.gateway';
-import { AutomationModule } from '../automation/automation.module';
-import { MessagesModule } from '../messages/messages.module';
 import { CallRecordingsModule } from '../calls/recordings/call-recordings.module';
 
 @Module({
-  imports: [
-    forwardRef(() => AutomationModule),
-    // EngineManagerService sends the auto-reject reply of a call through MessagesService (send gate);
-    // MessagesModule imports this module back, hence forwardRef on both sides.
-    forwardRef(() => MessagesModule),
-    CallRecordingsModule,
-  ],
+  // AutomationModule and MessagesModule import this one and hand EngineManagerService their work (useAutomation,
+  // useGatedText), so it imports neither.
+  imports: [CallRecordingsModule],
   controllers: [ProfilesController],
   providers: [
     ProfilesService,

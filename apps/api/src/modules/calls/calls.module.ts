@@ -1,7 +1,7 @@
 // MultiWA Gateway - Calls Module
 // apps/api/src/modules/calls/calls.module.ts
 
-import { Module, forwardRef } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { REALTIME_EMITTER } from '@multiwa/core';
 import { CallsController } from './calls.controller';
 import { ProfileCallsController } from './profile-calls.controller';
@@ -20,9 +20,8 @@ import { CallRecorderService } from './recordings/call-recorder.service';
 // EventsModule and EngineCommandsModule are @Global (EventsGateway, EngineCommandsService); the event bus comes from
 // the app-wide EventEmitterModule.
 @Module({
-  // EngineManagerService (ProfilesModule) and MessagesService (MessagesModule) are exported; the two import each
-  // other, hence forwardRef.
-  imports: [forwardRef(() => ProfilesModule), forwardRef(() => MessagesModule), CallRecordingsModule],
+  // EngineManagerService (ProfilesModule) and MessagesService (MessagesModule) are exported.
+  imports: [ProfilesModule, MessagesModule, CallRecordingsModule],
   controllers: [CallsController, ProfileCallsController],
   providers: [
     CallsService,

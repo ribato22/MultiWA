@@ -5,7 +5,7 @@
 // process-local to the API) is reachable while sends are durable. Only active
 // when DURABLE_SEND=true; otherwise a no-op (the synchronous send path is used).
 
-import { Inject, Injectable, Logger, OnModuleInit, OnModuleDestroy, forwardRef } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Worker } from 'bullmq';
 import IORedis from 'ioredis';
@@ -21,7 +21,6 @@ export class OutboundSendConsumer implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     private readonly config: ConfigService,
-    @Inject(forwardRef(() => MessagesService))
     private readonly messagesService: MessagesService,
   ) {}
 

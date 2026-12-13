@@ -21,7 +21,7 @@ let sessions: string;
 
 // A fresh process: the manager starts with nothing in memory.
 function start() {
-  const svc = new EngineManagerService({ emitConnectionStatus: vi.fn() } as any, {} as any, { createForOrg: vi.fn() } as any, { emit: vi.fn() } as any, {} as any);
+  const svc = new EngineManagerService({ emitConnectionStatus: vi.fn() } as any, { createForOrg: vi.fn() } as any, { emit: vi.fn() } as any);
   for (const level of ['log', 'warn', 'error', 'debug'] as const) vi.spyOn((svc as any).logger, level).mockImplementation(() => undefined);
   vi.spyOn((svc as any).watchdog, 'start').mockImplementation(() => undefined);
   return svc;

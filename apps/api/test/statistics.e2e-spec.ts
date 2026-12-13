@@ -9,7 +9,7 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.factory';
 import { EngineManagerService } from '../src/modules/profiles/engine-manager.service';
 
-const engineStub = { onModuleInit: () => undefined, onModuleDestroy: () => undefined, getEngine: () => null, getStatus: () => 'DISCONNECTED' };
+const engineStub = { onModuleInit: () => undefined, onModuleDestroy: () => undefined, getEngine: () => null, getStatus: () => 'DISCONNECTED', useAutomation: () => undefined, useGatedText: () => undefined };
 const tag = `st${Date.now()}`;
 const RANGE = 'startDate=2026-12-01T00:00:00.000Z&endDate=2026-12-02T00:00:00.000Z';
 

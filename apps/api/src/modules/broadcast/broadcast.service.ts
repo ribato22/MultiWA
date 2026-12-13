@@ -1,7 +1,7 @@
 // MultiWA Gateway - Broadcast Service
 // apps/api/src/modules/broadcast/broadcast.service.ts
 
-import { Injectable, NotFoundException, BadRequestException, Inject, forwardRef, Logger, OnModuleInit, HttpException, HttpStatus } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Logger, OnModuleInit, HttpException, HttpStatus } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
 import { failureOf, type SendFailure } from '@multiwa/engine-runtime';
 import { CreateBroadcastDto, UpdateBroadcastDto, ScheduleBroadcastDto } from './dto';
@@ -30,7 +30,6 @@ export class BroadcastService implements OnModuleInit {
   private runSeq = 0;
 
   constructor(
-    @Inject(forwardRef(() => MessagesService))
     private readonly messagesService: MessagesService,
   ) {}
 

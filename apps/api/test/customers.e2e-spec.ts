@@ -20,7 +20,7 @@ import { configureApp } from '../src/app.factory';
 import { decrypt } from '../src/common/crypto/secret-box';
 import { EngineManagerService } from '../src/modules/profiles/engine-manager.service';
 
-const engineStub = { onModuleInit: () => undefined, onModuleDestroy: () => undefined, getEngine: () => null, getStatus: () => 'DISCONNECTED' };
+const engineStub = { onModuleInit: () => undefined, onModuleDestroy: () => undefined, getEngine: () => null, getStatus: () => 'DISCONNECTED', useAutomation: () => undefined, useGatedText: () => undefined };
 
 type Session = { token: string; user: { id: string; organizationId: string } };
 type Auth = { token?: string; apiKey?: string };

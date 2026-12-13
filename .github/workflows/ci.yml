@@ -321,7 +321,8 @@ jobs:
 
       # Structural IDOR guard: every tenant-scoped route must carry @RequireTenant.
       # Role guard: who may call each route matches scripts/api-roles.snapshot.json.
-      - name: Tenant and role route-coverage checks
+      # Module graph: no module imports another through forwardRef, so the modules form no cycle.
+      - name: Route-coverage and module-graph checks
         run: pnpm --filter api run test:meta
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/multiwa_test

@@ -1,7 +1,7 @@
 // MultiWA Gateway API - Profiles Service
 // apps/api/src/modules/profiles/profiles.service.ts
 
-import { Injectable, NotFoundException, BadRequestException, Inject, forwardRef, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { rm } from 'fs/promises';
 import { join } from 'path';
 import { prisma } from '@multiwa/database';
@@ -21,7 +21,6 @@ export class ProfilesService {
   private readonly logger = new Logger(ProfilesService.name);
 
   constructor(
-    @Inject(forwardRef(() => EngineManagerService))
     private readonly engineManager: EngineManagerService,
     // Engine commands client — used to drive the worker-hosted engine when
     // ENGINE_HOST=worker; unused (idle) when ENGINE_HOST=api.
