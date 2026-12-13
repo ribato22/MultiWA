@@ -229,6 +229,45 @@ tests:
         alertname: MultiWADiskAlmostFull
         exp_alerts: []
 
+  - name: the nightly backup stopped
+    interval: 1m
+    input_series:
+      # The newest set was finished at 1h, and none since.
+      - series: 'multiwa_backup_last_success_timestamp_seconds{job="multiwa-api", instance="api:3333"}'
+        values: '3600x1800'
+    alert_rule_test:
+      - eval_time: 27h
+        alertname: MultiWABackupStale
+        exp_alerts: []
+      - eval_time: 27h20m
+        alertname: MultiWABackupStale
+        exp_alerts:
+          - exp_labels: { severity: warning, job: multiwa-api, instance: "api:3333" }
+            exp_annotations:
+              summary: "No complete backup for over a day"
+              description: "The newest complete backup set is 1d 2h 20m 0s old. Look at the backup's log (cron mails it when MAILTO is set) and the room in BACKUP_DIR: a run that fails keeps the older sets and makes no new one."
+
+  - name: a backup each night
+    interval: 1m
+    input_series:
+      # A set at 1h, the next one at 24h01m.
+      - series: 'multiwa_backup_last_success_timestamp_seconds{job="multiwa-api", instance="api:3333"}'
+        values: '3600x1440 86460x800'
+    alert_rule_test:
+      - eval_time: 30h
+        alertname: MultiWABackupStale
+        exp_alerts: []
+
+  - name: no backup yet
+    interval: 1m
+    input_series:
+      - series: 'multiwa_backup_last_success_timestamp_seconds{job="multiwa-api", instance="api:3333"}'
+        values: '0x1800'
+    alert_rule_test:
+      - eval_time: 29h
+        alertname: MultiWABackupStale
+        exp_alerts: []
+
   - name: the api cannot reach Redis
     interval: 1m
     input_series:

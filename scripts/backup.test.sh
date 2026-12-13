@@ -4,8 +4,9 @@
 # Runs them against a throwaway Compose project: a postgres like the stack's, and an "api" with a /data volume on
 # node:24-slim, the api image's base (for its GNU tar). It writes rows and files, backs them up, changes both (and
 # adds a table that points at an old one), restores, and checks that what was backed up came back and the rest went.
-# Then: Chrome's caches are not in the archive, a set is readable by its owner only, a backup that cannot reach the
-# database exits non-zero and leaves the sets alone, and KEEP keeps the newest sets.
+# Then: Chrome's caches are not in the archive, a set is readable by its owner only, the set's time reaches the api's
+# sessions directory (for the backup alert), a backup that cannot reach the database exits non-zero and leaves the
+# sets and that time alone, and KEEP keeps the newest sets.
 #
 #   bash scripts/backup.test.sh
 set -euo pipefail
@@ -56,6 +57,8 @@ check "a set is readable by its owner only" "-rw------- -rw-------" "$(ls -l "$d
 check "the archive keeps sessions, secrets and uploads, without the Chrome cache" \
   "./media/a.jpg ./sessions/.multiwa-secrets.env ./sessions/p1/Default/state" \
   "$(tar -tzf "$files" | grep -v '/$' | sort | tr '\n' ' ' | sed 's/ $//')"
+age=$(($(date +%s) - $(in_api 'cat /data/sessions/.last-backup')))
+check "the set's time is in the api's sessions directory" "yes" "$([ "$age" -ge 0 ] && [ "$age" -lt 120 ] && echo yes || echo "${age}s old")"
 
 sql "INSERT INTO messages VALUES (2, 'after the backup'); UPDATE messages SET body = 'changed' WHERE id = 1;
   CREATE TABLE later (id int REFERENCES messages (id));"
@@ -70,11 +73,13 @@ check "the database as it was is kept" "1" "$(sql "SELECT count(*) FROM pg_datab
 sleep 1 # each set has a stamp of its own
 run bash "$HERE/backup.sh"
 before=$(sets)
+last=$(in_api 'cat /data/sessions/.last-backup')
 run docker compose stop postgres
 rc=0
 KEEP=1 bash "$HERE/backup.sh" >/dev/null 2>&1 || rc=$?
 check "a backup without its database fails" "1" "$rc"
 check "and leaves both sets as they were, with nothing half-written" "$before" "$(sets)"
+check "and the time of the last set" "$last" "$(in_api 'cat /data/sessions/.last-backup')"
 
 run docker compose up -d --wait postgres
 sleep 1

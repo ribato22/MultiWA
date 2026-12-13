@@ -47,7 +47,7 @@ What the script does:
 0 2 * * * /srv/multiwa/scripts/backup.sh >> /var/log/multiwa-backup.log 2>&1
 ```
 
-A failed run exits non-zero, and cron mails its output when `MAILTO` is set. Check the newest set's date now and then, or alert on it.
+A failed run exits non-zero, and cron mails its output when `MAILTO` is set. Each complete set also writes its time to `.last-backup` in the api's sessions directory. The API reports it as `multiwa_backup_last_success_timestamp_seconds`, and the sample alert `MultiWABackupStale` fires when the newest set is over 26 hours old ([Monitoring](./monitoring/README.md)).
 
 ### Off the server
 
