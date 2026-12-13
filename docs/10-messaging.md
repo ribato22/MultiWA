@@ -153,6 +153,9 @@ By default, `POST /messages/...` sends synchronously and returns the result
 - An in-process consumer drains the queue and performs the actual send through the
   send gate. Jobs survive an API restart and are retried (3 attempts, exponential
   backoff) on transient failure.
+- A send goes out once. A server that stops during the send itself, after the gate's
+  wait, leaves the message `pending`: it then becomes `failed` with the code
+  `SEND_INTERRUPTED`, and it is not sent again, since it may already have gone out.
 - The final outcome surfaces via the message's `status` (`sent` / `failed`) and
   the `message.sent` / `message.failed` webhook events.
 - The daily limit is still enforced synchronously where possible: an over-limit
