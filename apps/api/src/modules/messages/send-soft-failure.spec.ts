@@ -37,6 +37,7 @@ vi.mock('../profiles/engine-manager.service', () => ({
   EngineManagerService: class {},
 }));
 
+import { HttpException, HttpStatus } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
 import { MessagesService } from './messages.service';
 import { ScheduledMessageCron } from './scheduled-message.cron';
@@ -134,3 +135,36 @@ describe('an automation text reply whose send comes back { success: false }', ()
     expect(results).toEqual([{ action: 'ai_reply', success: false, error: REASON }]);
   });
 });
+
+// The API answers what @multiwa/engine-runtime's sendNow came to (ENGINE_HOST=api, DURABLE_SEND off): a send-gate
+// rejection with its own HTTP status, an engine failure with the soft { success: false } it always had.
+describe('MessagesService.sendText, sent at once: the answer', () => {
+  function serviceWith(send: () => Promise<unknown>) {
+    const svc = new MessagesService(
+      { getEngine: vi.fn().mockReturnValue({ sendText: vi.fn() }) } as any,
+      { executeWithGate: vi.fn(send) } as any,
+      { emit: vi.fn() } as any,
+      { add: vi.fn() } as any, // outboundQueue
+      {} as any, // engineCommands
+    );
+    return svc;
+  }
+  const DTO = { profileId: 'p1', to: '628123456789', text: 'Hi' };
+
+  it('a send that went out: sent, with its WhatsApp id', async () => {
+    const svc = serviceWith(async () => ({ success: true, messageId: 'wa-1' }));
+    await expect(svc.sendText(DTO as any)).resolves.toEqual({ success: true, messageId: 'm1', conversationId: 'c1', waMessageId: 'wa-1', status: 'sent' });
+  });
+
+  it('a send-gate rejection: its own HttpException, with its status', async () => {
+    const rejection = new HttpException({ error: 'DAILY_LIMIT_REACHED', limit: 100, count: 100 }, HttpStatus.TOO_MANY_REQUESTS);
+    const svc = serviceWith(async () => { throw rejection; });
+    await expect(svc.sendText(DTO as any)).rejects.toBe(rejection);
+  });
+
+  it('an error the engine throws: the soft failure', async () => {
+    const svc = serviceWith(async () => { throw new Error('Target closed'); });
+    await expect(svc.sendText(DTO as any)).resolves.toEqual({ success: false, messageId: 'm1', conversationId: 'c1', status: 'failed', error: 'Target closed' });
+  });
+});
+
