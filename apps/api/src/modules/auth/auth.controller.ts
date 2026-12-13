@@ -23,7 +23,7 @@ import {
   Verify2FADto,
 } from './dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
-import { extractToken } from './strategies/jwt.strategy';
+import { extractToken } from './bearer-token';
 import { Roles } from './decorators/roles.decorator';
 import { ANY_ROLES } from './roles';
 import { AllowInDemo } from '../../common/guards/demo.guard';

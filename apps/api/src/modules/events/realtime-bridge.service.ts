@@ -63,7 +63,10 @@ export class RealtimeBridgeService implements OnModuleInit, OnModuleDestroy {
     this.logger.log('Realtime bridge active (ENGINE_HOST=worker)');
   }
 
-  /** Parse one channel message and re-emit it through the Socket.IO gateway. */
+  /**
+   * Parse one channel message and re-emit it through the Socket.IO gateway. Never throws: a throw here is a throw in
+   * ioredis's message listener, which ends the process.
+   */
   handle(data: string): void {
     let msg: RealtimeMessage;
     try {
@@ -72,6 +75,14 @@ export class RealtimeBridgeService implements OnModuleInit, OnModuleDestroy {
       this.logger.warn('Dropping malformed realtime payload');
       return;
     }
+    try {
+      this.emit(msg);
+    } catch (e) {
+      this.logger.warn(`Dropping a realtime message that could not be re-emitted: ${String((e as Error)?.message ?? e).replace(/[\r\n]/g, '')}`);
+    }
+  }
+
+  private emit(msg: RealtimeMessage): void {
     switch (msg.type) {
       case 'qr:update':
         this.eventsGateway.emitQrUpdate(msg.profileId, msg.payload.qrCode);

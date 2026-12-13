@@ -201,6 +201,18 @@ describe('EventsGateway users: one authentication per socket, a room per user, p
     expect(JSON.stringify(principal)).not.toContain('mwa_the-raw-key');
   });
 
+  it.each([
+    ['until its expiry', new Date(Date.now() + 60_000), true, true],
+    ['not after its expiry', new Date(Date.now() - 1), true, false],
+    ['not once its user is deactivated', null, false, false],
+  ])('an API key opens a socket %s', async (_when, expiresAt, isActive, opens) => {
+    db.apiKey.findUnique.mockResolvedValue({ id: 'k3', expiresAt, permissions: [], user: { id: 'u3', organizationId: 'o1', isActive } });
+    const s = socket('s-key', { apiKey: 'mwa_key' });
+    await gateway.handleConnection(s);
+    expect(db.apiKey.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { keyHash: hash('mwa_key') } }));
+    expect(closed(s)).toEqual(opens ? [] : ['s-key']);
+  });
+
   it("emits once to every socket of several users, and to nobody for none", () => {
     gateway.emitToUsers(['u1', 'u2'], 'call:ringing', { callId: 'c1' });
     expect((gateway.server as any).to).toHaveBeenCalledWith(['user:u1', 'user:u2']);
@@ -453,6 +465,32 @@ describe('EventsGateway users: one authentication per socket, a room per user, p
     expect(bus.emit.mock.calls).toEqual([
       ['internal.ws.user_online', { userId: 'u1' }],
       ['internal.ws.user_offline', { userId: 'u1' }],
+    ]);
+  });
+
+  // As the HTTP guard (passport-jwt) reads it. Another scheme's header was taken as the token, and the token in the
+  // query behind it was never tried.
+  it('reads a token in the Authorization header as the HTTP guard does, and passes over another scheme', async () => {
+    const byHeader = socket('h1', {});
+    byHeader.handshake.headers = { authorization: 'bearer t-header' };
+    const basicThenQuery = socket('h2', {});
+    basicThenQuery.handshake.headers = { authorization: 'Basic dXNlcjpwdw==' };
+    basicThenQuery.handshake.query = { token: 't-query' };
+    await gateway.handleConnection(byHeader);
+    await gateway.handleConnection(basicThenQuery);
+    expect(verify.mock.calls.map(([token]) => token)).toEqual(['t-header', 't-query']);
+    expect(closed(byHeader, basicThenQuery)).toEqual([]);
+  });
+
+  it("connection:status gives an error's reason, and a connected profile's number, also as the older `phone`", () => {
+    gateway.emitConnectionStatus('p1', 'error', 'QR code expired');
+    gateway.emitConnectionStatus('p1', 'connected', '628111000999');
+    gateway.emitConnectionStatus('p1', 'disconnected');
+    expect(gateway.server.to).toHaveBeenCalledWith('profile:p1:status');
+    expect(emitted.mock.calls).toEqual([
+      ['connection:status', { profileId: 'p1', status: 'error', reason: 'QR code expired' }],
+      ['connection:status', { profileId: 'p1', status: 'connected', phoneNumber: '628111000999', phone: '628111000999' }],
+      ['connection:status', { profileId: 'p1', status: 'disconnected' }],
     ]);
   });
 
