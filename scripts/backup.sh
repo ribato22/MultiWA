@@ -66,6 +66,10 @@ tar -tzf "$files.partial" >/dev/null || fail "the files archive does not read ba
 mv "$db.partial" "$db"
 mv "$files.partial" "$files"
 if [ -f .env ]; then cp .env "$BACKUP_DIR/env-$stamp"; fi
+# The set's time, where the API reads it for multiwa_backup_last_success_timestamp_seconds and its alert. Not having
+# it does not undo the set.
+date +%s | docker compose exec -T api sh -c 'cat >"${SESSIONS_DIR:-/data/sessions}/.last-backup"' ||
+  echo "backup: the set is complete, but its time did not reach the api container: the backup alert does not see it" >&2
 
 sets=("$BACKUP_DIR"/db-*.dump)
 for ((i = 0; i < ${#sets[@]} - KEEP; i++)); do
