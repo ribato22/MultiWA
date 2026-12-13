@@ -90,6 +90,18 @@ export class ContactsService {
     return { contacts, total, limit: pageSize(options.limit), offset: options.offset || 0 };
   }
 
+  /**
+   * The profile's tags, each with how many of its contacts carry it: the most used first, then by name. At most 500: a
+   * picker with more is not one anybody reads.
+   */
+  async tagCounts(profileId: string): Promise<{ tag: string; count: number }[]> {
+    const rows = await prisma.$queryRaw<{ tag: string; count: bigint }[]>`
+      SELECT tag, COUNT(*) AS count FROM contacts, unnest(tags) AS tag
+      WHERE "profileId" = ${profileId}
+      GROUP BY tag ORDER BY count DESC, tag LIMIT 500`;
+    return rows.map((row) => ({ tag: row.tag, count: Number(row.count) }));
+  }
+
   // Get contact by ID
   async findOne(id: string) {
     const contact = await prisma.contact.findUnique({ where: { id } });

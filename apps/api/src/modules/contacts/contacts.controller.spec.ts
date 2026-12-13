@@ -17,6 +17,7 @@ const answering = (method: string, answer: unknown = 'answer') => {
 describe('ContactsController', () => {
   it.each([
     ['create', [{ profileId: 'p1', phone: '628111' }], 'create', [{ profileId: 'p1', phone: '628111' }]],
+    ['tags', ['p1'], 'tagCounts', ['p1']],
     ['findOne', ['c1'], 'findOne', ['c1']],
     ['update', ['c1', { name: 'Ana' }], 'update', ['c1', { name: 'Ana' }]],
     ['delete', ['c1'], 'delete', ['c1']],
