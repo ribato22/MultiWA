@@ -41,7 +41,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { api, Notification } from '@/lib/api';
-import { canConfigure, currentUser, isServerOwner } from '@/lib/current-user';
+import { canConfigure, currentUser, isServerOwner, storeUser, USER_CHANGED } from '@/lib/current-user';
 import { EmptyState } from '@/components/ui/empty-state';
 import { DemoBanner } from '@/components/demo-banner';
 import { CallsProvider, forgetStoredCall } from '@/components/calls/calls-provider';
@@ -144,16 +144,29 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       return;
     }
     setUser(JSON.parse(userData));
-    // A role changed since sign-in reaches the UI without signing out: the server's answer updates the stored user.
+    // A role or a name changed since sign-in reaches the UI without signing out: the server's answer updates the stored
+    // user.
     api.me().then(({ data }) => {
       const stored = currentUser();
       if (!data?.role || !stored || stored.id !== data.id) return; // failed, or signed out or in as someone else since
-      if (data.role === stored.role && !!data.isServerOwner === !!stored.isServerOwner) return;
-      const next = { ...stored, role: data.role, isServerOwner: data.isServerOwner };
-      localStorage.setItem('user', JSON.stringify(next));
-      setUser(next);
+      if (data.role === stored.role && !!data.isServerOwner === !!stored.isServerOwner && data.name === stored.name) return;
+      storeUser({ ...stored, role: data.role, isServerOwner: data.isServerOwner, name: data.name });
     });
   }, [router]);
+
+  // The stored user changed: here (a name saved in Settings) or in another tab.
+  useEffect(() => {
+    const follow = () => {
+      const stored = currentUser();
+      if (stored) setUser(stored);
+    };
+    window.addEventListener(USER_CHANGED, follow);
+    window.addEventListener('storage', follow);
+    return () => {
+      window.removeEventListener(USER_CHANGED, follow);
+      window.removeEventListener('storage', follow);
+    };
+  }, []);
 
   // Fetch unread count periodically
   const fetchUnreadCount = useCallback(async () => {

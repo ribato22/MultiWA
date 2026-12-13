@@ -2,7 +2,7 @@
 // apps/api/src/modules/auth/dto/index.ts
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsEmail, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsEmail, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 
 export class LoginDto {
   @ApiProperty({ example: 'user@example.com' })
@@ -113,6 +113,15 @@ export class ResetPasswordDto {
   @IsString()
   @MinLength(12, { message: 'Password must be at least 12 characters' })
   password: string;
+}
+
+/** What a user changes of their own account: the name the team sees, on the chats they hold and in the members list. */
+export class UpdateMeDto {
+  @ApiProperty({ example: 'Budi Santoso', maxLength: 100 })
+  @IsString()
+  @Matches(/\S/, { message: 'name must not be empty' })
+  @MaxLength(100)
+  name: string;
 }
 
 /** The notifications a user gets. Each is on unless set to false; a save replaces them all. */

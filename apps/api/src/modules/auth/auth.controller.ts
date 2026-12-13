@@ -19,6 +19,7 @@ import {
   ResetPasswordDto,
   TokenResponseDto,
   TwoFactorCodeDto,
+  UpdateMeDto,
   UpdatePreferencesDto,
   Verify2FADto,
 } from './dto';
@@ -142,6 +143,18 @@ export class AuthController {
   @ApiAuthErrors()
   async me(@Request() req: any) {
     return this.authService.getProfile(req.user.id);
+  }
+
+  @Patch('me')
+  @Roles(...ANY_ROLES)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Change your own name' })
+  @ApiResponse({ status: 200, description: 'The user, as GET /auth/me answers' })
+  @ApiValidationError()
+  @ApiAuthErrors()
+  async updateMe(@Request() req: any, @Body() body: UpdateMeDto) {
+    return this.authService.updateMe(req.user.id, body);
   }
 
   @Get('preferences')

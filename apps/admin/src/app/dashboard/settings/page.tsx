@@ -32,7 +32,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { api, User, Profile } from '@/lib/api';
-import { canConfigure } from '@/lib/current-user';
+import { canConfigure, currentUser, storeUser } from '@/lib/current-user';
 import { formatRelative, formatFull, formatDateTime } from '@/lib/datetime';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -377,18 +377,32 @@ export default function SettingsPage() {
     }
   };
 
+  // The API client answers an error instead of throwing: a save that failed was reported as saved.
   const handleSave = async () => {
+    const name = settings.name.trim();
+    if (!name) {
+      toast({ title: 'Enter a display name', variant: 'destructive' });
+      return;
+    }
     setSaving(true);
     try {
-      await api.updatePreferences({
+      if (user && name !== user.name) {
+        const res = await api.updateMe({ name });
+        if (!res.data) throw new Error(res.error || 'The name was not saved');
+        setUser(res.data);
+        const stored = currentUser();
+        if (stored) storeUser({ ...stored, name: res.data.name });
+      }
+      const prefs = await api.updatePreferences({
         notifyOnMessage: settings.notifyOnMessage,
         notifyOnConnect: settings.notifyOnConnect,
         notifyOnDisconnect: settings.notifyOnDisconnect,
         emailNotifications: settings.emailNotifications,
       });
+      if (prefs.error) throw new Error(prefs.error);
       toast({ title: 'Settings saved successfully' });
     } catch (error) {
-      toast({ title: 'Failed to save settings', variant: 'destructive' });
+      toast({ title: 'Failed to save settings', description: (error as Error).message, variant: 'destructive' });
     } finally {
       setSaving(false);
     }
