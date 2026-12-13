@@ -201,7 +201,6 @@ export default function MessagesPage() {
     if (!selectedProfile || recipientMode !== 'contact') return;
     const t = setTimeout(() => fetchContacts(selectedProfile, recipientSearch), 250);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedProfile, recipientMode, recipientSearch]);
 
   const fetchProfiles = async () => {
@@ -467,7 +466,7 @@ export default function MessagesPage() {
       const endpoint = typeEndpointMap[messageType] || 'text';
       
       // Build body based on message type
-      let body: any = {
+      const body: any = {
         profileId: selectedProfile,
         to: formattedRecipient,
       };

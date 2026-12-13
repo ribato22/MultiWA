@@ -239,6 +239,7 @@ const accepts = (host: string, port: number) =>
 export const test = base.extend<{ backend: FakeBackend; user: typeof ME }, { fakeServer: Server }>({
   // One socket.io server for the run, on the port the pages are built for; each test's backend serves it.
   fakeServer: [
+    // eslint-disable-next-line no-empty-pattern -- Playwright reads a fixture's dependencies from this pattern: it must be one.
     async ({}, use) => {
       // The port the pages' NEXT_PUBLIC_API_URL names (playwright.config.ts).
       const port = Number(process.env.E2E_API_PORT);
