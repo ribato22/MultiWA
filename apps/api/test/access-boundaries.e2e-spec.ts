@@ -30,7 +30,7 @@ describe('Access boundaries (e2e)', () => {
   let owner: Session;
   let stranger: Session; // the owner of another organization
 
-  const send = (method: 'GET' | 'POST', url: string, auth: { token?: string; apiKey?: string }, payload?: object) =>
+  const send = (method: 'GET' | 'POST' | 'PUT', url: string, auth: { token?: string; apiKey?: string }, payload?: object) =>
     app.inject({
       method,
       url: `/api/v1${url}`,
@@ -91,5 +91,25 @@ describe('Access boundaries (e2e)', () => {
 
     expect((await send('POST', '/automation/reorder', owner, { profileId: mine.profileId, order: [mine.id] })).statusCode).toBe(201);
     expect((await prisma.automation.findUniqueOrThrow({ where: { id: mine.id } })).priority).toBe(1);
+  });
+
+  // The API stored any trigger, one nothing would ever run. A fraction was cut to the whole number below, and a number past
+  // 32 bits was a 500.
+  it('refuses a rule with a trigger nothing runs, or a number its column cannot hold, and stores none', async () => {
+    const profileId = (await profileOf(owner)).id;
+    const body = { profileId, name: `${tag} checked`, triggerConfig: {}, actions: [{ type: 'reply', message: 'Hi' }] };
+    const answers = [
+      await send('POST', '/automation', owner, { ...body, triggerType: 'schedule' }),
+      await send('POST', '/automation', owner, { ...body, triggerType: 'all', cooldownSecs: 1.5 }),
+      await send('POST', '/automation', owner, { ...body, triggerType: 'all', maxTriggersPerDay: 3_000_000_000 }),
+    ];
+    expect(answers.map((res) => res.statusCode)).toEqual([400, 400, 400]);
+    expect(await prisma.automation.count({ where: { profileId } })).toBe(0);
+
+    const saved = await send('POST', '/automation', owner, { ...body, triggerType: 'all', cooldownSecs: 30 });
+    expect(saved.statusCode, saved.body).toBe(201);
+    const changed = await send('PUT', `/automation/${saved.json().id}`, owner, { priority: 0.5 });
+    expect([changed.statusCode, changed.json().message]).toEqual([400, ['priority must be an integer number']]);
+    expect(await prisma.automation.findUniqueOrThrow({ where: { id: saved.json().id } })).toMatchObject({ priority: 1, cooldownSecs: 30 });
   });
 });

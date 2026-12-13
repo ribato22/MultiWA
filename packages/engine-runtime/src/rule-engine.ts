@@ -33,7 +33,7 @@ export interface RuleEngineAi {
   ): Promise<{ success: boolean; content?: string; error?: string; usage?: unknown }>;
 }
 
-/** The trigger types the rules run on. The API stores others (schedule, webhook), and nothing runs them. */
+/** The trigger types the rules run on. The API refuses any other, but for two older names of all. */
 export const TRIGGER_TYPES = ['keyword', 'regex', 'new_contact', 'message_type', 'all'] as const;
 
 /** The condition types the rules check. A rule with any other condition never runs. */
