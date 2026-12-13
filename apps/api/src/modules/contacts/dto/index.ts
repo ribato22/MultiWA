@@ -143,7 +143,7 @@ export class ValidateBulkDto {
   })
   @IsArray()
   @ArrayNotEmpty()
-  @ArrayMaxSize(1000) // each number is a database lookup
+  @ArrayMaxSize(1000)
   @IsString({ each: true })
   phones: string[];
 }

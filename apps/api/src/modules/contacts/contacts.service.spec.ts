@@ -6,9 +6,12 @@
 //      falls back to String.includes substring matching that would delete unrelated
 //      tags. A malformed input must leave existing tags untouched.
 //   3. create() de-dupes tags when merging into an existing contact.
+// And the rest of the contact book: an update stores its number as create() does, the imports (JSON and CSV, the CSV
+// export read back the same), the sync from WhatsApp, the number checks, and the WhatsApp address book.
 // Prisma and the engine services are mocked, so these run without a DB or engine.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { HttpException } from '@nestjs/common';
 
 vi.mock('@multiwa/database', () => ({
   prisma: {
@@ -31,6 +34,9 @@ vi.mock('../engine-commands/engine-commands.service', () => ({ EngineCommandsSer
 
 import { prisma } from '@multiwa/database';
 import { ContactsService } from './contacts.service';
+
+/** The status and the message of the answer a call fails with. */
+const failure = (call: Promise<unknown>) => call.then(() => 'no failure', (e: HttpException) => [e.getStatus(), e.message]);
 
 function makeService(): ContactsService {
   // The constructor only stores its deps; none are touched on the paths tested here.
@@ -219,6 +225,247 @@ describe('ContactsService', () => {
         `6281100000003,'\tTAB,"'\rCR",,2026-12-11T00:00:00.000Z`,
         '6281100000004,Ani,,a-b,2026-12-11T00:00:00.000Z',
       ]);
+    });
+  });
+
+  describe('update', () => {
+    beforeEach(() => vi.mocked(prisma.contact.findUnique).mockResolvedValue({ id: 'c1' } as any));
+
+    it('stores a new number normalized, as create() does, and the other fields as given', async () => {
+      await service.update('c1', { phone: '0812-3456-7890', name: 'Ana', tags: ['vip'] });
+
+      expect(prisma.contact.update).toHaveBeenCalledWith({
+        where: { id: 'c1' },
+        data: { phone: '6281234567890', name: 'Ana', tags: ['vip'] },
+      });
+      await service.update('c1', { name: 'Ana B' });
+      expect(vi.mocked(prisma.contact.update).mock.lastCall?.[0]).toEqual({ where: { id: 'c1' }, data: { name: 'Ana B' } });
+    });
+
+    it('a number another contact of the profile has: 409; one with no digits: 400, and nothing written', async () => {
+      vi.mocked(prisma.contact.update).mockRejectedValueOnce(Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }));
+      expect(await failure(service.update('c1', { phone: '6281234567890' }))).toEqual([409, 'The profile already has a contact with this number']);
+
+      vi.mocked(prisma.contact.update).mockClear();
+      expect(await failure(service.update('c1', { phone: 'n/a' }))).toEqual([400, 'The phone number has no digits']);
+      expect(prisma.contact.update).not.toHaveBeenCalled();
+    });
+
+    it('create() refuses a number with no digits too', async () => {
+      expect(await failure(service.create({ profileId: 'p1', phone: '-' }))).toEqual([400, 'The phone number has no digits']);
+      expect(prisma.contact.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('delete', () => {
+    it('deletes a contact, and one that is not there: 404', async () => {
+      vi.mocked(prisma.contact.findUnique).mockResolvedValueOnce({ id: 'c1' } as any);
+      expect(await service.delete('c1')).toEqual({ success: true });
+      expect(prisma.contact.delete).toHaveBeenCalledWith({ where: { id: 'c1' } });
+
+      vi.mocked(prisma.contact.findUnique).mockResolvedValueOnce(null);
+      expect(await failure(service.delete('gone'))).toEqual([404, 'Contact not found']);
+    });
+  });
+
+  describe('bulkImport', () => {
+    it('creates the new numbers, merges into the known ones, and counts a row it cannot store', async () => {
+      vi.mocked(prisma.contact.findFirst)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: 'c2', name: 'Budi', tags: ['old'] } as any);
+
+      const result = await service.bulkImport({
+        profileId: 'p1',
+        contacts: [
+          { phone: '0811-1', name: 'Ana', tags: ['new'] },
+          { phone: '62812', tags: ['old', 'vip'] },
+          { phone: 'n/a', name: 'Nobody' },
+        ],
+      });
+
+      expect(result).toEqual({ created: 1, updated: 1, failed: 1, errors: ['n/a: The phone number has no digits'] });
+      expect(prisma.contact.create).toHaveBeenCalledWith({ data: { profileId: 'p1', phone: '628111', name: 'Ana', tags: ['new'], metadata: {} } });
+      expect(prisma.contact.update).toHaveBeenCalledWith({ where: { id: 'c2' }, data: { name: 'Budi', tags: ['old', 'vip'] } });
+    });
+  });
+
+  describe('importFromCsv', () => {
+    const csv = (...lines: string[]) => service.importFromCsv({ profileId: 'p1', csvData: lines.join('\r\n') });
+    const created = () => vi.mocked(prisma.contact.create).mock.calls.map(([args]) => args.data);
+
+    it('reads a quoted header, quoted cells, "" as a quote, Indonesian column names and ; between tags', async () => {
+      vi.mocked(prisma.contact.findFirst).mockResolvedValue(null);
+
+      const result = await csv('"Nama","Nomor","Label"', '"Ana ""Boss"" Lee","0811-1",vip; buyer', 'Budi,628122,', '', ',,');
+
+      expect(result).toEqual({ created: 2, updated: 0, failed: 1, errors: ['Row 5: Empty phone number'] });
+      expect(created()).toEqual([
+        { profileId: 'p1', phone: '628111', name: 'Ana "Boss" Lee', tags: ['vip', 'buyer'], metadata: {} },
+        { profileId: 'p1', phone: '628122', name: 'Budi', tags: [], metadata: {} },
+      ]);
+    });
+
+    it('reads back what the export wrote', async () => {
+      const createdAt = new Date('2026-12-13T00:00:00Z');
+      vi.mocked(prisma.contact.findMany).mockResolvedValue([
+        { phone: '628111', name: 'Ana "Boss", Lee', whatsappName: null, tags: ['vip', 'buyer'], createdAt },
+      ] as any);
+      vi.mocked(prisma.contact.findFirst).mockResolvedValue(null);
+
+      await service.importFromCsv({ profileId: 'p2', csvData: (await service.exportToCsv('p1')).csv });
+
+      expect(created()).toEqual([{ profileId: 'p2', phone: '628111', name: 'Ana "Boss", Lee', tags: ['vip', 'buyer'], metadata: {} }]);
+    });
+
+    it('merges a known number, and counts a row whose number has no digits as failed', async () => {
+      vi.mocked(prisma.contact.findFirst).mockResolvedValueOnce({ id: 'c1', name: 'Ana', tags: ['vip'] } as any);
+
+      expect(await csv('phone,name,tags', '628111,,buyer', 'n/a,Nobody,')).toEqual({
+        created: 0, updated: 1, failed: 1, errors: ['Row 3: The phone number has no digits'],
+      });
+      expect(prisma.contact.update).toHaveBeenCalledWith({ where: { id: 'c1' }, data: { name: 'Ana', tags: ['vip', 'buyer'] } });
+    });
+
+    it('a CSV with no phone column: 400, and nothing stored', async () => {
+      expect(await failure(csv('name,tags', 'Ana,vip'))).toEqual([400, 'The CSV needs a "phone" column (or "nomor", "number", "whatsapp", "hp")']);
+      expect(prisma.contact.findFirst).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('syncFromWhatsApp', () => {
+    const engine = { getContacts: vi.fn() };
+    const engineCommands = { contactsSync: vi.fn() };
+    const syncing = (connected = true) =>
+      new ContactsService({ getEngine: vi.fn(() => (connected ? engine : undefined)) } as any, engineCommands as any);
+    const WA = [
+      { phone: '628111', name: 'Ana WA', pushName: 'Ana' },
+      { phone: '628122', name: 'Budi WA' },
+      { phone: '628133', name: 'Same' },
+      { phone: '628144', name: 'Broken' },
+    ];
+
+    beforeEach(() => {
+      engine.getContacts.mockReset().mockResolvedValue(WA);
+      engineCommands.contactsSync.mockReset().mockResolvedValue(WA);
+      vi.useFakeTimers({ now: new Date('2026-12-13T03:00:00Z'), toFake: ['Date'] });
+      vi.mocked(prisma.contact.findFirst).mockImplementation((async ({ where }: any) =>
+        ({
+          '628122': { id: 'c2', name: 'Budi', whatsappName: 'Old', metadata: { source: 'csv' } },
+          '628133': { id: 'c3', name: null, whatsappName: 'Same', metadata: {} },
+          '628144': { id: 'c4', name: null, whatsappName: null, metadata: {} },
+        })[where.phone as string] ?? null) as any);
+      vi.mocked(prisma.contact.update).mockImplementation((async (args: any) => {
+        if (args.where.id === 'c4') throw new Error('deadlock');
+        return args.data;
+      }) as any);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    });
+
+    it("creates the numbers it does not know, gives the known ones their WhatsApp name, and goes on past a failure", async () => {
+      expect(await syncing().syncFromWhatsApp('p1')).toEqual({
+        success: true,
+        message: 'Synced 3 contacts from WhatsApp',
+        synced: 3,
+        created: 1,
+        updated: 1,
+        errors: ['628144: deadlock'],
+      });
+      expect(prisma.contact.create).toHaveBeenCalledWith({
+        data: {
+          profileId: 'p1',
+          phone: '628111',
+          name: 'Ana WA',
+          whatsappName: 'Ana WA',
+          tags: ['whatsapp-sync'],
+          metadata: { source: 'whatsapp-sync', syncedAt: '2026-12-13T03:00:00.000Z', pushName: 'Ana' },
+        },
+      });
+      expect(prisma.contact.update).toHaveBeenCalledWith({
+        where: { id: 'c2' },
+        data: { whatsappName: 'Budi WA', name: 'Budi', metadata: { source: 'csv', lastSyncedAt: '2026-12-13T03:00:00.000Z' } },
+      });
+      expect(prisma.contact.update).not.toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'c3' } }));
+    });
+
+    it("asks the worker for the contacts when the engine runs there", async () => {
+      vi.stubEnv('ENGINE_HOST', 'worker');
+
+      expect(await syncing(false).syncFromWhatsApp('p1')).toMatchObject({ synced: 3, created: 1 });
+      expect(engineCommands.contactsSync).toHaveBeenCalledWith('p1');
+      expect(engine.getContacts).not.toHaveBeenCalled();
+    });
+
+    it('a profile that is not connected: 400; contacts WhatsApp would not give: 400 with the reason', async () => {
+      expect(await failure(syncing(false).syncFromWhatsApp('p1'))).toEqual([400, 'Profile not connected. Please connect WhatsApp first.']);
+
+      engine.getContacts.mockRejectedValueOnce(new Error('page closed'));
+      expect(await failure(syncing().syncFromWhatsApp('p1'))).toEqual([400, 'Failed to sync contacts: page closed']);
+    });
+  });
+
+  describe('the number checks', () => {
+    beforeEach(() => vi.mocked(prisma.profile.findUnique).mockReset().mockResolvedValue({ status: 'connected' } as any));
+
+    it('check many numbers with one read of the profile, and never ask WhatsApp', async () => {
+      const result = await service.validateBulk('p1', ['0812-3456-7890', '12', '+44 7911 123456']);
+
+      expect(prisma.profile.findUnique).toHaveBeenCalledTimes(1);
+      expect(prisma.profile.findUnique).toHaveBeenCalledWith({ where: { id: 'p1' }, select: { status: true } });
+      expect(result.total).toBe(3);
+      expect(result.valid).toBe(2);
+      expect(result.results.map((r) => [r.phone, r.validFormat, r.onWhatsApp, r.profileStatus])).toEqual([
+        ['6281234567890', true, null, 'connected'],
+        ['12', false, null, 'connected'],
+        ['447911123456', true, null, 'connected'],
+      ]);
+    });
+
+    it('a profile that is not there: 404', async () => {
+      vi.mocked(prisma.profile.findUnique).mockResolvedValue(null);
+
+      expect(await failure(service.validatePhone('gone', '628111'))).toEqual([404, 'Profile not found']);
+      expect(await failure(service.validateBulk('gone', ['628111']))).toEqual([404, 'Profile not found']);
+    });
+  });
+
+  describe("the WhatsApp account's address book", () => {
+    const book = { saveWhatsAppContact: vi.fn(), deleteWhatsAppContact: vi.fn() };
+    const withEngine = (engine: object | undefined) => new ContactsService({ getEngine: vi.fn(() => engine) } as any, {} as any);
+
+    beforeEach(() => {
+      book.saveWhatsAppContact.mockReset();
+      book.deleteWhatsAppContact.mockReset();
+      vi.mocked(prisma.profile.findUnique).mockReset().mockResolvedValue({ status: 'connected' } as any);
+    });
+
+    it('saves a number, under the number when no name is given, and deletes one', async () => {
+      expect(await withEngine(book).saveToWhatsApp('p1', '0811-1', undefined, undefined, true)).toEqual({
+        success: true, phone: '628111', savedToWhatsAppAddressbook: true, syncedToPhone: true,
+      });
+      expect(book.saveWhatsAppContact).toHaveBeenCalledWith('628111', '628111', '', true);
+
+      await withEngine(book).saveToWhatsApp('p1', '628111', 'Ana', 'Lee');
+      expect(book.saveWhatsAppContact).toHaveBeenLastCalledWith('628111', 'Ana', 'Lee', false);
+
+      expect(await withEngine(book).deleteFromWhatsApp('p1', '0811-1')).toEqual({ success: true, phone: '628111', deletedFromWhatsAppAddressbook: true });
+      expect(book.deleteWhatsAppContact).toHaveBeenCalledWith('628111');
+    });
+
+    it('a profile that is not there: 404; not connected: 400; an engine with no address book: 400', async () => {
+      vi.mocked(prisma.profile.findUnique).mockResolvedValueOnce(null);
+      expect(await failure(withEngine(book).saveToWhatsApp('gone', '628111'))).toEqual([404, 'Profile not found']);
+
+      vi.mocked(prisma.profile.findUnique).mockResolvedValueOnce({ status: 'disconnected' } as any);
+      expect(await failure(withEngine(book).saveToWhatsApp('p1', '628111'))).toEqual([400, 'Profile must be connected to save a WhatsApp contact']);
+
+      expect(await failure(withEngine({}).saveToWhatsApp('p1', '628111'))).toEqual([400, 'This engine does not support saving WhatsApp contacts (whatsapp-web-js only)']);
+      expect(await failure(withEngine(undefined).deleteFromWhatsApp('p1', '628111'))).toEqual([
+        400, 'This engine does not support WhatsApp addressbook deletion (whatsapp-web-js only)',
+      ]);
+      expect(book.saveWhatsAppContact).not.toHaveBeenCalled();
     });
   });
 });
