@@ -12,3 +12,9 @@ export const AGENT_ROLES: readonly string[] = ['owner', 'admin', 'member'];
 
 /** The roles that configure: profiles, broadcasts, automation, webhooks, templates, the team. */
 export const ADMIN_ROLES: readonly string[] = ['owner', 'admin'];
+
+/**
+ * The roles the team routes may give. Never `owner`: it is set when the organization is made and is not handed out
+ * here, so an admin can never make anyone, themselves included, the owner.
+ */
+export const ASSIGNABLE_ROLES: readonly string[] = ['admin', 'member', 'viewer'];

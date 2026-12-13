@@ -646,7 +646,7 @@ Owners and admins only.
 | `GET` | `/organizations/current` | Get current organization |
 | `PUT` | `/organizations/current` | Update current organization. It keeps `settings.customers` whatever `settings` it is sent: only `PUT /customers/config` changes it |
 | `GET` | `/organizations/members` | List members |
-| `POST` | `/organizations/members` | Invite a member |
+| `POST` | `/organizations/members` | Add a member: `{ email, name, role? }`, with `role` one of `admin` (the owner only), `member` (the default) or `viewer`. Answers the member with a `temporaryPassword` to sign in with. An email already in use gets `400` |
 | `PUT` | `/organizations/members/:id/role` | Change member role |
 | `DELETE` | `/organizations/members/:id` | Remove member |
 | `POST` | `/organizations/members/:id/password-reset` | Make a member's password reset link: `{ "token", "expiresAt" }`. The link, `<dashboard>/auth/reset-password#token=<token>`, works once, for an hour, and replaces the member's previous one. The team rules hold: an admin makes a member's or a viewer's, the owner an admin's too; nobody makes the owner's or their own |
