@@ -145,6 +145,8 @@ composer update
 vendor/bin/phpstan analyse && vendor/bin/phpunit
 ```
 
+CI runs both on every pull request, on Python 3.12 and PHP 8.4, as part of the required `CI result`. Their own workflows run every supported version (Python 3.9 to 3.13, PHP 8.1 to 8.4) when the SDK or the route snapshot changes.
+
 ### Admin end-to-end tests
 
 The admin's tests run its real pages in your installed Google Chrome (Playwright's `chrome` channel, so nothing is downloaded) against a fake backend: REST is answered inside the browser, and realtime comes from a socket.io server the tests start. No API, database or WhatsApp runs.
