@@ -72,7 +72,7 @@ export class CreateAutoreplyDto {
 
   @ApiPropertyOptional({
     example: true,
-    description: 'Only trigger in private chats (not groups)',
+    description: 'Taken for older clients, and changes nothing: no rule runs in a group',
   })
   @IsOptional()
   @IsBoolean()

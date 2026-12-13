@@ -213,7 +213,7 @@ one; a private chat gets its contact with its first message.
   "name": "Welcome new contacts",
   "triggerType": "new_contact",
   "triggerConfig": {},
-  "conditions": [{ "type": "is_private" }],
+  "conditions": [],
   "actions": [
     { "type": "delay", "seconds": 3 },
     { "type": "reply", "message": "Welcome to Example Store! Reply MENU to see options." }
@@ -221,8 +221,8 @@ one; a private chat gets its contact with its first message.
 }
 ```
 
-`new_contact` matches a message whose sender is not yet a contact of the profile. Group members never become
-contacts, so the `is_private` condition keeps the rule out of groups.
+`new_contact` matches a message whose sender is not yet a contact of the profile. No rule runs in a group, nor in a
+chat that has an assignee.
 
 ### Triggers, conditions and actions
 
@@ -241,8 +241,8 @@ Any other `triggerType`, such as `schedule` or `webhook`, is a `400`: nothing wo
 | `match_text` | `operator` (`contains`, the default, `equals`, `not_equals`, `not_contains`, `startsWith` or `endsWith`) and `value`; case is ignored unless `caseSensitive` is `true`. `field` picks what it tests: `message.text`, the default, `sender.name` or `sender.phone` (the number, without `@…`) |
 | `message_matches` | `value`: a regex the text matches, case ignored; `field` as for `match_text`. A pattern longer than 200 characters, or one that repeats a repetition, is refused with `400` |
 | `message_type` | `types`, a list of message types, as for the trigger (`value` also takes one or a list) |
-| `is_private`, `not_group` | none |
-| `is_group` | none; `value: false` means a chat that is not a group |
+| `is_private`, `not_group` | none. No rule runs in a group, so these always hold |
+| `is_group` | none; `value: false` means a chat that is not a group. No rule runs in a group, so without `value: false` it never holds |
 | `time_range` | `startHour` and `endHour`: from the start hour up to, not including, the end hour, in the server's time zone |
 | `day_of_week` | `days`, with `0` for Sunday, in the server's time zone |
 | `contact_tag` | `tags`: the sender's contact has one of them |

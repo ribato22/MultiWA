@@ -124,12 +124,21 @@ export class RuleEngine {
     private readonly engines: { getEngine(profileId: string): unknown },
   ) {}
 
-  /** Runs the profile's active rules on a message, in priority order, then its bot if no rule answered. */
+  /**
+   * Runs the profile's active rules on a message, in priority order, then its bot if no rule answered. Neither runs in a
+   * group, nor in a chat that has an assignee: there a person answers.
+   */
   async processMessage(message: IncomingMessage): Promise<InboundAutomationResult[]> {
+    if (message.isGroup) return [];
     const automations = await prisma.automation.findMany({
       where: { profileId: message.profileId, isActive: true },
       orderBy: { priority: 'asc' },
     });
+    // Read only when there is a rule to hold back. The bot reads it itself.
+    if (automations.length > 0) {
+      const chat = await prisma.conversation.findUnique({ where: { id: message.conversationId }, select: { assignedUserId: true } });
+      if (chat?.assignedUserId) return [];
+    }
 
     const results: InboundAutomationResult[] = [];
 

@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Automation rules stay quiet in groups and in assigned chats.** A rule ran on group messages too, answering the member who wrote in a private message, and it kept answering after an agent took the chat. Now no rule runs in a group, nor in a chat that has an assignee, as the reply webhook and the AI hook already did: a person answers there. `privateOnly` and the chat type conditions no longer change anything ([12](docs/12-automation.md)).
 - **A bulk batch's failures carry their own code, and its id is capped.** A failed message's `error.code` in `GET /bulk/batch/:batchId` was always `SEND_FAILED` unless the send gate refused it. It is now the code a failed message keeps in `metadata.failure`, such as `ENGINE_ERROR` or `INVALID_REQUEST` ([07](docs/07-api-specification.md#bulk-messaging-bulk)). A `batchId` takes at most 100 characters.
 - **The required CI result covers the Python and PHP SDKs.** Their tests ran in workflows of their own, only when an SDK or the route snapshot changed, and nothing required them, so a change could merge with them failing. `ci.yml` now runs both, on Python 3.12 and PHP 8.4, as part of `CI result`.
 - **One automation engine for the API and the worker.** The rules ran from two copies of the same code, one in each process. Both now run the one in `@multiwa/engine-runtime`, so a worker that hosts the engines (`ENGINE_HOST=worker`) answers as the API does.

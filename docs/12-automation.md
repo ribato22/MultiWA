@@ -24,7 +24,7 @@ A message gets one answer at most, tried in this order:
 2. **The reply webhook**, for a message no rule answered.
 3. **The AI hook**, for a message neither answered.
 
-The first reply sent ends it. A step that fails, or has no reply, leaves the message to the next one. The reply webhook and the AI hook never answer in a group, nor in a chat that has an assignee: there a person answers. A profile at its daily message limit runs none of them.
+The first reply sent ends it. A step that fails, or has no reply, leaves the message to the next one. None of them runs in a group, nor in a chat that has an assignee: there a person answers. A profile at its daily message limit runs none of them.
 
 ### Keyword Rules
 
@@ -45,7 +45,7 @@ POST /api/v1/autoreply
 | `keywords` | ✅ | Words that trigger the reply. A blank keyword is refused: it would match every message |
 | `response` | ✅ | The reply. `{{name}}`, `{{phone}}`, `{{message}}`, `{{time}}` and `{{date}}` are filled in |
 | `matchMode` | ❌ | `contains` (default), `exact` or `startsWith`. Case is ignored |
-| `privateOnly` | ❌ | Answer in private chats only, not in groups |
+| `privateOnly` | ❌ | Taken for older clients, and changes nothing: no rule answers in a group |
 | `cooldownSecs` | ❌ | Seconds after the rule answers a contact before it answers that contact again; it still answers the others. Default `60`; `0` for none |
 | `isActive` | ❌ | Default `true` |
 
@@ -135,7 +135,7 @@ Build automation rules by drawing them. The controller is mounted at `/automatio
 | Node | Description |
 |------|-------------|
 | **Trigger** | Starts a rule: All Messages, Keyword Match, Pattern Match (regex) or New Contact |
-| **Condition** | A check the message must pass, such as on its text or on whether the chat is a group |
+| **Condition** | A check the message must pass, such as on its text or its type. No rule runs in a group, so a chat type condition only ever sees a private chat |
 | **Action** | Sends text, media, a poll, a location or a contact card; adds or removes tags; assigns the chat; calls a webhook; answers with AI |
 | **Delay** | Waits before the next action |
 

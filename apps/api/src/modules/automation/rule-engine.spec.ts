@@ -1,5 +1,5 @@
 // The automation rules (packages/engine-runtime/src/rule-engine.ts), through the API's binding; the worker binds the
-// same class. A rule's cooldown is per contact; a condition the engine cannot check keeps the rule from running; the
+// same class. No rule runs in a group, nor in a chat that has an assignee. A rule's cooldown is per contact; a condition the engine cannot check keeps the rule from running; the
 // conditions the Flow Builder saves hold; the webhook action names its rule; the API refuses a type the engine does
 // not run, and keeps the fields it reads.
 import 'reflect-metadata';
@@ -89,6 +89,31 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('where no rule runs', () => {
+  it('in a group: the rules are not even read', async () => {
+    const rules = engine({});
+    vi.mocked(prisma.automation.findMany).mockClear();
+    expect(await rules.processMessage(message({ isGroup: true }))).toEqual([]);
+    expect(prisma.automation.findMany).not.toHaveBeenCalled();
+    expect(sendText).not.toHaveBeenCalled();
+  });
+
+  it('in a chat that has an assignee: a person answers there', async () => {
+    vi.mocked(prisma.conversation.findUnique).mockResolvedValue({ assignedUserId: 'u1' } as any);
+    expect(await engine({}).processMessage(message())).toEqual([]);
+    expect(prisma.conversation.findUnique).toHaveBeenCalledWith({ where: { id: 'c1' }, select: { assignedUserId: true } });
+    expect(sendText).not.toHaveBeenCalled();
+    expect(prisma.automation.update).not.toHaveBeenCalled(); // no run counted
+  });
+
+  it('a profile with no rule and no bot costs no read of the chat', async () => {
+    vi.mocked(prisma.automation.findMany).mockResolvedValue([]);
+    const rules = new RuleEngineService({ sendText, ...sends } as any, ai as any, { getEngine: () => ({ sendPresenceUpdate }) } as any);
+    expect(await rules.processMessage(message())).toEqual([]);
+    expect(prisma.conversation.findUnique).not.toHaveBeenCalled();
+  });
+});
+
 describe("a rule's cooldown", () => {
   it('holds the rule back for the contact it answered, not for the others', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -137,8 +162,8 @@ describe("a rule's conditions", () => {
     expect(await runs([{ type: 'message_type', types: ['text', 'image'] }])).toBe(true);
   });
 
-  it("is_group holds in a group with the Flow Builder's value 'group', and value false means a private chat", async () => {
-    expect(await runs([{ type: 'is_group', value: 'group' }], { isGroup: true })).toBe(true);
+  it("is_group with the Flow Builder's value 'group' never holds, as no rule runs in a group; value false is a private chat", async () => {
+    expect(await runs([{ type: 'is_group', value: 'group' }], { isGroup: true })).toBe(false);
     expect(await runs([{ type: 'is_group', value: 'group' }])).toBe(false);
     expect(await runs([{ type: 'is_group', value: false }])).toBe(true);
   });
