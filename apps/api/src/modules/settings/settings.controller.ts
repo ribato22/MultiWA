@@ -48,11 +48,8 @@ export class SettingsController {
   @ApiValidationError()
   @ApiResponse({ status: 200, description: 'Connection test result' })
   async testStorageConnection(@Body() body: StorageConfigDto, @Query('createBucket') createBucket?: string) {
-    // If testing with masked keys, use saved config instead
-    const hasRealKeys = body.s3AccessKey && !body.s3AccessKey.includes('••••');
-    const config = hasRealKeys ? body : undefined;
-
-    return this.settingsService.testStorageConnection(config, {
+    // The form as it is: a key it left masked is the saved one (SettingsService).
+    return this.settingsService.testStorageConnection(body, {
       createBucketIfMissing: createBucket === 'true',
     });
   }
@@ -83,11 +80,8 @@ export class SettingsController {
   @ApiValidationError()
   @ApiResponse({ status: 200, description: 'SMTP test result' })
   async testSmtpConnection(@Body() body: SmtpConfigDto, @Query('sendTo') sendTo?: string) {
-    // If testing with masked password, use saved config
-    const hasRealPass = body.pass && !body.pass.includes('••••');
-    const config = hasRealPass ? body : undefined;
-
-    return this.settingsService.testSmtpConnection(config, {
+    // The form as it is: a password it left masked is the saved one (SettingsService).
+    return this.settingsService.testSmtpConnection(body, {
       sendTestTo: sendTo,
     });
   }
