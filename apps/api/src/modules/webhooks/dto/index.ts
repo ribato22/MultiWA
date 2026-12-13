@@ -2,11 +2,32 @@
 // apps/api/src/modules/webhooks/dto/index.ts
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsArray, IsObject, IsOptional, IsNotEmpty, IsUrl, IsBoolean, ArrayNotEmpty, IsIn } from 'class-validator';
+import { IsString, IsArray, IsOptional, IsNotEmpty, IsUrl, IsBoolean, ArrayNotEmpty, IsIn, ValidateBy } from 'class-validator';
 import { AppEvents, ALL_APP_EVENTS, type AppEventName } from '@multiwa/core';
 
 // The names a webhook can subscribe to. Any other name would be stored and never arrive, a typo included.
 const EVENT_NAMES = [...ALL_APP_EVENTS, 'test'];
+
+/** An HTTP header name (a token), as a request can carry it. */
+const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+/** A header value a request can carry: text on one line, as Node's http module checks it. */
+const HEADER_VALUE = /^[\t\x20-\x7e\x80-\xff]*$/;
+
+/** Headers a delivery can send: any other name or value fails every delivery of the webhook, not its creation. */
+export function isHeaderMap(value: unknown): boolean {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.entries(value).every(([name, text]) => HEADER_NAME.test(name) && typeof text === 'string' && HEADER_VALUE.test(text))
+  );
+}
+
+const IsHeaderMap = () =>
+  ValidateBy({
+    name: 'isHeaderMap',
+    validator: { validate: isHeaderMap, defaultMessage: () => 'headers must map header names to text values on one line' },
+  });
 
 export class CreateWebhookDto {
   @ApiProperty({ example: 'profile-uuid' })
@@ -35,7 +56,7 @@ export class CreateWebhookDto {
     description: 'Custom headers to send'
   })
   @IsOptional()
-  @IsObject()
+  @IsHeaderMap()
   headers?: Record<string, string>;
 }
 
@@ -48,12 +69,13 @@ export class UpdateWebhookDto {
   @ApiPropertyOptional({ enum: EVENT_NAMES, isArray: true })
   @IsOptional()
   @IsArray()
+  @ArrayNotEmpty()
   @IsIn(EVENT_NAMES, { each: true })
   events?: string[];
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsObject()
+  @IsHeaderMap()
   headers?: Record<string, string>;
 
   @ApiPropertyOptional()
