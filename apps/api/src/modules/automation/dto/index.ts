@@ -2,9 +2,15 @@
 // apps/api/src/modules/automation/dto/index.ts
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsOptional, IsNotEmpty, IsBoolean, IsArray, IsObject, IsNumber, ValidateNested, ArrayMaxSize, IsIn } from 'class-validator';
-import { ACTION_TYPES, CONDITION_TYPES } from '@multiwa/engine-runtime';
+import { IsString, IsOptional, IsNotEmpty, IsBoolean, IsArray, IsObject, IsNumber, ValidateNested, ArrayMaxSize, IsIn, IsInt, Min, Max } from 'class-validator';
+import { ACTION_TYPES, CONDITION_TYPES, TRIGGER_TYPES } from '@multiwa/engine-runtime';
 import { Type } from 'class-transformer';
+
+/** The triggers the rule engine runs, and two older names of all. A rule with any other would never run. */
+const TRIGGERS = [...TRIGGER_TYPES, 'all_messages', 'message.received'];
+
+/** The columns are 32-bit integers: a larger number was a 500, and a fraction was cut to the whole number below. */
+const INT_MAX = 2_147_483_647;
 
 // Trigger configuration types
 export class KeywordTriggerConfig {
@@ -257,12 +263,8 @@ export class CreateAutomationDto {
   @IsBoolean()
   isActive?: boolean;
 
-  @ApiProperty({ 
-    example: 'keyword',
-    enum: ['keyword', 'regex', 'new_contact', 'message_type', 'all', 'webhook', 'schedule']
-  })
-  @IsString()
-  @IsNotEmpty()
+  @ApiProperty({ example: 'keyword', enum: TRIGGERS })
+  @IsIn(TRIGGERS)
   triggerType: string;
 
   @ApiProperty({ 
@@ -285,14 +287,18 @@ export class CreateAutomationDto {
   @Type(() => AutomationAction)
   actions: AutomationAction[];
 
-  @ApiPropertyOptional({ example: 60, description: 'Cooldown in seconds between triggers per contact' })
+  @ApiPropertyOptional({ example: 60, description: 'Cooldown in seconds between triggers per contact; 0 for none' })
   @IsOptional()
-  @IsNumber()
+  @IsInt()
+  @Min(0)
+  @Max(INT_MAX)
   cooldownSecs?: number;
 
-  @ApiPropertyOptional({ example: 100, description: 'Maximum triggers per day' })
+  @ApiPropertyOptional({ example: 100, description: 'How many times a day the rule runs, for every contact together; 0 or none for no cap' })
   @IsOptional()
-  @IsNumber()
+  @IsInt()
+  @Min(0)
+  @Max(INT_MAX)
   maxTriggersPerDay?: number;
 }
 
@@ -307,9 +313,9 @@ export class UpdateAutomationDto {
   @IsBoolean()
   isActive?: boolean;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ enum: TRIGGERS })
   @IsOptional()
-  @IsString()
+  @IsIn(TRIGGERS)
   triggerType?: string;
 
   @ApiPropertyOptional()
@@ -333,17 +339,23 @@ export class UpdateAutomationDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsNumber()
+  @IsInt()
+  @Min(0)
+  @Max(INT_MAX)
   cooldownSecs?: number;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsNumber()
+  @IsInt()
+  @Min(0)
+  @Max(INT_MAX)
   maxTriggersPerDay?: number;
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsNumber()
+  @IsInt()
+  @Min(0)
+  @Max(INT_MAX)
   priority?: number;
 }
 

@@ -32,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An automation rule's trigger is one that runs.** `POST` and `PUT /automation` took any `triggerType`, and the API's own description offered `schedule` and `webhook`: rules that nothing would ever run. A trigger other than `keyword`, `regex`, `new_contact`, `message_type` or `all` (or `all`'s two older names) is now a `400`.
+- **An automation rule's numbers fit their columns.** `cooldownSecs`, `maxTriggersPerDay` and `priority` took any number. A fraction was cut to the whole number below without a word, one past 2147483647 was a `500`, and a negative daily cap kept the rule from ever running. Each must now be a whole number from `0`; anything else is a `400`.
 - **A deleted account is gone.** `DELETE /accounts/:id` marks an account deleted, and the account still answered: it could be read, renamed, deleted again and given new profiles. Its routes now answer `403`, as for an id that never was. Its profiles stay in its workspace.
 - **A broadcast fills in `{{name}}` and `{{phone}}`.** The API's description of a broadcast's `message`, and the docs' example, promised template variables, and the text went out as written, `{{name}}` and all. Each recipient now gets its contact's name (else its WhatsApp name, else the number) and its number; any other `{{variable}}` is sent as it is.
 - **A broadcast image, video or document without text has no caption.** Its caption was the message itself as JSON, and the dashboard sent every such broadcast that way.

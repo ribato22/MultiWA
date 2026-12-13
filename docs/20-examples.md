@@ -234,7 +234,7 @@ contacts, so the `is_private` condition keeps the rule out of groups.
 | `message_type` | `types`, a list of message types: `text`, `image`, `video`, `audio` (voice notes too), `document`, `sticker`, `location` or `contact`, with either engine |
 | `all` | `{}`: every incoming message |
 
-The API stores any other `triggerType` too, such as `schedule` or `webhook`, but nothing runs it.
+Any other `triggerType`, such as `schedule` or `webhook`, is a `400`: nothing would run it. `all_messages` and `message.received`, older names of `all`, are taken too. `cooldownSecs` (for each contact; `0` for none), `maxTriggersPerDay` (for every contact together; `0` or none for no cap) and a `PUT`'s `priority` are whole numbers from `0`.
 
 | Condition (`type`) | Fields |
 |--------------------|--------|
