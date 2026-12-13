@@ -37,12 +37,12 @@ everything that needs human attention.
 
 ## 3. Version Consistency
 
-- [ ] Every `package.json` in the workspace lists the same version.
-- [ ] `packages/sdk-python/pyproject.toml` `version = "..."` matches.
+- [ ] Every `package.json` in the workspace, `packages/sdk-python/pyproject.toml` and `__version__` in
+      `packages/sdk-python/multiwa/__init__.py` list the new version, and so do the newest sections of
+      `CHANGELOG.md` and `packages/sdk-python/CHANGELOG.md` (`apps/api/src/version-lockstep.spec.ts`
+      checks them all, and the `version` of `packages/sdk-php/composer.json` if it has one).
 - [ ] `MULTIWA_VERSION`'s default in `docker-compose.yml` and `docker-compose.production.yml`
       is the new version (`apps/api/src/compose-release-images.spec.ts` checks it).
-- [ ] `packages/sdk-php/composer.json` has no stale `version` field, or
-      matches the tag if present.
 - [ ] The GitHub release is published (the README release badge shows the latest one).
 - [ ] `CHANGELOG.md` has a section for the new version with a date and
       itemized changes.
