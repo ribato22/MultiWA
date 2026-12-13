@@ -62,6 +62,24 @@ describe('WebhookLogRetentionCron', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('WEBHOOK_LOG_RETENTION_DAYS'));
   });
 
+  // The cron library calls the job with its onComplete as the first argument: a night's cutoff comes from the clock.
+  it('prunes on the clock of the night, whatever argument the cron library passes', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+    try {
+      await (cron.nightly as (onComplete: unknown) => Promise<void>)(() => undefined);
+      expect(cutoffAsked()).toEqual(new Date('2026-11-12T03:00:00Z'));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('logs a thrown value that is not an Error, on one line', async () => {
+    const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    db.webhookLog.findMany.mockRejectedValue('connection reset\r\nFAKE entry');
+    await cron.nightly();
+    expect(error).toHaveBeenCalledWith('The nightly prune of the webhook log failed: connection resetFAKE entry');
+  });
+
   it('logs a failed night instead of throwing it', async () => {
     const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     db.webhookLog.findMany.mockRejectedValue(new Error('db down'));
