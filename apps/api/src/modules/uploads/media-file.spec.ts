@@ -251,6 +251,16 @@ describe('MediaFileController', () => {
     }
   });
 
+  it('serves a file from each folder an upload is stored in: its type\'s, or media', async () => {
+    for (const folder of ['image', 'video', 'audio', 'document']) {
+      mkdirSync(join(base, folder), { recursive: true });
+      writeFileSync(join(base, folder, `${UUID}.png`), Buffer.from(folder));
+      const reply = makeReply();
+      await controller.getFile(folder, `${UUID}.png`, reply);
+      expect(await text(reply.send.mock.calls[0][0])).toBe(folder);
+    }
+  });
+
   it('refuses a folder it does not hand out URLs for', async () => {
     await expect(controller.getFile('sessions', `${UUID}.png`, makeReply())).rejects.toThrow(
       NotFoundException,

@@ -37,8 +37,11 @@ import { Throttle } from '@nestjs/throttler';
 import type { FastifyReply } from 'fastify';
 import { STORAGE_ADAPTER, type IStorageAdapter } from './storage.interface';
 
-/** Folders the adapter is allowed to hand out URLs for. */
-const ALLOWED_FOLDERS = new Set(['media']);
+/**
+ * The folders uploads are stored in: POST /uploads/media files each upload under its type, and `media` is
+ * UploadsService's default. Serving `media` alone made every upload from the dashboard a 404, and its send fail.
+ */
+const ALLOWED_FOLDERS = new Set(['media', 'image', 'video', 'audio', 'document']);
 
 /** `<uuid>.<ext>` and nothing else — no traversal, no second dot, no shell characters. */
 const FILENAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]{1,5}$/;
