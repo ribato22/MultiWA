@@ -484,8 +484,18 @@ export class BroadcastService implements OnModuleInit {
 
       // Advance the cursor BEFORE sending. If we crash during the send, recovery
       // resumes at i+1 and this recipient is skipped rather than re-sent — we
-      // prefer a missed message over a duplicate (spam/ban risk).
-      await prisma.broadcast.update({ where: { id: broadcastId }, data: { cursor: i + 1 } });
+      // prefer a missed message over a duplicate (spam/ban risk). It moves only from
+      // i, and only while the broadcast runs: of two loops on one broadcast (two API
+      // servers that both resumed it at start, or a loop a pause and resume left
+      // behind), only one claims each recipient, and the other stops.
+      const advanced = await prisma.broadcast.updateMany({
+        where: { id: broadcastId, status: 'running', cursor: i },
+        data: { cursor: i + 1 },
+      });
+      if (advanced.count !== 1) {
+        this.logger.log(`Broadcast ${broadcastId}: recipient ${i} taken by another run, or no longer running — stopping this loop`);
+        return;
+      }
 
       const phone = phones[i];
       let success = false;
