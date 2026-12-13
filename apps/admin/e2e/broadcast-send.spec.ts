@@ -82,6 +82,17 @@ test('a sending broadcast shows its counts as the server moves them, and can be 
   await expect.poll(() => posted(backend, '/broadcast/b-3/cancel')).toBe(true);
 });
 
+test('a broadcast the send gate paused says why, and when it goes on by itself', async ({ page, backend }) => {
+  backend.route(get('/broadcast', [
+    { ...row('b-4', 'Year-end promo', 'paused', { total: 3, sent: 1 }), pauseReason: 'DAILY_LIMIT_REACHED', resumeAt: '2026-12-13T17:00:00.000Z' },
+    row('b-5', 'Paused by hand', 'paused', { total: 2, sent: 1 }),
+  ]));
+  await page.goto('/dashboard/broadcast');
+
+  await expect(page.getByText('daily limit reached, goes on Dec 14, 2026')).toBeVisible(); // 00:00 WIB
+  await expect(page.getByText(/goes on \w{3} \d/)).toHaveCount(1); // one a person paused waits for a person
+});
+
 // Tags and "all" are read by the server when the broadcast starts: the page sends who, not a list. A tagged count is
 // the server's too, since a contact can carry more than one of the tags.
 const contacts = (total: number, tagged: (tags: string[]) => number) =>

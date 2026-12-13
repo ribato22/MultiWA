@@ -129,6 +129,8 @@ When a profile reaches its `dailyMessageLimit`, further sends are rejected with
 ```
 
 Counters reset daily at **midnight WIB (Asia/Jakarta, UTC+7)**.
+A broadcast that meets a daily limit or the cold circuit pauses until the gate opens
+again, then goes on by itself; a bulk batch stops (see [Broadcast](./07-api-specification.md#broadcast-broadcast)).
 
 A send the WhatsApp engine has not finished after **`SEND_TIMEOUT_MS`** (60 s by
 default) fails with **HTTP 504**, so the profile's next sends are not held behind it:

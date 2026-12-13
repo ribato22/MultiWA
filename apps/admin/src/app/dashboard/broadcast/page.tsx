@@ -77,7 +77,17 @@ interface Broadcast {
   completedAt?: string;
   scheduledAt?: string;
   settings?: any;
+  /** Set when the send gate paused it (a daily limit, or the cold circuit): why, and when it goes on by itself. */
+  pauseReason?: string | null;
+  resumeAt?: string | null;
 }
+
+/** Why the send gate paused a broadcast, by the gate's code. */
+const HELD_BY: Record<string, string> = {
+  DAILY_LIMIT_REACHED: 'daily limit reached',
+  COLD_DAILY_LIMIT_REACHED: 'daily limit for new chats reached',
+  COLD_CIRCUIT_OPEN: 'new chats held after failed deliveries',
+};
 
 interface GroupItem {
   id: string;
@@ -1246,6 +1256,9 @@ export default function BroadcastPage() {
                     {audienceText}
                     {broadcast.status === 'scheduled' && broadcast.scheduledAt && (
                       <> · <span title={formatFull(broadcast.scheduledAt)}>starts {formatDateTime(broadcast.scheduledAt)}</span></>
+                    )}
+                    {broadcast.status === 'paused' && broadcast.resumeAt && (
+                      <> · <span title={formatFull(broadcast.resumeAt)}>{HELD_BY[broadcast.pauseReason ?? ''] ?? 'held by the send gate'}, goes on {formatDateTime(broadcast.resumeAt)}</span></>
                     )}
                     {profiles.length > 1 && <> · {numberName(broadcast.profileId)}</>}
                     {' · '}<span title={formatFull(broadcast.createdAt)}>{formatRelative(broadcast.createdAt)}</span>

@@ -481,6 +481,10 @@ model Broadcast {
   // A batch of POST /bulk/send: its batch id, the caller's, one per profile. Its message is { messages: [...] }, one
   // for each recipient. Null for a broadcast.
   bulkBatch   String?
+  // A broadcast the send gate held back (a daily limit, or the cold circuit) is paused: the gate's code, and when the
+  // gate opens again, when it goes on by itself. Both null when a person paused it.
+  pauseReason String?
+  resumeAt    DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
