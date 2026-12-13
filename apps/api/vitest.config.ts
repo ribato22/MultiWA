@@ -35,7 +35,8 @@ export default defineConfig({
         // Measured on main at 0f49e439 (2026-12-12, browser specs included), each 1.5 points under, or one item under
         // where a module has few. ai has none: no spec loads it yet.
         'modules/accounts/**': { lines: 98, statements: 98, functions: 96, branches: 95 },
-        'modules/api-keys/**': { lines: 88, statements: 88, functions: 62, branches: 93 },
+        // Measured again with the specs of the API-key list and delete routes: 100, 100, 100 (8 of 8), 100.
+        'modules/api-keys/**': { lines: 98, statements: 98, functions: 87, branches: 98 },
         'modules/audit/**': { lines: 98, statements: 98, functions: 90, branches: 93 },
         // Measured again with the specs of sign-out, refresh, the auth controller and the JWT strategy: 99.83, 99.83, 100
         // (90 of 90), 96.77.
