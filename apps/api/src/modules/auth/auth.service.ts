@@ -17,6 +17,9 @@ import * as bcrypt from 'bcrypt';
 /** The advisory lock every registration takes first: any fixed key no other lock uses. */
 const REGISTRATION_LOCK = 4_726_310_001n;
 
+/** A bcrypt hash at the cost hashPassword uses, of no one's password: what a sign-in with an unknown email checks. */
+const NO_SUCH_USER_HASH = '$2b$12$87w0wrKN2s/qjE1BG1.ZS.avuQtigcwxigLUWe8spR1us7Ij9MZYC';
+
 // The step between the password and the 2FA code: a token that names the user, signed with a secret of its own (so it
 // is never an access or refresh token), that only /auth/2fa/verify takes. It lasts 5 minutes and takes 5 codes at most;
 // the right one spends it. Without it the code alone signed a user in, whoever knew their id.
@@ -144,7 +147,12 @@ export class AuthService {
       include: { organization: true },
     });
 
-    if (!user || !await this.verifyPassword(dto.password, user.passwordHash)) {
+    if (!user) {
+      // As slow as a wrong password: a quick answer would tell which emails have an account.
+      await bcrypt.compare(dto.password, NO_SUCH_USER_HASH);
+      throw new UnauthorizedException('Invalid credentials');
+    }
+    if (!await this.verifyPassword(dto.password, user.passwordHash)) {
       throw new UnauthorizedException('Invalid credentials');
     }
     this.failedPasswords.clear(dto.email);

@@ -293,6 +293,11 @@ describe('ContactsService', () => {
     const csv = (...lines: string[]) => service.importFromCsv({ profileId: 'p1', csvData: lines.join('\r\n') });
     const created = () => vi.mocked(prisma.contact.create).mock.calls.map(([args]) => args.data);
 
+    it('refuses csvData that is not text before reading it', async () => {
+      await expect(service.importFromCsv({ profileId: 'p1', csvData: { length: 1e9 } as unknown as string })).rejects.toThrow('csvData must be text');
+      expect(prisma.contact.findFirst).not.toHaveBeenCalled();
+    });
+
     it('reads a quoted header, quoted cells, "" as a quote, Indonesian column names and ; between tags', async () => {
       vi.mocked(prisma.contact.findFirst).mockResolvedValue(null);
 

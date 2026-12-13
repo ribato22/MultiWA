@@ -243,7 +243,9 @@ export class ContactsService {
   // Import from CSV string
   async importFromCsv(dto: ImportCsvDto) {
     const results = { created: 0, updated: 0, failed: 0, errors: [] as string[] };
-    
+    // The parser loops to the text's length: an object's `length` could be any number.
+    if (typeof dto.csvData !== 'string') throw new BadRequestException('csvData must be text');
+
     // Parse CSV
     const lines = dto.csvData.trim().split('\n');
     const header = this.parseCsvLine(lines[0]).map((h) => h.toLowerCase());
