@@ -8,6 +8,15 @@ export interface CurrentUser {
   isServerOwner?: boolean;
 }
 
+/** Fired in this tab when the stored user changes here; the browser's other tabs hear of it as a `storage` event. */
+export const USER_CHANGED = 'multiwa:user';
+
+/** Stores the signed-in user, and tells this tab: the dashboard's header shows a new name at once. */
+export function storeUser(user: CurrentUser) {
+  localStorage.setItem('user', JSON.stringify(user));
+  window.dispatchEvent(new Event(USER_CHANGED));
+}
+
 export function currentUser(): CurrentUser | null {
   if (typeof window === 'undefined') return null;
   try {

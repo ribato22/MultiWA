@@ -316,6 +316,13 @@ export class AuthService {
   }
 
   /** Merges the keys given into the stored preferences, in one statement: a key left out keeps its value (it was reset). */
+  /** The user's own name, the one the team sees. Answers as getProfile does. */
+  async updateMe(userId: string, dto: { name: string }) {
+    const { count } = await prisma.user.updateMany({ where: { id: userId }, data: { name: dto.name.trim() } });
+    if (!count) throw new UnauthorizedException('User not found');
+    return this.getProfile(userId);
+  }
+
   async updatePreferences(userId: string, preferences: Record<string, any>) {
     const rows = await prisma.$queryRaw<{ id: string }[]>`UPDATE users SET preferences = (CASE WHEN jsonb_typeof(preferences) = 'object' THEN preferences ELSE '{}'::jsonb END) || ${JSON.stringify(preferences)}::jsonb, "updatedAt" = now() AT TIME ZONE 'UTC' WHERE id = ${userId} RETURNING id`;
     if (!rows.length) throw new UnauthorizedException('User not found');
