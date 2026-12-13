@@ -5,9 +5,8 @@
 // rules to its own (apps/worker/src/engine/rule-engine.service.ts).
 
 import { Injectable, Inject, forwardRef } from '@nestjs/common';
-import { RuleEngine } from '@multiwa/engine-runtime';
+import { AIService, RuleEngine } from '@multiwa/engine-runtime';
 import { MessagesService } from '../messages/messages.service';
-import { AIService } from '../ai/ai.service';
 import { EngineManagerService } from '../profiles/engine-manager.service';
 
 @Injectable()

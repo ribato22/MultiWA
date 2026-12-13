@@ -1,8 +1,7 @@
-// MultiWA Gateway - AI Service (worker-local copy)
-// apps/worker/src/engine/ai.service.ts
-//
-// Worker-local copy of apps/api/src/modules/ai/ai.service.ts (reads env directly
-// instead of ConfigService). Keep in sync.
+// MultiWA Gateway - AI Service
+// packages/engine-runtime/src/ai.service.ts
+// The OpenAI-compatible chat client of apps/api (the /ai endpoints and the rules) and apps/worker (the rules).
+// OPENAI_API_KEY turns it on; OPENAI_BASE_URL points it at another OpenAI-compatible API.
 
 import { Injectable, Logger } from '@nestjs/common';
 
@@ -29,16 +28,16 @@ export interface ConversationMessage {
   content: string;
 }
 
+interface ChatCompletion {
+  choices: { message?: { content?: string } }[];
+  usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+}
+
 @Injectable()
 export class AIService {
   private readonly logger = new Logger(AIService.name);
-  private readonly apiKey: string | undefined;
-  private readonly baseUrl: string;
-
-  constructor() {
-    this.apiKey = process.env.OPENAI_API_KEY;
-    this.baseUrl = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
-  }
+  private readonly apiKey = process.env.OPENAI_API_KEY;
+  private readonly baseUrl = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
 
   /**
    * Check if AI service is configured
@@ -50,97 +49,35 @@ export class AIService {
   /**
    * Generate a completion using OpenAI ChatGPT
    */
-  async complete(
-    prompt: string,
-    options: AICompletionOptions = {}
-  ): Promise<AICompletionResult> {
-    if (!this.apiKey) {
-      return { success: false, error: 'OpenAI API key not configured' };
-    }
-
-    const {
-      model = 'gpt-4o-mini',
-      maxTokens = 500,
-      temperature = 0.7,
-      systemPrompt = 'You are a helpful WhatsApp assistant.',
-    } = options;
-
-    try {
-      const response = await fetch(`${this.baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${this.apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: prompt },
-          ],
-          max_tokens: maxTokens,
-          temperature,
-        }),
-      });
-
-      if (!response.ok) {
-        const error = await response.text();
-        this.logger.error(`OpenAI API error: ${error}`);
-        return { success: false, error: `API error: ${response.status}` };
-      }
-
-      const data = (await response.json()) as any;
-      
-      return {
-        success: true,
-        content: data.choices[0]?.message?.content || '',
-        usage: {
-          promptTokens: data.usage?.prompt_tokens || 0,
-          completionTokens: data.usage?.completion_tokens || 0,
-          totalTokens: data.usage?.total_tokens || 0,
-        },
-      };
-    } catch (error) {
-      this.logger.error(`OpenAI request failed: ${error}`);
-      return { success: false, error: (error as any).message };
-    }
+  complete(prompt: string, options: AICompletionOptions = {}): Promise<AICompletionResult> {
+    const { systemPrompt = 'You are a helpful WhatsApp assistant.', ...rest } = options;
+    return this.request([{ role: 'system', content: systemPrompt }, { role: 'user', content: prompt }], rest);
   }
 
   /**
    * Generate a chat completion with conversation history
    */
-  async chat(
+  chat(messages: ConversationMessage[], options: AICompletionOptions = {}): Promise<AICompletionResult> {
+    const { systemPrompt, ...rest } = options;
+    return this.request(systemPrompt ? [{ role: 'system', content: systemPrompt }, ...messages] : messages, rest);
+  }
+
+  private async request(
     messages: ConversationMessage[],
-    options: AICompletionOptions = {}
+    { model = 'gpt-4o-mini', maxTokens = 500, temperature = 0.7 }: AICompletionOptions,
   ): Promise<AICompletionResult> {
     if (!this.apiKey) {
       return { success: false, error: 'OpenAI API key not configured' };
     }
 
-    const {
-      model = 'gpt-4o-mini',
-      maxTokens = 500,
-      temperature = 0.7,
-      systemPrompt,
-    } = options;
-
     try {
-      const allMessages = systemPrompt
-        ? [{ role: 'system' as const, content: systemPrompt }, ...messages]
-        : messages;
-
       const response = await fetch(`${this.baseUrl}/chat/completions`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${this.apiKey}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          model,
-          messages: allMessages,
-          max_tokens: maxTokens,
-          temperature,
-        }),
+        body: JSON.stringify({ model, messages, max_tokens: maxTokens, temperature }),
       });
 
       if (!response.ok) {
@@ -149,8 +86,8 @@ export class AIService {
         return { success: false, error: `API error: ${response.status}` };
       }
 
-      const data = (await response.json()) as any;
-      
+      const data = (await response.json()) as ChatCompletion;
+
       return {
         success: true,
         content: data.choices[0]?.message?.content || '',
@@ -162,7 +99,7 @@ export class AIService {
       };
     } catch (error) {
       this.logger.error(`OpenAI request failed: ${error}`);
-      return { success: false, error: (error as any).message };
+      return { success: false, error: (error as Error).message };
     }
   }
 
@@ -228,7 +165,7 @@ ${context?.previousMessages?.slice(-5).join('\n') || 'No previous messages'}
     }
 
     const sentiment = result.content?.toLowerCase().trim() as 'positive' | 'negative' | 'neutral';
-    
+
     if (!['positive', 'negative', 'neutral'].includes(sentiment)) {
       return { success: false, error: 'Invalid sentiment response' };
     }

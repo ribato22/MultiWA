@@ -5,9 +5,8 @@
 // hosts the engines (ENGINE_HOST=worker). The API binds the same rules to its own.
 
 import { Injectable, Inject, forwardRef } from '@nestjs/common';
-import { RuleEngine } from '@multiwa/engine-runtime';
+import { AIService, RuleEngine } from '@multiwa/engine-runtime';
 import { WorkerMessagesService } from './messages.service';
-import { AIService } from './ai.service';
 import { EngineManagerService } from './engine-manager.service';
 
 @Injectable()
