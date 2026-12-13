@@ -35,7 +35,7 @@ export default defineConfig({
         // Measured on main at 0f49e439 (2026-12-12, browser specs included), each 1.5 points under, or one item under
         // where a module has few. ai and plugins have none: no spec loads them yet.
         'modules/accounts/**': { lines: 98, statements: 98, functions: 96, branches: 95 },
-        'modules/api-keys/**': { lines: 88, statements: 88, functions: 62, branches: 93 },
+        'modules/api-keys/**': { lines: 98, statements: 98, functions: 87, branches: 98 },
         'modules/audit/**': { lines: 98, statements: 98, functions: 90, branches: 93 },
         'modules/auth/**': { lines: 97, statements: 97, functions: 98, branches: 94 },
         'modules/automation/**': { lines: 98, statements: 98, functions: 95, branches: 94 },
@@ -63,6 +63,7 @@ export default defineConfig({
         // settings: 99.41, 99.41, 100 (33 of 33), 98.39.
         'modules/profiles/**': { lines: 97, statements: 97, functions: 96, branches: 96 },
         // Measured again with the specs of the S3 and SMTP forms and the controller: 97.66, 97.66, 100 (21 of 21), 82.47.
+        // Measured again with the specs of the API-key list and delete routes: 100, 100, 100 (8 of 8), 100.
         'modules/settings/**': { lines: 96, statements: 96, functions: 95, branches: 80 },
         'modules/statistics/**': { lines: 98, statements: 98, functions: 95, branches: 97 },
         'modules/templates/**': { lines: 98, statements: 98, functions: 95, branches: 97 },
