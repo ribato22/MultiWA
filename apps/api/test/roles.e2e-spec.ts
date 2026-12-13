@@ -307,6 +307,22 @@ describe('Roles (e2e)', () => {
     expect(await prisma.scheduledMessage.count({ where: { profileId } })).toBe(0);
   });
 
+  // Such content was stored, and failed when it fell due; a text's object without its text went out as the object.
+  it('a message scheduled with content its type cannot send is a 400', async () => {
+    const scheduledAt = new Date(Date.now() + 3_600_000).toISOString();
+    const answers = [];
+    for (const [type, content] of [['text', { caption: 'hi' }], ['image', 'https://example.com/a.jpg'], ['document', { filename: 'list.pdf' }]]) {
+      const res = await send('POST', '/messages/schedule', owner, { profileId, to: '628111000301', type, content, scheduledAt });
+      answers.push([res.statusCode, res.json().message]);
+    }
+    expect(answers).toEqual([
+      [400, 'content must be the text, or { "text": "..." }'],
+      [400, 'image content needs its "url" or "base64"'],
+      [400, 'document content needs its "url" or "base64"'],
+    ]);
+    expect(await prisma.scheduledMessage.count({ where: { profileId } })).toBe(0);
+  });
+
   it('a member erases their account only with their password, and the audit log keeps their trail', async () => {
     const email = `${tag}-leaver@test.local`;
     const added = await send('POST', '/organizations/members', owner, { email, name: 'leaver', role: 'member' });

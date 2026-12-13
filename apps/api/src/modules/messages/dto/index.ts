@@ -9,7 +9,7 @@ import { IsWhatsAppRecipient } from '../../../common/validators/is-whatsapp-reci
 // A media URL must be http(s); MultiWA downloads it itself (engine-runtime outbound-media.ts). Hosts without a dot
 // (minio, localhost) are this server's own uploads; long signed URLs are fine.
 const MEDIA_URL = { protocols: ['http', 'https'], require_protocol: true, require_tld: false, allow_underscores: true, validate_length: false };
-const MEDIA_URL_DOC = 'An http(s) URL. MultiWA downloads it, up to 64 MB. A private address needs WEBHOOK_ALLOW_PRIVATE_TARGETS=true, except this server\'s own uploads.';
+const MEDIA_URL_DOC = 'An http(s) URL. MultiWA downloads it, up to 64 MB. A private address needs MEDIA_ALLOW_PRIVATE_TARGETS=true, except this server\'s own uploads.';
 
 // Base DTO
 class BaseMessageDto {

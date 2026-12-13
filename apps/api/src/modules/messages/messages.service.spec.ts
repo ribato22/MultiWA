@@ -256,6 +256,27 @@ describe('MessagesService: scheduling', () => {
     expect(await failure(service.scheduleMessage('gone', '628', 'text', 'hi', future()))).toEqual([404, 'Profile not found']);
   });
 
+  // It was stored as it came: a text's object went out as one, and media with nothing to send failed at its time.
+  it('content the cron cannot send for its type is a 400, and nothing is stored', async () => {
+    const refused: Array<[string, unknown, string]> = [
+      ['text', { caption: 'hi' }, 'content must be the text, or { "text": "..." }'],
+      ['text', { text: '' }, 'content must be the text, or { "text": "..." }'],
+      ['text', 42, 'content must be the text, or { "text": "..." }'],
+      ['image', 'https://example.com/a.jpg', 'image content needs its "url" or "base64"'],
+      ['image', { url: '', base64: '' }, 'image content needs its "url" or "base64"'],
+      ['document', { caption: 'The list', filename: 'list.pdf' }, 'document content needs its "url" or "base64"'],
+    ];
+    for (const [type, content, message] of refused) {
+      expect(await failure(service.scheduleMessage('p', '628', type, content, future()))).toEqual([400, message]);
+    }
+    expect(db.scheduledMessage.create).not.toHaveBeenCalled();
+    await service.scheduleMessage('p', '628', 'text', 'hi', future());
+    await service.scheduleMessage('p', '628', 'text', { text: ' ' }, future()); // spaces are text, as in a send's own
+    await service.scheduleMessage('p', '628', 'video', { url: 'https://example.com/a.mp4', caption: 'Look' }, future());
+    await service.scheduleMessage('p', '628', 'audio', { base64: 'T2dnUw==', mimetype: 'audio/ogg' }, future());
+    expect(db.scheduledMessage.create).toHaveBeenCalledTimes(4);
+  });
+
   it("lists a profile's scheduled messages, soonest first, of one status when asked", async () => {
     await service.getScheduledMessages('p');
     await service.getScheduledMessages('p', 'pending');

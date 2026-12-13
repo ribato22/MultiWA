@@ -217,7 +217,8 @@ POST   /api/v1/messages/schedule
 {
   "profileId": "profile-123",
   "to": "628123456789",
-  "text": "Happy Birthday!",
+  "type": "text",
+  "content": "Happy Birthday!",
   "scheduledAt": "2026-02-14T00:00:00Z"
 }
 
