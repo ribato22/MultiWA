@@ -1,7 +1,7 @@
 // MultiWA Gateway - Scheduled Message Cron Job
 // apps/api/src/modules/messages/scheduled-message.cron.ts
 
-import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { prisma } from '@multiwa/database';
 import { SEND_TIMEOUT_MS } from '@multiwa/engine-runtime';
@@ -15,7 +15,6 @@ export class ScheduledMessageCron {
   private readonly logger = new Logger(ScheduledMessageCron.name);
 
   constructor(
-    @Inject(forwardRef(() => MessagesService))
     private readonly messagesService: MessagesService,
   ) {}
 

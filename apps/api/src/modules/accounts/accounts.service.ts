@@ -1,7 +1,7 @@
 // MultiWA Gateway API - Accounts Service
 // apps/api/src/modules/accounts/accounts.service.ts
 
-import { Injectable, NotFoundException, Logger, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
 import { EngineManagerService } from '../profiles/engine-manager.service';
 import { EngineCommandsService } from '../engine-commands/engine-commands.service';
@@ -14,7 +14,6 @@ export class AccountsService {
   private readonly logger = new Logger(AccountsService.name);
 
   constructor(
-    @Inject(forwardRef(() => EngineManagerService))
     private readonly engineManager: EngineManagerService,
     private readonly engineCommands: EngineCommandsService,
     private readonly profiles: ProfilesService,

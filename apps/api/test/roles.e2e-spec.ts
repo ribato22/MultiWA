@@ -14,7 +14,7 @@ import { configureApp } from '../src/app.factory';
 import { EngineManagerService } from '../src/modules/profiles/engine-manager.service';
 import { EventsGateway } from '../src/modules/events/events.gateway';
 
-const engineStub = { onModuleInit: () => undefined, onModuleDestroy: () => undefined, getEngine: () => null, getStatus: () => 'DISCONNECTED' };
+const engineStub = { onModuleInit: () => undefined, onModuleDestroy: () => undefined, getEngine: () => null, getStatus: () => 'DISCONNECTED', useAutomation: () => undefined, useGatedText: () => undefined };
 
 type Session = { token: string; user: { id: string; organizationId: string } };
 

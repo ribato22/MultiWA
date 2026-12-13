@@ -32,7 +32,8 @@ function makeService() {
   const ruleEngine = { processMessage: vi.fn().mockResolvedValue([]) };
   const notifications = { createForOrg: vi.fn() };
   const eventEmitter = { emit: vi.fn() };
-  const service = new EngineManagerService(realtime as any, ruleEngine as any, notifications as any, eventEmitter as any, {} as any);
+  const service = new EngineManagerService(realtime as any, notifications as any, eventEmitter as any);
+  service.useAutomation(ruleEngine.processMessage);
 
   const engine = { resolveIdentity: vi.fn(), markAsRead: vi.fn(), getGroupInfo: vi.fn() };
   (service as any).engines = new Map([[PROFILE, { engine, profileId: PROFILE, status: 'connected' }]]);
@@ -264,8 +265,17 @@ describe('EngineManagerService.handleInboundMessage (characterization)', () => {
 describe("EngineManagerService's bindings to the API", () => {
   it("sends an organization's notifications through NotificationsService", async () => {
     const notifications = { createForOrg: vi.fn().mockResolvedValue(undefined) };
-    const service = new EngineManagerService({} as any, {} as any, notifications as any, { emit: vi.fn() } as any, {} as any);
+    const service = new EngineManagerService({} as any, notifications as any, { emit: vi.fn() } as any);
     await (service as any).notifyOrg('o1', 'disconnection', 'Line 1 disconnected', 'Scan the QR again', { profileId: PROFILE });
     expect(notifications.createForOrg).toHaveBeenCalledWith('o1', 'disconnection', 'Line 1 disconnected', 'Scan the QR again', { profileId: PROFILE });
+  });
+
+  // AutomationModule and MessagesModule hand these in; without them the manager fails by name, not with a TypeError.
+  it('names the missing hook when nothing handed in the automations or the send-gated path', async () => {
+    const service = new EngineManagerService({} as any, {} as any, { emit: vi.fn() } as any);
+    await expect((service as any).processAutomation({})).rejects.toThrow('No automation to run: useAutomation was not called');
+    await expect((service as any).sendGatedText({ profileId: PROFILE, to: '6281', text: 'hi' })).rejects.toThrow(
+      'No send-gated path: useGatedText was not called',
+    );
   });
 });

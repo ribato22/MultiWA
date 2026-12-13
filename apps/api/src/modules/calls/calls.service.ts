@@ -19,7 +19,6 @@ import {
   Logger,
   NotFoundException,
   UnprocessableEntityException,
-  forwardRef,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { prisma } from '@multiwa/database';
@@ -97,8 +96,8 @@ export class CallsService {
   private readonly logger = new Logger(CallsService.name);
 
   constructor(
-    @Inject(forwardRef(() => EngineManagerService)) private readonly engineManager: EngineManagerService,
-    @Inject(forwardRef(() => MessagesService)) private readonly messages: MessagesService,
+    private readonly engineManager: EngineManagerService,
+    private readonly messages: MessagesService,
     private readonly engineCommands: EngineCommandsService,
     private readonly eventEmitter: EventEmitter2,
     // The Socket.IO gateway in the API, whichever process hosts the engine (the same alias the engine manager injects).
