@@ -16,7 +16,7 @@ import {
   storeOutgoingMessage,
   type OutboundSendJob,
 } from '@multiwa/engine-runtime';
-import { isWhatsAppRecipient, normalizePhone } from '@multiwa/core';
+import { isWhatsAppRecipient, normalizePhone, REALTIME_EMITTER, type RealtimeEmitter } from '@multiwa/core';
 import { EngineManagerService } from './engine-manager.service';
 
 @Injectable()
@@ -26,6 +26,7 @@ export class WorkerMessagesService {
     private readonly engineManager: EngineManagerService,
     private readonly sendGate: SendGateService,
     private readonly eventEmitter: EventEmitter2,
+    @Inject(REALTIME_EMITTER) private readonly realtime: RealtimeEmitter,
   ) {}
 
   // --- send* wrappers (used by the rule engine for automation replies) ---
@@ -64,7 +65,7 @@ export class WorkerMessagesService {
     // @multiwa/engine-runtime's sendNow, which the API runs too. A message it did not send is already failed and
     // logged; the worker has no HTTP layer, so it answers { success: false }.
     const outcome = await sendNow(
-      { engines: this.engineManager, sendGate: this.sendGate, events: this.eventEmitter },
+      { engines: this.engineManager, sendGate: this.sendGate, events: this.eventEmitter, realtime: this.realtime },
       { messageDbId: message.id, profileId, conversationId: conversation.id, jid, type, content, quotedMessageId, isCold },
     );
     if (outcome.sent) {
@@ -75,7 +76,7 @@ export class WorkerMessagesService {
 
   // A queued send (the outbound-send worker): @multiwa/engine-runtime's deliverQueuedSend, which the API runs too.
   async deliverQueued(data: OutboundSendJob, isLastAttempt: boolean): Promise<void> {
-    await deliverQueuedSend({ engines: this.engineManager, sendGate: this.sendGate, events: this.eventEmitter }, data, isLastAttempt);
+    await deliverQueuedSend({ engines: this.engineManager, sendGate: this.sendGate, events: this.eventEmitter, realtime: this.realtime }, data, isLastAttempt);
   }
 
   // Recipient is validated in queueMessage (the only caller) via isWhatsAppRecipient.

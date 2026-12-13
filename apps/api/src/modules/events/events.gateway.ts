@@ -525,6 +525,11 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect, 
     this.server.to(this.profileRoom(profileId, 'messages')).emit('message:ack', { profileId, messageId, status });
   }
 
+  /** An outgoing message whose send settled (sent or failed), whatever sent it: the stored message. */
+  emitOutgoingMessage(profileId: string, message: any) {
+    this.server.to(this.profileRoom(profileId, 'messages')).emit('message:outgoing', { message });
+  }
+
   // Emit a call change (ringing, rejected, ended, follow-up/assignee updated)
   /** A conversation's team-inbox fields changed (status, snooze, assignee): to the profile's chat lists. */
   emitConversationUpdate(profileId: string, conversation: Record<string, unknown>) {

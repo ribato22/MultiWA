@@ -13,7 +13,7 @@ vi.mock('@multiwa/database', () => ({
   prisma: {
     profile: { findUnique: vi.fn() },
     conversation: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
-    message: { create: vi.fn(), update: vi.fn() },
+    message: { create: vi.fn(), update: vi.fn(), findUnique: vi.fn() },
     $executeRaw: vi.fn(),
     scheduledMessage: { findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
   },
@@ -45,14 +45,16 @@ function makeService() {
   const sendGate = { executeWithGate: vi.fn() };
   const eventEmitter = { emit: vi.fn() };
   const outboundQueue = { add: vi.fn() };
+  const realtime = { emitOutgoingMessage: vi.fn() };
   const svc = new MessagesService(
     engineManager as any,
     sendGate as any,
     eventEmitter as any,
     outboundQueue as any,
     {} as any, // engineCommands
+    realtime as any,
   );
-  return { svc, engineManager, sendGate, eventEmitter, outboundQueue };
+  return { svc, engineManager, sendGate, eventEmitter, outboundQueue, realtime };
 }
 
 beforeEach(() => {
@@ -63,6 +65,7 @@ beforeEach(() => {
   vi.mocked(prisma.conversation.update).mockReset().mockResolvedValue({} as any);
   vi.mocked(prisma.message.create).mockReset().mockResolvedValue({ id: 'm1' } as any);
   vi.mocked(prisma.message.update).mockReset().mockResolvedValue({} as any);
+  vi.mocked(prisma.message.findUnique).mockReset().mockResolvedValue({ id: 'm1', status: 'failed' } as any);
   vi.mocked(prisma.scheduledMessage.findMany).mockReset();
   vi.mocked(prisma.scheduledMessage.update).mockReset().mockResolvedValue({} as any);
   // The cron claims each row before it sends it; here every claim wins.
@@ -125,6 +128,21 @@ describe('MessagesService: send through a disconnected profile (API-hosted synch
     expect(res).toMatchObject({ success: true, messageId: 'm1', status: 'queued' });
     expect(outboundQueue.add).toHaveBeenCalledTimes(1);
     expect(engineManager.getEngine).not.toHaveBeenCalled();
+  });
+
+  it('shows a send it refuses before queueing (a daily limit) in the open chats, failed, as a send at once does', async () => {
+    vi.stubEnv('DURABLE_SEND', 'true');
+    vi.mocked(prisma.profile.findUnique).mockResolvedValue(
+      { id: 'p1', dailyMessageLimit: 5, dailyMessageCount: 5, dailyResetAt: new Date(Date.now() + 3_600_000) } as any,
+    );
+    const failed = { id: 'm1', status: 'failed', metadata: { failure: { code: 'DAILY_LIMIT_REACHED' } } };
+    vi.mocked(prisma.message.findUnique).mockResolvedValue(failed as any);
+    const { svc, outboundQueue, realtime } = makeService();
+
+    await expect(svc.sendText(DTO as any)).rejects.toMatchObject({ status: 429 });
+
+    expect(outboundQueue.add).not.toHaveBeenCalled();
+    expect(realtime.emitOutgoingMessage).toHaveBeenCalledExactlyOnceWith('p1', failed);
   });
 });
 

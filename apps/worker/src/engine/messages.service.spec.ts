@@ -43,8 +43,9 @@ function makeService(engine?: unknown) {
   const engineManager = { getEngine: vi.fn().mockReturnValue(engine) };
   const sendGate = { executeWithGate: vi.fn((_profileId: string, send: () => Promise<unknown>) => send()) };
   const eventEmitter = { emit: vi.fn() };
-  const svc = new WorkerMessagesService(engineManager as any, sendGate as any, eventEmitter as any);
-  return { svc, sendGate, eventEmitter };
+  const realtime = { emitOutgoingMessage: vi.fn() };
+  const svc = new WorkerMessagesService(engineManager as any, sendGate as any, eventEmitter as any, realtime as any);
+  return { svc, sendGate, eventEmitter, realtime };
 }
 
 beforeEach(() => {
@@ -151,7 +152,7 @@ describe('WorkerMessagesService.deliverQueued: a send that timed out', () => {
       executeWithGate: vi.fn().mockRejectedValue(new HttpException({ error: 'SEND_TIMEOUT' }, HttpStatus.GATEWAY_TIMEOUT)),
     };
     const eventEmitter = { emit: vi.fn() };
-    const svc = new WorkerMessagesService({ getEngine: () => ({}) } as any, sendGate as any, eventEmitter as any);
+    const svc = new WorkerMessagesService({ getEngine: () => ({}) } as any, sendGate as any, eventEmitter as any, { emitOutgoingMessage: vi.fn() } as any);
     const job = { messageDbId: 'm1', profileId: 'p1', to: '628123456789@s.whatsapp.net', type: 'text', content: { text: 'x' } };
 
     await expect(svc.deliverQueued(job, false)).resolves.toBeUndefined(); // not the last attempt, still no retry
@@ -173,5 +174,22 @@ describe('WorkerMessagesService.deliverQueued: an engine that answers { success:
     expect(prisma.$executeRaw).toHaveBeenCalledWith(expect.anything(), expect.stringContaining('"reason":"Client not ready"'), 'm1');
     expect(eventEmitter.emit).toHaveBeenCalledWith(AppEvents.MESSAGE.FAILED, expect.objectContaining({ messageId: 'm1', error: 'Client not ready' }));
     expect(eventEmitter.emit).not.toHaveBeenCalledWith(AppEvents.MESSAGE.SENT, expect.anything());
+  });
+});
+
+// The worker's sends (ENGINE_HOST=worker) reach the dashboard through the API's realtime bridge, as the API's do.
+describe('WorkerMessagesService: a send that settled', () => {
+  it('goes to the open chats as message:outgoing, sent or failed', async () => {
+    const sentRow = { id: 'm1', profileId: 'p1', messageId: 'wa-1', status: 'sent' };
+    vi.mocked(prisma.message.update).mockResolvedValue(sentRow as any);
+    const sent = makeService({ sendText: vi.fn().mockResolvedValue({ success: true, messageId: 'wa-1' }) });
+    await sent.svc.sendText(DTO);
+    expect(sent.realtime.emitOutgoingMessage).toHaveBeenCalledExactlyOnceWith('p1', sentRow);
+
+    const failedRow = { id: 'm1', profileId: 'p1', status: 'failed' };
+    vi.mocked(prisma.message.findUnique).mockResolvedValue(failedRow as any);
+    const failed = makeService({ sendText: vi.fn().mockResolvedValue({ success: false, error: 'Client not ready' }) });
+    await failed.svc.sendText(DTO);
+    expect(failed.realtime.emitOutgoingMessage).toHaveBeenCalledExactlyOnceWith('p1', failedRow);
   });
 });

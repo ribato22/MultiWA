@@ -26,7 +26,8 @@ const JOB: OutboundSendJob = { messageDbId: 'm1', profileId: 'p1', to: '628123@s
 function deps(engine: unknown = { sendText: vi.fn().mockResolvedValue({ success: true, messageId: 'wa-1' }) }) {
   const sendGate = { executeWithGate: vi.fn((_profileId: string, send: () => Promise<unknown>) => send()) };
   const events = { emit: vi.fn() };
-  return { engines: { getEngine: vi.fn().mockReturnValue(engine) }, sendGate: sendGate as any, events };
+  const realtime = { emitOutgoingMessage: vi.fn() };
+  return { engines: { getEngine: vi.fn().mockReturnValue(engine) }, sendGate: sendGate as any, events, realtime };
 }
 // The failure markSendFailed writes to the row: the raw UPDATE's parameters carry it as JSON.
 const failureWritten = () => JSON.parse(String(vi.mocked(prisma.$executeRaw).mock.lastCall?.[1])).failure;
@@ -212,3 +213,66 @@ describe('sendNow', () => {
   });
 });
 
+// A send that settled reaches the profile's open chats as message:outgoing, whatever sent it: the dashboard showed what
+// went out only after a reload, and a queued send's Sent mark never moved on.
+describe('a settled send, live in the open chats', () => {
+  const SEND: StoredSend = { messageDbId: 'm1', profileId: 'p1', conversationId: 'c1', jid: JOB.to, type: 'text', content: { text: 'Hi' }, isCold: false };
+  const SENT_ROW = { id: 'm1', profileId: 'p1', conversationId: 'c1', messageId: 'wa-1', direction: 'outgoing', status: 'sent', content: { text: 'Hi' } };
+  let warn: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    vi.mocked(prisma.message.update).mockResolvedValue(SENT_ROW as any);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('a sent message goes out as its stored row, with the WhatsApp id that later acks name', async () => {
+    const now = deps();
+    await sendNow(now, SEND);
+    expect(now.realtime.emitOutgoingMessage).toHaveBeenCalledExactlyOnceWith('p1', SENT_ROW);
+
+    const queued = deps();
+    await deliverQueuedSend(queued, JOB, false);
+    expect(queued.realtime.emitOutgoingMessage).toHaveBeenCalledExactlyOnceWith('p1', SENT_ROW);
+  });
+
+  it('a failed one goes out as its row read again, which says why', async () => {
+    const failed = { ...SENT_ROW, messageId: 'pending_1', status: 'failed', metadata: { failure: { code: 'ENGINE_ERROR', reason: 'client not ready' } } };
+    vi.mocked(prisma.message.findUnique).mockResolvedValue(failed as any);
+    const refused = () => deps({ sendText: vi.fn().mockResolvedValue({ success: false, error: 'client not ready' }) });
+
+    const now = refused();
+    await sendNow(now, SEND);
+    expect(prisma.message.findUnique).toHaveBeenCalledWith({ where: { id: 'm1' } });
+    expect(now.realtime.emitOutgoingMessage).toHaveBeenCalledExactlyOnceWith('p1', failed);
+
+    const queued = refused();
+    await deliverQueuedSend(queued, JOB, false);
+    expect(queued.realtime.emitOutgoingMessage).toHaveBeenCalledExactlyOnceWith('p1', failed);
+  });
+
+  it('a queued send that will be tried again has not settled: it goes out once, when the last attempt fails it', async () => {
+    const d = deps({ sendText: vi.fn().mockRejectedValue(new Error('socket hang up')) });
+    await expect(deliverQueuedSend(d, JOB, false)).rejects.toThrow('socket hang up');
+    expect(d.realtime.emitOutgoingMessage).not.toHaveBeenCalled();
+
+    await deliverQueuedSend(d, JOB, true);
+    expect(d.realtime.emitOutgoingMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('never fails the send: a queued message is not sent again when the live update or its read fails', async () => {
+    const d = deps();
+    d.realtime.emitOutgoingMessage.mockImplementation(() => {
+      throw new Error('socket.io down');
+    });
+    await expect(deliverQueuedSend(d, JOB, false)).resolves.toBeUndefined(); // no throw: BullMQ does not try it again
+    await expect(sendNow(d, SEND)).resolves.toEqual({ sent: true, waMessageId: 'wa-1' });
+    expect(warn).toHaveBeenCalledWith('Message m1 not shown live: socket.io down');
+
+    vi.mocked(prisma.message.findUnique).mockRejectedValue(new Error('db gone'));
+    const refused = deps({ sendText: vi.fn().mockResolvedValue({ success: false, error: 'client not ready' }) });
+    await expect(sendNow(refused, SEND)).resolves.toMatchObject({ sent: false, code: 'ENGINE_ERROR' });
+    expect(warn).toHaveBeenCalledWith('Message m1 not shown live: db gone');
+  });
+});

@@ -35,6 +35,7 @@ function makeBridge() {
     emitConnectionStatus: vi.fn(),
     emitMessage: vi.fn(),
     emitMessageAck: vi.fn(),
+    emitOutgoingMessage: vi.fn(),
     emitCallUpdate: vi.fn(),
   };
   const config = { get: vi.fn() };
@@ -67,6 +68,12 @@ describe('RealtimeBridgeService.handle', () => {
   it('re-emits message:ack', () => {
     bridge.svc.handle(JSON.stringify({ type: 'message:ack', profileId: 'p1', payload: { messageId: 'm1', status: 'read' } }));
     expect(bridge.eventsGateway.emitMessageAck).toHaveBeenCalledWith('p1', 'm1', 'read');
+  });
+
+  it('re-emits message:outgoing, the stored message of a send that settled', () => {
+    const payload = { id: 'm2', profileId: 'p1', direction: 'outgoing', messageId: 'wa-2', status: 'sent' };
+    bridge.svc.handle(JSON.stringify({ type: 'message:outgoing', profileId: 'p1', payload }));
+    expect(bridge.eventsGateway.emitOutgoingMessage).toHaveBeenCalledWith('p1', payload);
   });
 
   it('re-emits call:update', () => {

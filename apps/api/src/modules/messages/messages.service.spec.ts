@@ -27,6 +27,7 @@ function makeService(): MessagesService {
     {} as any, // eventEmitter
     {} as any, // outboundQueue
     {} as any, // engineCommands
+    {} as any, // realtime
   );
 }
 
@@ -77,7 +78,7 @@ describe('MessagesService', () => {
 
     it('goes to the number with DEFAULT_COUNTRY_CODE in place of its 0, 62 when unset', async () => {
       const engine = { sendPresenceUpdate: vi.fn() };
-      const svc = new MessagesService({ getEngine: () => engine } as any, {} as any, {} as any, {} as any, {} as any);
+      const svc = new MessagesService({ getEngine: () => engine } as any, {} as any, {} as any, {} as any, {} as any, {} as any);
       expect(await svc.sendTyping('p', '0812-3456-7890')).toMatchObject({ to: '6281234567890@s.whatsapp.net' });
       vi.stubEnv('DEFAULT_COUNTRY_CODE', '60');
       expect(await svc.sendTyping('p', '012-345 6789')).toMatchObject({ to: '60123456789@s.whatsapp.net' });
@@ -344,7 +345,7 @@ describe('MessagesService: typing, read receipts and delete for everyone', () =>
   beforeEach(() => {
     vi.clearAllMocks();
     getEngine = vi.fn().mockReturnValue(engine);
-    service = new MessagesService({ getEngine } as any, {} as any, {} as any, {} as any, commands as any);
+    service = new MessagesService({ getEngine } as any, {} as any, {} as any, {} as any, commands as any, {} as any);
     db.message.findFirst.mockReset().mockResolvedValue({ id: 'm1' } as never);
     db.message.update.mockReset().mockResolvedValue({} as never);
   });
@@ -407,7 +408,7 @@ describe('MessagesService.loadOlderMessages', () => {
 
   beforeEach(() => {
     engine = { isReady: vi.fn().mockReturnValue(true), fetchChatMessages: vi.fn().mockResolvedValue([]) };
-    service = new MessagesService({ getEngine: () => engine } as any, {} as any, {} as any, {} as any, {} as any);
+    service = new MessagesService({ getEngine: () => engine } as any, {} as any, {} as any, {} as any, {} as any, {} as any);
     db.conversation.findUnique.mockReset().mockResolvedValue(CHAT as never);
     db.profile.findUnique.mockReset().mockResolvedValue({ phoneNumber: '+62 811-000-999' } as never);
     db.message.findFirst.mockReset().mockResolvedValue(null as never);

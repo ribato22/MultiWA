@@ -1,6 +1,7 @@
 // apps/api/src/modules/messages/messages.module.ts
 import { Module, OnModuleDestroy, Inject, forwardRef } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { REALTIME_EMITTER } from '@multiwa/core';
 import { Queue } from 'bullmq';
 import IORedis from 'ioredis';
 import { MessagesController } from './messages.controller';
@@ -13,6 +14,7 @@ import { DailyResetCron } from './daily-reset.cron';
 import { OutboundSendConsumer } from './outbound-send.consumer';
 import { OUTBOUND_SEND_QUEUE } from './outbound-send';
 import { ProfilesModule } from '../profiles/profiles.module';
+import { EventsGateway } from '../events/events.gateway';
 
 @Module({
   imports: [forwardRef(() => ProfilesModule)],
@@ -25,6 +27,8 @@ import { ProfilesModule } from '../profiles/profiles.module';
     SendGateService,
     DailyResetCron,
     OutboundSendConsumer,
+    // A settled send goes live through Socket.IO; EventsGateway (global) is the API's RealtimeEmitter.
+    { provide: REALTIME_EMITTER, useExisting: EventsGateway },
     {
       // Producer queue for the durable outbound-send path (consumed in-process by
       // OutboundSendConsumer). Raw bullmq so the format matches the consumer.

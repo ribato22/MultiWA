@@ -53,6 +53,7 @@ describe('RealtimePublisherService', () => {
     publisher.emitConnectionStatus('p1', 'CONNECTED', '6281234567890');
     publisher.emitMessage('p1', { id: 'm1', body: 'hi' });
     publisher.emitMessageAck('p1', 'm1', 'read');
+    publisher.emitOutgoingMessage('p1', { id: 'm2', status: 'sent' });
     publisher.emitCallUpdate('p1', { id: 'c1', status: 'ringing' });
 
     expect(published()).toEqual([
@@ -60,6 +61,7 @@ describe('RealtimePublisherService', () => {
       [REALTIME_CHANNEL, { type: 'connection:status', profileId: 'p1', payload: { status: 'CONNECTED', phoneOrReason: '6281234567890' } }],
       [REALTIME_CHANNEL, { type: 'message', profileId: 'p1', payload: { id: 'm1', body: 'hi' } }],
       [REALTIME_CHANNEL, { type: 'message:ack', profileId: 'p1', payload: { messageId: 'm1', status: 'read' } }],
+      [REALTIME_CHANNEL, { type: 'message:outgoing', profileId: 'p1', payload: { id: 'm2', status: 'sent' } }],
       [REALTIME_CHANNEL, { type: 'call:update', profileId: 'p1', payload: { id: 'c1', status: 'ringing' } }],
     ]);
   });

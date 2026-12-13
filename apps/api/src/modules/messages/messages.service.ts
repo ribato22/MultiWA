@@ -30,9 +30,10 @@ import {
   sendFailure,
   deliverQueuedSend,
   sendNow,
+  showOutgoing,
   storeOutgoingMessage,
 } from '@multiwa/engine-runtime';
-import { isWhatsAppRecipient, normalizePhone } from '@multiwa/core';
+import { isWhatsAppRecipient, normalizePhone, REALTIME_EMITTER, type RealtimeEmitter } from '@multiwa/core';
 import {
   OUTBOUND_SEND_QUEUE,
   OUTBOUND_SEND_MAX_ATTEMPTS,
@@ -69,6 +70,9 @@ export class MessagesService {
     // Engine commands client — drives worker-hosted engine ops (presence/read/
     // delete) when ENGINE_HOST=worker; idle when ENGINE_HOST=api.
     private readonly engineCommands: EngineCommandsService,
+    // Where a settled send goes live (EventsGateway): the dashboard shows what went out, whatever sent it.
+    @Inject(REALTIME_EMITTER)
+    private readonly realtime: RealtimeEmitter,
   ) {}
   // Send text message
   async sendText(dto: SendTextDto) {
@@ -237,6 +241,7 @@ export class MessagesService {
       // Cold circuit breaker: reject synchronously while open.
       if (isCold && isColdCircuitBlocking((profile as any).coldCircuitState, (profile as any).coldCircuitOpenedAt, now)) {
         await markSendFailed(message.id, sendFailure('COLD_CIRCUIT_OPEN'));
+        await showOutgoing(this.realtime, profileId, message.id);
         throw reportSendGateRejection(
           new HttpException(
             { error: 'COLD_CIRCUIT_OPEN', lane: 'cold', retryAt: new Date(((profile as any).coldCircuitOpenedAt?.getTime() ?? now.getTime()) + COLD_CIRCUIT_COOLDOWN_MS) },
@@ -248,6 +253,7 @@ export class MessagesService {
       const laneCount = isCold ? (profile.coldMessageCount ?? 0) : (profile.dailyMessageCount ?? 0);
       if (laneCap != null && !resetDue && laneCount >= laneCap) {
         await markSendFailed(message.id, sendFailure(isCold ? 'COLD_DAILY_LIMIT_REACHED' : 'DAILY_LIMIT_REACHED'));
+        await showOutgoing(this.realtime, profileId, message.id);
         throw reportSendGateRejection(
           new HttpException(
             {
@@ -283,7 +289,7 @@ export class MessagesService {
     // API-hosted synchronous send (ENGINE_HOST=api, DURABLE_SEND off): @multiwa/engine-runtime's sendNow, which the
     // worker runs for its automation replies. A message it did not send is already failed and logged; this answers.
     const outcome = await sendNow(
-      { engines: this.engineManager, sendGate: this.sendGate, events: this.eventEmitter },
+      { engines: this.engineManager, sendGate: this.sendGate, events: this.eventEmitter, realtime: this.realtime },
       { messageDbId: message.id, profileId, conversationId: conversation.id, jid, type, content, quotedMessageId, isCold },
     );
     if (outcome.sent) {
@@ -311,7 +317,7 @@ export class MessagesService {
    * path does: @multiwa/engine-runtime's deliverQueuedSend, which the worker runs too.
    */
   async deliverQueued(data: OutboundSendJob, isLastAttempt: boolean): Promise<void> {
-    await deliverQueuedSend({ engines: this.engineManager, sendGate: this.sendGate, events: this.eventEmitter }, data, isLastAttempt);
+    await deliverQueuedSend({ engines: this.engineManager, sendGate: this.sendGate, events: this.eventEmitter, realtime: this.realtime }, data, isLastAttempt);
   }
 
   // Normalize phone to JID

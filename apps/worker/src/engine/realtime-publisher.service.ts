@@ -43,6 +43,9 @@ export class RealtimePublisherService implements RealtimeEmitter, OnModuleInit, 
   emitMessageAck(profileId: string, messageId: string, status: string): void {
     this.send({ type: 'message:ack', profileId, payload: { messageId, status } });
   }
+  emitOutgoingMessage(profileId: string, message: any): void {
+    this.send({ type: 'message:outgoing', profileId, payload: message });
+  }
   emitCallUpdate(profileId: string, call: Record<string, unknown>): void {
     this.send({ type: 'call:update', profileId, payload: call });
   }

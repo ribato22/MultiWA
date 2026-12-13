@@ -61,7 +61,7 @@ interface Message {
   content: any;
   type: string;
   direction: 'incoming' | 'outgoing';
-  status: 'pending' | 'sent' | 'delivered' | 'read' | 'failed' | 'received';
+  status: 'pending' | 'queued' | 'sent' | 'delivered' | 'read' | 'failed' | 'received';
   timestamp: string;
   senderName?: string;
   /** Why a failed message was not sent (metadata.failure on the API's message). */
@@ -183,6 +183,8 @@ const MessageStatus = ({ status }: { status: string }) => {
   switch (status) {
     case 'pending':
       return <Clock className="w-3.5 h-3.5 text-muted-foreground" aria-label="Pending" />;
+    case 'queued':
+      return <Clock className="w-3.5 h-3.5 text-muted-foreground" aria-label="Queued" />;
     case 'sent':
       return <Check className="w-3.5 h-3.5 text-muted-foreground" aria-label="Sent" />;
     case 'delivered':
@@ -195,6 +197,22 @@ const MessageStatus = ({ status }: { status: string }) => {
       return null;
   }
 };
+
+/**
+ * A settled outgoing message (message:outgoing) into the open chat: it replaces its own row, or else this tab's
+ * optimistic row of the same send, whose answer it can beat, or else joins the end.
+ */
+const placeOutgoing = (prev: Message[], msg: Message): Message[] => {
+  let i = prev.findIndex(m => m.id === msg.id);
+  if (i < 0) i = prev.findIndex(m => m.id.startsWith('temp-') && m.type === msg.type && (msg.type !== 'text' || m.content?.text === msg.content?.text));
+  return i < 0 ? [...prev, msg] : prev.map((m, j) => (j === i ? msg : m));
+};
+
+/** This tab's optimistic row, settled by its send's answer; dropped when the send's own row came first (message:outgoing). */
+const settleOwn = (prev: Message[], tempId: string, patch: Partial<Message>): Message[] =>
+  patch.id && patch.id !== tempId && prev.some(m => m.id === patch.id)
+    ? prev.filter(m => m.id !== tempId)
+    : prev.map(m => (m.id === tempId ? { ...m, ...patch } : m));
 
 /** A chat's number or group id: a number's chat was stored under @c.us before, and under @s.whatsapp.net since. */
 const jidKey = (jid: string) => jid?.replace(/@(s\.whatsapp\.net|c\.us|g\.us)$/, '') || jid;
@@ -367,6 +385,13 @@ export default function ChatPage() {
           return msg;
         }));
       }
+    });
+
+    // What went out to the open chat, whatever sent it (this tab, another agent, the API, an automation), once its send
+    // settled: sent, with the WhatsApp id later acks name, or failed, with why.
+    socket.on('message:outgoing', ({ message }: { message: Message & { profileId?: string } }) => {
+      if (message?.profileId !== selectedProfile || message.conversationId !== openConversationId.current) return;
+      setMessages(prev => placeOutgoing(prev, message));
     });
 
     // A call of the open chat changes (it ends, is rejected...): its row follows. Rows are not added here: the load has them.
@@ -637,15 +662,15 @@ export default function ChatPage() {
 
       // A send the engine refused still answers 200, with { success: false, error }.
       if (res.data && res.data.success !== false) {
-        // Update message with real data including WhatsApp messageId for ack matching
-        setMessages(prev => prev.map(m => 
-          m.id === tempId ? { ...m, id: res.data.messageId || tempId, messageId: res.data.waMessageId, status: 'sent' } : m
-        ));
+        // The WhatsApp id is what acks name. A queued send gets it once it goes out (message:outgoing).
+        setMessages(prev => settleOwn(prev, tempId, {
+          id: res.data.messageId || tempId,
+          messageId: res.data.waMessageId,
+          status: res.data.status === 'queued' ? 'queued' : 'sent',
+        }));
       } else {
         const reason: string = res.data?.error || res.error || 'The message was not sent';
-        setMessages(prev => prev.map(m => 
-          m.id === tempId ? { ...m, id: res.data?.messageId || tempId, status: 'failed', metadata: { failure: { reason } } } : m
-        ));
+        setMessages(prev => settleOwn(prev, tempId, { id: res.data?.messageId || tempId, status: 'failed', metadata: { failure: { reason } } }));
         toast({ title: 'Failed to send message', description: reason, variant: 'destructive' });
       }
     } catch (error) {
@@ -708,11 +733,12 @@ export default function ChatPage() {
       if (!res.data || res.data.success === false) {
         throw new Error(res.data?.error || res.error || 'The message was not sent');
       }
-      setMessages(prev => prev.map(m =>
-        m.id === tempId
-          ? { ...m, id: res.data.messageId || tempId, messageId: res.data.waMessageId, status: 'sent', content: { ...m.content, url: mediaUrl, text: undefined } }
-          : m
-      ));
+      setMessages(prev => settleOwn(prev, tempId, {
+        id: res.data.messageId || tempId,
+        messageId: res.data.waMessageId,
+        status: res.data.status === 'queued' ? 'queued' : 'sent',
+        content: { filename: file.name, url: mediaUrl },
+      }));
       toast({ title: `${msgType.charAt(0).toUpperCase() + msgType.slice(1)} sent` });
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'The message was not sent';
