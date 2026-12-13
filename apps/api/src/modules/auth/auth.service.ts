@@ -261,20 +261,11 @@ export class AuthService {
   }
 
   /**
-   * Logout — revoke the current access session AND the user's refresh tokens, so
-   * a logged-out client cannot mint new access tokens via /auth/refresh.
+   * Signs this device out: its session, the access tokens it refreshed before, and its refresh tokens, so it cannot mint
+   * new access tokens through /auth/refresh. The user's other devices stay signed in.
    */
   async logout(accessToken: string): Promise<void> {
     await this.sessionsService.removeSessionByToken(accessToken);
-    // decode (unverified) is enough — the caller was already authenticated to
-    // reach logout; a garbage token decodes to null and no-ops.
-    const payload = this.jwtService.decode(accessToken) as { sub?: string } | null;
-    if (payload?.sub) {
-      await prisma.refreshToken.updateMany({
-        where: { userId: payload.sub, revokedAt: null },
-        data: { revokedAt: new Date() },
-      });
-    }
   }
 
   async getProfile(userId: string) {
@@ -314,11 +305,10 @@ export class AuthService {
     return user.preferences || {};
   }
 
+  /** Merges the keys given into the stored preferences, in one statement: a key left out keeps its value (it was reset). */
   async updatePreferences(userId: string, preferences: Record<string, any>) {
-    await prisma.user.update({
-      where: { id: userId },
-      data: { preferences },
-    });
+    const rows = await prisma.$queryRaw<{ id: string }[]>`UPDATE users SET preferences = (CASE WHEN jsonb_typeof(preferences) = 'object' THEN preferences ELSE '{}'::jsonb END) || ${JSON.stringify(preferences)}::jsonb, "updatedAt" = now() AT TIME ZONE 'UTC' WHERE id = ${userId} RETURNING id`;
+    if (!rows.length) throw new UnauthorizedException('User not found');
     return { success: true };
   }
 

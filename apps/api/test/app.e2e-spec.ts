@@ -329,6 +329,22 @@ describe('API (e2e)', () => {
     });
   });
 
+  // The dashboard saves four of the five preferences; a PATCH replaced them all, and a key it left out was on again.
+  describe('notification preferences', () => {
+    it('a PATCH changes the keys it names, and keeps the others', async () => {
+      const token = await register(app, `preferences_${Date.now()}@test.local`);
+      const patch = (payload: object) =>
+        app.inject({ method: 'PATCH', url: '/api/v1/auth/preferences', headers: { authorization: `Bearer ${token}` }, payload });
+      expect((await patch({ pushNotifications: false, notifyOnConnect: false })).statusCode).toBe(200);
+      expect((await patch({ notifyOnMessage: false, notifyOnConnect: true })).statusCode).toBe(200);
+      expect((await authGet(app, '/api/v1/auth/preferences', token)).json()).toEqual({
+        pushNotifications: false,
+        notifyOnConnect: true,
+        notifyOnMessage: false,
+      });
+    });
+  });
+
   // API-key auth is how bots/integrations authenticate (not JWT). Exercises the
   // JwtOrApiKeyGuard + api-key passport strategy end-to-end.
   describe('API-key authentication', () => {
@@ -497,6 +513,25 @@ describe('API (e2e)', () => {
         headers: { authorization: `Bearer ${token}` },
       });
       expect(after.statusCode).toBe(401);
+    });
+
+    // The guard takes the scheme in any case (RFC 6750); logout stripped only "Bearer ", answered success, and revoked nothing.
+    it('a lowercase "bearer" signs out too, the refresh token with it', async () => {
+      const ip = '10.50.0.3';
+      const reg = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/register',
+        remoteAddress: ip,
+        payload: { email: `lowerlogout_${Date.now()}@test.local`, password: 'password1234!', name: 'L', organizationName: 'L Org' },
+      });
+      const { accessToken, refreshToken } = reg.json();
+      const send = (method: 'GET' | 'POST', url: string) =>
+        app.inject({ method, url: `/api/v1/auth/${url}`, remoteAddress: ip, headers: { authorization: `bearer ${accessToken}` } });
+
+      expect((await send('GET', 'me')).statusCode).toBe(200); // the guard takes it
+      expect([200, 201]).toContain((await send('POST', 'logout')).statusCode);
+      const refresh = await app.inject({ method: 'POST', url: '/api/v1/auth/refresh', remoteAddress: ip, payload: { refreshToken } });
+      expect([(await send('GET', 'me')).statusCode, refresh.statusCode]).toEqual([401, 401]);
     });
   });
 

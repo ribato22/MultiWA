@@ -37,7 +37,7 @@ export default defineConfig({
         'modules/accounts/**': { lines: 98, statements: 98, functions: 96, branches: 95 },
         'modules/api-keys/**': { lines: 88, statements: 88, functions: 62, branches: 93 },
         'modules/audit/**': { lines: 98, statements: 98, functions: 90, branches: 93 },
-        'modules/auth/**': { lines: 82, statements: 82, functions: 68, branches: 85 },
+        'modules/auth/**': { lines: 97, statements: 97, functions: 98, branches: 94 },
         'modules/automation/**': { lines: 98, statements: 98, functions: 95, branches: 94 },
         // Measured again with the specs of the keyword autoreplies and the controller: 99.22, 99.22, 100 (30 of 30), 97.5.
         'modules/autoreply/**': { lines: 97, statements: 97, functions: 96, branches: 96 },

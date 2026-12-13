@@ -66,6 +66,29 @@ describe('TwoFactorService', () => {
     return { secret, backupCodes };
   }
 
+  it('turns 2FA off, with its secret and codes, only while it is on, and for a user that is there', async () => {
+    await turnOn();
+    await service.disableTwoFactor('u1');
+    expect(users.get('u1')).toMatchObject({ twoFactorEnabled: false, twoFactorSecret: null, backupCodes: [] });
+    await expect(service.disableTwoFactor('u1')).rejects.toMatchObject({ status: 400, message: 'Two-factor authentication is not enabled' });
+    await expect(service.disableTwoFactor('u9')).rejects.toMatchObject({ status: 401 });
+  });
+
+  it('refuses a setup, an enabling, a sign-in code or new backup codes out of their turn', async () => {
+    const refusal = (run: Promise<unknown>) => run.then(() => null, (e) => [e.status, e.message]);
+    expect(await refusal(service.enableTwoFactor('u1', '123456'))).toEqual([400, 'Call /auth/2fa/setup first']);
+    expect(await refusal(service.verifyTwoFactor('u1', '123456'))).toEqual([400, 'Two-factor authentication is not enabled']);
+    expect(await refusal(service.regenerateBackupCodes('u1'))).toEqual([400, 'Two-factor authentication is not enabled']);
+    const { secret } = await service.setupTwoFactor('u1');
+    expect(await refusal(service.enableTwoFactor('u1', '000000'))).toEqual([400, 'Invalid verification code. Please try again.']);
+    await service.enableTwoFactor('u1', totp(secret));
+    expect(await refusal(service.setupTwoFactor('u1'))).toEqual([400, 'Two-factor authentication is already enabled']);
+    expect(await refusal(service.enableTwoFactor('u1', totp(secret)))).toEqual([400, 'Two-factor authentication is already enabled']);
+    for (const run of [service.setupTwoFactor('u9'), service.enableTwoFactor('u9', '1'), service.regenerateBackupCodes('u9')]) {
+      expect(await refusal(run)).toEqual([401, 'User not found']);
+    }
+  });
+
   it('stores neither the TOTP secret nor the backup codes as the user sees them', async () => {
     const { secret, backupCodes } = await turnOn();
     const row = users.get('u1')!;

@@ -2,6 +2,7 @@
 // apps/api/src/modules/auth/sessions.service.ts
 
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
 import { prisma } from '@multiwa/database';
 import * as crypto from 'crypto';
 import { EventsGateway } from '../events/events.gateway';
@@ -73,29 +74,6 @@ export class SessionsService {
   }
 
   /**
-   * Validate a session by token.
-   */
-  async validateSession(accessToken: string): Promise<boolean> {
-    const tokenHash = this.hashToken(accessToken);
-
-    const session = await prisma.session.findUnique({
-      where: { tokenHash },
-    });
-
-    if (!session || session.expiresAt < new Date()) {
-      return false;
-    }
-
-    // Update last active time
-    await prisma.session.update({
-      where: { id: session.id },
-      data: { lastActiveAt: new Date() },
-    }).catch(() => {}); // Non-critical update
-
-    return true;
-  }
-
-  /**
    * Get all active sessions for a user.
    */
   async getActiveSessions(userId: string) {
@@ -134,17 +112,24 @@ export class SessionsService {
       throw new NotFoundException('Session not found');
     }
 
-    // The device's whole sign-in goes: its refresh tokens, or it would refresh straight back in, and the access tokens
-    // it refreshed before this one. A session from before families were kept names none, so every refresh token goes.
+    await this.endSignIn(session);
+    this.logger.log(`Session ${sessionId} revoked for user ${userId}`);
+  }
+
+  /**
+   * Ends a device's whole sign-in: its refresh tokens, or it would refresh straight back in, and the access tokens it
+   * refreshed before this one. A session from before families were kept names none, so every refresh token goes.
+   */
+  private async endSignIn(session: { id: string; userId: string; family: string | null; tokenHash: string }): Promise<void> {
+    const { userId, family } = session;
     await prisma.refreshToken.updateMany({
-      where: { userId, revokedAt: null, ...(session.family ? { family: session.family } : {}) },
+      where: { userId, revokedAt: null, ...(family ? { family } : {}) },
       data: { revokedAt: new Date() },
     });
-    const gone = session.family ? await prisma.session.findMany({ where: { userId, family: session.family } }) : [session];
-    if (session.family) await prisma.session.deleteMany({ where: { userId, family: session.family } });
-    else await prisma.session.delete({ where: { id: sessionId } });
+    const gone = family ? await prisma.session.findMany({ where: { userId, family } }) : [session];
+    if (family) await prisma.session.deleteMany({ where: { userId, family } });
+    else await prisma.session.delete({ where: { id: session.id } });
     for (const s of gone) this.gateway.disconnectSession(s.tokenHash);
-    this.logger.log(`Session ${sessionId} revoked for user ${userId}`);
   }
 
   /**
@@ -173,26 +158,31 @@ export class SessionsService {
     return result.count;
   }
 
-  /**
-   * Remove a session by token (on logout).
-   */
+  /** Signs out the device this access token belongs to, as revoking its session does; the user's other devices stay. */
   async removeSessionByToken(accessToken: string): Promise<void> {
-    const tokenHash = this.hashToken(accessToken);
-    await prisma.session.deleteMany({ where: { tokenHash } });
-    this.gateway.disconnectSession(tokenHash);
+    const session = await prisma.session.findUnique({ where: { tokenHash: this.hashToken(accessToken) } });
+    if (session) await this.endSignIn(session);
+  }
+
+  /** Each night at 03:15 server time. Nothing ran the cleanup before, and every sign-in and refresh added rows for good. */
+  @Cron('15 3 * * *')
+  async nightlyCleanup(): Promise<void> {
+    try {
+      await this.cleanupExpiredSessions(new Date());
+    } catch (e) {
+      this.logger.error(`The nightly cleanup of expired sessions failed: ${String((e as Error)?.message ?? e).replace(/[\r\n]/g, '')}`);
+    }
   }
 
   /**
-   * Cleanup expired sessions (called periodically).
+   * Deletes the sessions and the refresh tokens past their expiry, and returns how many. An expired refresh token fails
+   * its signature check before its row is read, so a revoked one no longer needs its row to be told apart.
    */
-  async cleanupExpiredSessions(): Promise<number> {
-    const result = await prisma.session.deleteMany({
-      where: { expiresAt: { lt: new Date() } },
-    });
-    if (result.count > 0) {
-      this.logger.log(`Cleaned up ${result.count} expired sessions`);
-    }
-    return result.count;
+  async cleanupExpiredSessions(now: Date): Promise<{ sessions: number; refreshTokens: number }> {
+    const sessions = (await prisma.session.deleteMany({ where: { expiresAt: { lt: now } } })).count;
+    const refreshTokens = (await prisma.refreshToken.deleteMany({ where: { expiresAt: { lt: now } } })).count;
+    if (sessions || refreshTokens) this.logger.log(`Deleted ${sessions} expired session(s) and ${refreshTokens} expired refresh token(s)`);
+    return { sessions, refreshTokens };
   }
 
   /**
@@ -208,10 +198,11 @@ export class SessionsService {
   private parseUserAgent(ua: string | null): string {
     if (!ua) return 'Unknown Device';
 
-    if (ua.includes('Chrome') && !ua.includes('Edge')) return 'Chrome';
-    if (ua.includes('Firefox')) return 'Firefox';
-    if (ua.includes('Safari') && !ua.includes('Chrome')) return 'Safari';
-    if (ua.includes('Edge')) return 'Edge';
+    // Edge names Chrome too, and says Edg/ (EdgA/, EdgiOS/ on phones); it was shown as Chrome. iOS browsers say CriOS/, FxiOS/.
+    if (/Edg(e|A|iOS)?\//.test(ua)) return 'Edge';
+    if (ua.includes('Chrome') || ua.includes('CriOS')) return 'Chrome';
+    if (ua.includes('Firefox') || ua.includes('FxiOS')) return 'Firefox';
+    if (ua.includes('Safari')) return 'Safari';
     if (ua.includes('Postman')) return 'Postman';
     if (ua.includes('curl')) return 'cURL';
     if (ua.includes('axios') || ua.includes('node-fetch')) return 'API Client';
