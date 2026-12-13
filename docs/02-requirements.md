@@ -30,7 +30,7 @@
 
 ### Development
 - **Docker** 24+ (containerization)
-- **Docker Compose** v2 (orchestration)
+- **Docker Compose** 2.24 or newer (orchestration): the compose files read `.env` with `env_file` and `required: false`, which older versions refuse
 - **Git** (version control)
 
 ---

@@ -6,8 +6,9 @@
  *
  *     <sidebar frontmatter> + docs/<NN-...>.md
  *
- * The one exception is the TypeScript SDK page, whose source is the package's
- * own README (packages/sdk/README.md), so npm and the site show the same text.
+ * The exceptions: the TypeScript SDK page, whose source is the package's own
+ * README (packages/sdk/README.md), so npm and the site show the same text; and
+ * the Monitoring page, docs/monitoring/README.md, next to the files it describes.
  *
  * with the internal `./NN-*.md` cross-links rewritten to paths that resolve
  * within docs-site/docs/ (Docusaurus resolves relative links against the
@@ -68,6 +69,7 @@ const PAGES = [
   { src: '18-configuration-reference.md', dst: 'operations/configuration-reference.md', title: 'Configuration Reference', pos: 3 },
   { src: '19-database-backup.md', dst: 'operations/database-backup.md', title: 'Database Backup', pos: 4 },
   { src: '25-upgrading.md', dst: 'operations/upgrading.md', title: 'Upgrading', pos: 5 },
+  { src: 'monitoring/README.md', dst: 'operations/monitoring.md', title: 'Monitoring', pos: 8 },
   { src: '20-examples.md', dst: 'guides/examples.md', title: 'Examples & Recipes', pos: 1 },
   { src: '21-releasing-and-distribution.md', dst: 'operations/releasing-and-distribution.md', title: 'Releasing & Distribution', pos: 6 },
   { src: '22-air-gapped-deploy.md', dst: 'operations/air-gapped-deploy.md', title: 'Air-gapped Deploy', pos: 7 },
@@ -79,6 +81,21 @@ function frontmatter(p) {
     `custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/${path.posix.join('docs', p.src)}\n---\n\n`;
 }
 
+/**
+ * A page from a folder of docs/ (monitoring/README.md): its `./x` and `../x` links as links from docs/ itself, which the
+ * rules below rewrite. A page of the site stays `./NN-xx.md`; any other file is linked on GitHub.
+ */
+function fromDocsFolder(body, src) {
+  const dir = path.posix.dirname(src);
+  if (dir === '.' || dir.startsWith('..')) return body;
+  return body.replace(/\]\((\.{1,2}\/[^)#\s]+)(#[^)]*)?\)/g, (m, link, hash = '') => {
+    const target = path.posix.normalize(path.posix.join(dir, link));
+    if (target.startsWith('../')) return `](${target}${hash})`;
+    if (PAGES.some((p) => p.src === target)) return `](./${target}${hash})`;
+    return `](../docs/${target}${hash})`;
+  });
+}
+
 /** Rewrite `./NN-xx.md(#anchor)` and `./README.md` links to docs-site links. */
 function rewriteLinks(body, currentDst) {
   const targetFromSrc = (file) => PAGES.find((p) => p.src === file) || null;
@@ -86,6 +103,13 @@ function rewriteLinks(body, currentDst) {
 
   // ./NN-xx.md or NN-xx.md → mapped docs-site page (relative path, Docusaurus-resolvable)
   body = body.replace(/\[([^\]]*)\]\((?:\.\/)?([0-9]{2}-[a-z0-9-]+\.md)(#[^)]*)?\)/g, (m, text, file, hash) => {
+    const target = targetFromSrc(file);
+    if (!target) return m;
+    return `[${text}](<${toRel(target)}${hash ?? ''}>)`;
+  });
+
+  // ./monitoring/README.md → the page made from a source in a folder of docs/
+  body = body.replace(/\[([^\]]*)\]\(\.\/([a-z0-9-]+\/[A-Za-z0-9._-]+\.md)(#[^)]*)?\)/g, (m, text, file, hash) => {
     const target = targetFromSrc(file);
     if (!target) return m;
     return `[${text}](<${toRel(target)}${hash ?? ''}>)`;
@@ -129,7 +153,7 @@ function render(p) {
   }
   // `# 03 - Quick Start` → `# Quick Start`: the number orders the files in docs/; the site's sidebar orders its pages.
   const body = fs.readFileSync(src, 'utf8').replace(/^# [0-9]{2} - /, '# ');
-  return frontmatter(p) + rewriteAlerts(rewriteLinks(body, p.dst));
+  return frontmatter(p) + rewriteAlerts(rewriteLinks(fromDocsFolder(body, p.src), p.dst));
 }
 
 let failures = 0;

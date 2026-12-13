@@ -74,4 +74,4 @@ COMPOSE_FILE=docker-compose.production.yml scripts/restore.sh backups/db-2026121
 
 The restore stops the stack, swaps in the backed-up database, writes the files back and starts the stack again, now on the old images. Everything written to the database since the backup is replaced, including messages received meanwhile. [19 - Database Backup](./19-database-backup.md#restore) has the details.
 
-If the newer release changed no schema (step 4 said `already in sync`), the database does not need restoring. Check out the old release, then run its step 3 again: `pull` and `up -d`, or `up -d --build` for 2.3.0 and older.
+If the newer release changed no schema (step 4 said `No pending migrations to apply`), the database does not need restoring. Check out the old release, then run its step 3 again: `pull` and `up -d`, or `up -d --build` for 2.3.0 and older.
