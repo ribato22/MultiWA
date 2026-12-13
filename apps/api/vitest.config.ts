@@ -56,7 +56,8 @@ export default defineConfig({
         'modules/notifications/**': { lines: 98, statements: 98, functions: 94, branches: 91 },
         'modules/organizations/**': { lines: 57, statements: 57, functions: 80, branches: 94 },
         'modules/profiles/**': { lines: 80, statements: 80, functions: 57, branches: 84 },
-        'modules/settings/**': { lines: 44, statements: 44, functions: 26, branches: 56 },
+        // Measured again with the specs of the S3 and SMTP forms and the controller: 97.66, 97.66, 100 (21 of 21), 82.47.
+        'modules/settings/**': { lines: 96, statements: 96, functions: 95, branches: 80 },
         'modules/statistics/**': { lines: 8, statements: 8, functions: 20, branches: 93 },
         'modules/templates/**': { lines: 12, statements: 12, functions: 8, branches: 50 },
         'modules/uploads/**': { lines: 57, statements: 57, functions: 47, branches: 88 },
