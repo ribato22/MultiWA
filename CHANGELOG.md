@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A webhook update with `null` for a field a webhook always has is a `400`.** `PUT /webhooks/:id` answered a `500` for a `null` `url`, `events` or `enabled`, and stored a `null` `headers`. Each is now a `400`, and the webhook is not changed; a field left out keeps its value.
 - **A realtime message the API cannot pass on no longer stops the API.** With `ENGINE_HOST=worker`, the API passes the worker's realtime events from Redis on to the browsers. A message it could not pass on threw inside the Redis client, and that ended the API process: a JSON `null`, a message without its payload (as from a worker of another version during a deploy), or a socket server that failed. Such a message is now dropped with a warning.
 - **A socket's `Authorization` header is read as the HTTP API reads it.** A header of another scheme, such as `Basic`, was taken as the token, so the handshake failed even with a valid `?token=`.
 - **Saving the notification settings keeps the ones it does not show.** `PATCH /auth/preferences` replaced the stored preferences with the body, so a key left out went back to on: the dashboard saves four of the five, and erased `pushNotifications`, which only the API sets. A key left out now keeps its value.
