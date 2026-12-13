@@ -3,7 +3,7 @@
 
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import {
   Plus,
@@ -131,12 +131,6 @@ export default function AutomationPage() {
     loadUsers();
   }, []);
 
-  useEffect(() => {
-    if (selectedProfile) {
-      loadAutomations();
-    }
-  }, [selectedProfile]);
-
   const loadUsers = async () => {
     const res = await api.getUsers();
     if (res.data) {
@@ -155,14 +149,20 @@ export default function AutomationPage() {
     setLoading(false);
   };
 
-  const loadAutomations = async () => {
+  const loadAutomations = useCallback(async () => {
     setLoading(true);
     const res = await api.getAutomations(selectedProfile);
     if (res.data) {
       setAutomations(res.data);
     }
     setLoading(false);
-  };
+  }, [selectedProfile]);
+
+  useEffect(() => {
+    if (selectedProfile) {
+      loadAutomations();
+    }
+  }, [selectedProfile, loadAutomations]);
 
   const openCreateModal = () => {
     setEditingAutomation(null);

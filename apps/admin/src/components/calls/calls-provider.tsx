@@ -768,7 +768,7 @@ export function CallsProvider({ user, children }: { user: CurrentUser; children:
     void mediaSupported().then((ok) => {
       if (!ok) setAnswerBlocked('This browser cannot answer calls: use a current Chrome, Edge, Firefox or Safari');
     });
-  }, [agent]);
+  }, [agent, answerBlocked]);
 
   const inUse = profilesRing || !!state.active || state.banners.length > 0;
   const value = useMemo<CallsConsole | null>(

@@ -3,7 +3,7 @@
 
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   MessageSquare,
   Users,
@@ -115,11 +115,7 @@ export default function AnalyticsPage() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [automations, setAutomations] = useState<Automation[]>([]);
 
-  useEffect(() => {
-    loadData();
-  }, [selectedProfile]);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
     try {
       const [profilesRes, statsRes] = await Promise.all([
@@ -137,17 +133,17 @@ export default function AnalyticsPage() {
       console.error('Failed to load analytics data:', error);
     }
     setLoading(false);
-  };
+  }, [selectedProfile]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   // Real chart data from API
   const [messageChartData, setMessageChartData] = useState<number[]>([]);
   const [contactGrowthData, setContactGrowthData] = useState<number[]>([]);
 
-  useEffect(() => {
-    loadChartData();
-  }, [dateRange, selectedProfile, profiles]);
-
-  const loadChartData = async () => {
+  const loadChartData = useCallback(async () => {
     try {
       // The number picked, or every number: the API answers for one number at a time.
       const ids = selectedProfile !== 'all' ? [selectedProfile] : profiles.map((p) => p.id);
@@ -170,7 +166,11 @@ export default function AnalyticsPage() {
     } catch (error) {
       console.error('Failed to load chart data:', error);
     }
-  };
+  }, [dateRange, selectedProfile, profiles]);
+
+  useEffect(() => {
+    loadChartData();
+  }, [loadChartData]);
 
   // Automation stats
   const automationStats = useMemo(() => {

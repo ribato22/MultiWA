@@ -62,8 +62,9 @@ export default tseslint.config(
       'no-empty': ['warn', { allowEmptyCatch: true }],
       // A hook called conditionally or in a loop reads another hook's state: a bug, so an error.
       'react-hooks/rules-of-hooks': 'error',
-      // A missing dependency is often deliberate here (run once on mount); a warning until each is reviewed.
-      'react-hooks/exhaustive-deps': 'warn',
+      // An effect reads the values of the render that ran it. One that runs on fewer values than it reads on purpose
+      // (once on mount, or once per chat opened) says why in an eslint-disable-next-line comment.
+      'react-hooks/exhaustive-deps': 'error',
     },
   },
 );

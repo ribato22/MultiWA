@@ -3,7 +3,7 @@
 
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import {
   Plus,
@@ -193,7 +193,7 @@ export default function BroadcastPage() {
     });
 
   // The broadcasts of every number, newest first. If one number's list fails, the list stays as it is.
-  const fetchBroadcasts = async (numbers = profiles) => {
+  const fetchBroadcasts = useCallback(async (numbers = profiles) => {
     if (numbers.length === 0) return;
     try {
       const lists = await Promise.all(numbers.map(async (p) => {
@@ -206,10 +206,11 @@ export default function BroadcastPage() {
     } catch {
       // Keep the list as it is
     }
-  };
+  }, [profiles]);
 
   useEffect(() => {
     fetchData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
   }, []);
 
   // While one is sending, its counts move on the server: the list is read again every 5 seconds.
@@ -218,7 +219,7 @@ export default function BroadcastPage() {
     if (!sendingNow) return;
     const timer = setInterval(() => fetchBroadcasts(), 5000);
     return () => clearInterval(timer);
-  }, [sendingNow]);
+  }, [sendingNow, fetchBroadcasts]);
 
   // Fetch contacts/groups when profile changes
   useEffect(() => {
