@@ -10,8 +10,7 @@ import { validate } from 'class-validator';
 
 vi.mock('@multiwa/database', () => ({ prisma: {} }));
 
-import { resolveOutboundMedia, readCapped, MAX_MEDIA_BYTES, apiBaseUrl } from '@multiwa/engine-runtime';
-import { MessagesService } from './messages.service';
+import { resolveOutboundMedia, readCapped, MAX_MEDIA_BYTES, apiBaseUrl, dispatchToEngine } from '@multiwa/engine-runtime';
 import { SendDocumentDto, SendImageDto } from './dto';
 
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
@@ -141,9 +140,8 @@ describe('a media URL in a send', () => {
 
   it('reaches the engine as bytes, never as a URL', async () => {
     process.env.API_BASE_URL = v4.base;
-    const service = new MessagesService({} as any, {} as any, {} as any, {} as any, {} as any);
     const engine = { sendDocument: vi.fn().mockResolvedValue({ success: true }) };
-    await (service as any).dispatchToEngine(engine, 'document', '628@c.us', { url: `${v4.base}/uploads/file/media/r.pdf`, filename: 'Report.pdf' });
+    await dispatchToEngine(engine, 'document', '628@c.us', { url: `${v4.base}/uploads/file/media/r.pdf`, filename: 'Report.pdf' });
     expect(engine.sendDocument).toHaveBeenCalledWith('628@c.us', { base64: PNG.toString('base64'), mimetype: 'image/png', filename: 'Report.pdf' });
   });
 

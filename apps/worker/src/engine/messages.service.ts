@@ -3,33 +3,25 @@
 //
 // Worker-local message sender: in-process send* (for automation replies) and
 // deliverQueued (for the outbound-send queue). Persist + per-profile send gate +
-// engine dispatch + message.sent/failed bus events. Worker-local copy of the
-// API MessagesService send path; keep in sync.
+// engine dispatch + message.sent/failed bus events. The queued send, the engine
+// dispatch and the failing of a send are engine-runtime's, shared with the API.
 
-import { Injectable, Logger, HttpException, HttpStatus, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { prisma } from '@multiwa/database';
 import {
   SendGateService,
   classifyColdSend,
+  deliverQueuedSend,
+  dispatchToEngine,
+  failSend,
   failureOf,
-  markSendFailed,
   repeatDedupeText,
-  resolveOutboundMedia,
   sendFailure,
-  type SendFailure,
+  type OutboundSendJob,
 } from '@multiwa/engine-runtime';
 import { AppEvents, isWhatsAppRecipient, normalizePhone } from '@multiwa/core';
 import { EngineManagerService } from './engine-manager.service';
-
-export interface OutboundSendJob {
-  messageDbId: string;
-  profileId: string;
-  to: string;
-  type: string;
-  content: any;
-  quotedMessageId?: string;
-}
 
 @Injectable()
 export class WorkerMessagesService {
@@ -106,7 +98,7 @@ export class WorkerMessagesService {
       // believed it was sent. Fail it visibly: row, event, log and the soft failure
       // (the worker has no HTTP layer). Only DB-generated ids reach the log; the
       // recipient and the body never do (CodeQL js/log-injection).
-      await this.markFailed(message.id, profileId, jid, type, sendFailure('PROFILE_DISCONNECTED'), 'Profile not connected');
+      await failSend(this.eventEmitter, message.id, profileId, jid, type, sendFailure('PROFILE_DISCONNECTED'), 'Profile not connected');
       this.logger.warn(`Profile ${profile.id} is not connected; message ${message.id} marked failed`);
       return { success: false, messageId: message.id, conversationId: conversation.id, status: 'failed', error: 'Profile not connected' };
     }
@@ -114,7 +106,7 @@ export class WorkerMessagesService {
     try {
       const result = await this.sendGate.executeWithGate(
         profileId,
-        () => this.dispatchToEngine(engine, type, jid, content, quotedMessageId),
+        () => dispatchToEngine(engine, type, jid, content, quotedMessageId),
         jid,
         isCold,
         repeatDedupeText(type, content),
@@ -124,7 +116,7 @@ export class WorkerMessagesService {
       // as it was and the caller got success: true plus a message.sent event for a
       // message that never went out. Same guard as the api copy.
       if (result && result.success === false) {
-        await this.markFailed(message.id, profileId, jid, type, sendFailure('ENGINE_ERROR', result.error), result.error);
+        await failSend(this.eventEmitter, message.id, profileId, jid, type, sendFailure('ENGINE_ERROR', result.error), result.error);
         this.logger.warn(`Engine reported send failure for ${message.id}: ${result.error}`);
         return { success: false, messageId: message.id, conversationId: conversation.id, status: 'failed', error: result.error || 'Engine send failed' };
       }
@@ -134,7 +126,7 @@ export class WorkerMessagesService {
       this.eventEmitter.emit(AppEvents.MESSAGE.SENT, { profileId, messageId: message.id, waMessageId: result?.messageId, to: jid, type, conversationId: conversation.id });
       return { success: true, messageId: message.id, conversationId: conversation.id, waMessageId: result?.messageId, status: 'sent' };
     } catch (error: any) {
-      await this.markFailed(message.id, profileId, jid, type, failureOf(error), error?.message);
+      await failSend(this.eventEmitter, message.id, profileId, jid, type, failureOf(error), error?.message);
       // The row keeps the code in metadata.failure; the log line keeps the whole
       // send-gate body (DAILY_LIMIT_REACHED, COLD_DAILY_LIMIT_REACHED,
       // COLD_CIRCUIT_OPEN, REPEAT_SUPPRESSED, SEND_TIMEOUT, with its limit, count or
@@ -145,83 +137,9 @@ export class WorkerMessagesService {
     }
   }
 
-  // Deliver a queued outbound send (drained by the outbound-send worker).
+  // A queued send (the outbound-send worker): @multiwa/engine-runtime's deliverQueuedSend, which the API runs too.
   async deliverQueued(data: OutboundSendJob, isLastAttempt: boolean): Promise<void> {
-    const { messageDbId, profileId, to, type, content, quotedMessageId } = data;
-    const engine = this.engineManager.getEngine(profileId);
-    if (!engine) {
-      if (isLastAttempt) {
-        await this.markFailed(messageDbId, profileId, to, type, sendFailure('PROFILE_DISCONNECTED'), 'Profile not connected');
-        return;
-      }
-      throw new Error(`Profile ${profileId} not connected; retrying queued send`);
-    }
-    // Reuse the lane persisted at enqueue so gate governance matches the stored lane.
-    const laneRow = await prisma.message.findUnique({ where: { id: messageDbId }, select: { lane: true } });
-    try {
-      const result = await this.sendGate.executeWithGate(
-        profileId,
-        () => this.dispatchToEngine(engine, type, to, content, quotedMessageId),
-        to,
-        laneRow?.lane === 'cold',
-        repeatDedupeText(type, content),
-      );
-      // The engine reports most failures by returning { success: false }. Fail it
-      // without retry, as the api copy does: the error may be ambiguous.
-      if (result?.success === false) {
-        await this.markFailed(messageDbId, profileId, to, type, sendFailure('ENGINE_ERROR', result.error), result.error);
-        return;
-      }
-      await prisma.message.update({
-        where: { id: messageDbId },
-        data: { ...(result?.messageId ? { messageId: result.messageId } : {}), status: 'sent' },
-      });
-      this.eventEmitter.emit(AppEvents.MESSAGE.SENT, { profileId, messageId: messageDbId, waMessageId: result?.messageId, to, type });
-    } catch (error: any) {
-      if (error instanceof HttpException && error.getStatus?.() === HttpStatus.TOO_MANY_REQUESTS) {
-        await this.markFailed(messageDbId, profileId, to, type, failureOf(error), 'DAILY_LIMIT_REACHED');
-        return;
-      }
-      // A media URL MultiWA refuses (400) is refused again on a retry: fail it now. Same rule as the api copy.
-      if (error instanceof HttpException && error.getStatus?.() === HttpStatus.BAD_REQUEST) {
-        await this.markFailed(messageDbId, profileId, to, type, failureOf(error), error.message);
-        return;
-      }
-      // A timed-out send may still be delivered by the engine, so a retry could send it
-      // twice: fail it without retry (at most once). Same rule as the api copy.
-      if (error instanceof HttpException && error.getStatus?.() === HttpStatus.GATEWAY_TIMEOUT) {
-        await this.markFailed(messageDbId, profileId, to, type, failureOf(error), 'SEND_TIMEOUT');
-        return;
-      }
-      if (isLastAttempt) {
-        await this.markFailed(messageDbId, profileId, to, type, failureOf(error), error?.message);
-        return;
-      }
-      throw error;
-    }
-  }
-
-  /** Fails a send: the row keeps the failure, and message.failed carries the error it always did, and its code. */
-  private async markFailed(messageId: string, profileId: string, to: string, type: string, failure: SendFailure, errorMsg?: string): Promise<void> {
-    await markSendFailed(messageId, failure);
-    this.eventEmitter.emit(AppEvents.MESSAGE.FAILED, { profileId, messageId, to, type, error: errorMsg, code: failure.code });
-  }
-
-  private async dispatchToEngine(engine: any, type: string, jid: string, content: any, quotedMessageId?: string): Promise<any> {
-    // A media URL is downloaded here first, so the engine never fetches a URL itself (outbound-media.ts).
-    const engineContent = ['image', 'video', 'audio', 'document'].includes(type) ? await resolveOutboundMedia(content) : content;
-    switch (type) {
-      case 'text': return engine.sendText(jid, engineContent.text, { quotedMessageId });
-      case 'image': return engine.sendImage(jid, engineContent);
-      case 'video': return engine.sendVideo(jid, engineContent);
-      case 'audio': return engine.sendAudio(jid, engineContent);
-      case 'document': return engine.sendDocument(jid, engineContent);
-      case 'location': return engine.sendLocation(jid, content);
-      case 'contact': return engine.sendContact(jid, content);
-      case 'poll': return engine.sendPoll(jid, content);
-      case 'reaction': return engine.sendReaction(content.messageId, content.emoji);
-      default: return engine.sendText(jid, JSON.stringify(content));
-    }
+    await deliverQueuedSend({ engines: this.engineManager, sendGate: this.sendGate, events: this.eventEmitter }, data, isLastAttempt);
   }
 
   // Recipient is validated in queueMessage (the only caller) via isWhatsAppRecipient.

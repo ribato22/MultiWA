@@ -14,6 +14,7 @@ import {
   useAppLogger,
   SEND_GATE_REJECTIONS,
   sendGateRejections,
+  OUTBOUND_SEND_MAX_ATTEMPTS,
 } from '@multiwa/engine-runtime';
 import { NestFactory } from '@nestjs/core';
 import type { INestApplicationContext } from '@nestjs/common';
@@ -266,11 +267,10 @@ const start = async () => {
 
     // Durable outbound sends drained through the per-profile send gate. Concurrency
     // 1 keeps strict FIFO; per-profile pacing is enforced by the gate itself.
-    const OUTBOUND_ATTEMPTS = 3;
     outboundSendWorker = new Worker(
       'outbound-send',
       async (job) => {
-        const isLastAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? OUTBOUND_ATTEMPTS);
+        const isLastAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? OUTBOUND_SEND_MAX_ATTEMPTS);
         await messages.deliverQueued(job.data, isLastAttempt);
       },
       { connection, concurrency: 1 },
