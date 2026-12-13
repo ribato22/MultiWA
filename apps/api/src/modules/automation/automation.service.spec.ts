@@ -1,7 +1,7 @@
 // AutomationService.reorder. The tenant guard checks the profile named in the body, so every rule the order names
 // must be that profile's: a rule of another profile, or of another organization, is never touched.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { NotFoundException } from '@nestjs/common';
+import { Logger, NotFoundException } from '@nestjs/common';
 
 vi.mock('@multiwa/database', () => ({
   prisma: {
@@ -150,6 +150,16 @@ describe('AutomationService.testRule, the other triggers', () => {
     });
     rule('regex', { pattern: '^order', flags: 'u' });
     expect(await service.testRule('a1', 'Order rice')).toMatchObject({ matches: false, actions: null });
+  });
+
+  it('a regex that runs past the timeout is stopped, and the answer says why', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    rule('regex', { pattern: '.*.*.*=z' }); // safe-regex2 lets it through; 500 characters take seconds
+
+    expect(await service.testRule('a1', 'a'.repeat(500))).toEqual({
+      error: 'The pattern ran longer than 50 ms on this text and was stopped: it can stall the server',
+    });
+    warn.mockRestore();
   });
 
   it('a new contact matches, and a message type is not told by its text', async () => {

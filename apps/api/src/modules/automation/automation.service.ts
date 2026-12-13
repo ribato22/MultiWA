@@ -3,7 +3,7 @@
 
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
-import { MAX_TENANT_REGEX_INPUT, matchedKeyword, tenantRegex, unsafePatternReason } from '@multiwa/engine-runtime';
+import { matchedKeyword, matchTenantRegex, TENANT_REGEX_TIMEOUT_MS, unsafePatternReason } from '@multiwa/engine-runtime';
 import { CreateAutomationDto, UpdateAutomationDto } from './dto';
 
 /**
@@ -126,7 +126,10 @@ export class AutomationService {
         // The rule engine's own test: a pattern that is not safe to run matches nothing there, so it is not run here.
         const reason = unsafePatternReason(config.pattern, config.flags || 'i');
         if (reason) return { error: reason };
-        const regexMatch = message.slice(0, MAX_TENANT_REGEX_INPUT).match(tenantRegex(config.pattern, config.flags || 'i')!);
+        const regexMatch = matchTenantRegex(config.pattern, config.flags || 'i', message);
+        if (regexMatch === 'timeout') {
+          return { error: `The pattern ran longer than ${TENANT_REGEX_TIMEOUT_MS} ms on this text and was stopped: it can stall the server` };
+        }
         if (regexMatch) {
           matches = true;
           matchDetails.match = regexMatch[0];
