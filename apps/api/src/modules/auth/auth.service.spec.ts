@@ -4,6 +4,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { UnauthorizedException, ConflictException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
+import { createHash, pbkdf2Sync } from 'node:crypto';
+
+// Real bcrypt at its lowest cost, whatever cost is asked: a sign-up took a real cost-12 hash and timed out under load.
+// The cost the service asks for is checked in changePassword below.
+vi.mock('bcrypt', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('bcrypt')>();
+  return { ...actual, hash: vi.fn((data: string, rounds: number) => actual.hash(data, Math.min(rounds, 4))) };
+});
 
 // Mock Prisma — factory creates fresh mock functions
 vi.mock('@multiwa/database', () => ({
@@ -33,6 +41,7 @@ vi.mock('@multiwa/database', () => ({
     },
     $transaction: vi.fn(),
     $executeRaw: vi.fn(),
+    $queryRaw: vi.fn(),
   },
 }));
 
@@ -89,6 +98,8 @@ describe('AuthService', () => {
     // A transaction's callback runs on the mocked client.
     vi.mocked(prisma.$transaction as any).mockReset().mockImplementation((fn: (tx: typeof prisma) => unknown) => fn(prisma));
     vi.mocked(prisma.$executeRaw).mockReset().mockResolvedValue(1);
+    vi.mocked(prisma.$queryRaw).mockReset();
+    vi.mocked(bcrypt.hash).mockClear();
 
     mockJwtService.sign.mockReset().mockReturnValue('mock-token');
     mockJwtService.verify.mockReset();
@@ -327,6 +338,13 @@ describe('AuthService', () => {
           data: expect.objectContaining({ passwordHash: expect.any(String) }),
         }),
       );
+      expect(bcrypt.hash).toHaveBeenCalledWith('newpassword123', 12);
+    });
+
+    it('401 for a user that is gone', async () => {
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(null);
+      await expect(authService.changePassword('u9', 'oldpassword', 'newpassword123')).rejects.toThrow(UnauthorizedException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
     });
   });
 
@@ -355,6 +373,19 @@ describe('AuthService', () => {
       expect(profile).not.toHaveProperty('passwordHash');
       expect(profile).not.toHaveProperty('twoFactorSecret');
       expect(profile).toHaveProperty('email', 'test@test.com');
+    });
+
+    it('counts the backup codes left while 2FA is on, never the codes themselves', async () => {
+      const user = { id: 'u1', passwordHash: 'h', twoFactorSecret: 's', organization: { id: 'org-1' } };
+      vi.mocked(prisma.user.findUnique)
+        .mockResolvedValueOnce({ ...user, twoFactorEnabled: true, backupCodes: ['a', 'b', 'c'] } as any)
+        .mockResolvedValueOnce({ ...user, twoFactorEnabled: true, backupCodes: null } as any)
+        .mockResolvedValueOnce({ ...user, twoFactorEnabled: false, backupCodes: ['a'] } as any);
+      const on = await authService.getProfile('u1');
+      expect(on.backupCodesRemaining).toBe(3);
+      expect(on).not.toHaveProperty('backupCodes');
+      expect((await authService.getProfile('u1')).backupCodesRemaining).toBe(0);
+      expect((await authService.getProfile('u1')).backupCodesRemaining).toBe(0);
     });
 
     it("getProfile says whether the caller is the server's owner, for the dashboard's server settings", async () => {
@@ -394,6 +425,150 @@ describe('AuthService', () => {
       await expect(authService.deleteAccount('u1', 'pw')).resolves.toEqual({ success: true });
       expect(assertServerOwnerMayLeave).toHaveBeenCalledWith(expect.objectContaining({ role: 'owner', organizationId: 'org-1' }));
       expect(prisma.organization.delete).toHaveBeenCalledWith({ where: { id: 'org-1' } });
+    });
+
+    it("deletes a member's own account alone, after their password; 401 for a user that is gone", async () => {
+      const member = { id: 'u2', role: 'member', organizationId: 'org-1', passwordHash: await bcrypt.hash('pw', 4) };
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(null).mockResolvedValueOnce(member as any).mockResolvedValueOnce(member as any);
+      await expect(authService.deleteAccount('u9', 'pw')).rejects.toThrow(UnauthorizedException);
+      await expect(authService.deleteAccount('u2', 'wrong')).rejects.toThrow('Password is incorrect');
+      expect(prisma.user.delete).not.toHaveBeenCalled();
+      await expect(authService.deleteAccount('u2', 'pw')).resolves.toEqual({ success: true });
+      expect(prisma.user.delete).toHaveBeenCalledWith({ where: { id: 'u2' } });
+      expect(prisma.organization.delete).not.toHaveBeenCalled();
+    });
+  });
+
+  // ──────────── loginWith2FA ────────────
+  describe('loginWith2FA', () => {
+    it.each([
+      ['no user', { typ: '2fa', jti: 'j-no-user' }],
+      ['no id of its own', { typ: '2fa', sub: 'u1' }],
+      ['another kind of token', { typ: 'access', sub: 'u1', jti: 'j-access' }],
+    ])('a token with %s asks to sign in again, and checks no code', async (_kind, pending) => {
+      mockJwtService.verify.mockReturnValueOnce(pending);
+      await expect(authService.loginWith2FA('t', '123456')).rejects.toThrow('Sign-in expired: enter your email and password again');
+      expect(mockTwoFactorService.verifyTwoFactor).not.toHaveBeenCalled();
+    });
+
+    it('a user deleted since the password step is not signed in', async () => {
+      mockJwtService.verify.mockReturnValueOnce({ typ: '2fa', sub: 'u-gone', jti: 'j-gone', exp: Math.floor(Date.now() / 1000) + 300 });
+      mockTwoFactorService.verifyTwoFactor.mockResolvedValueOnce(true);
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(null);
+      await expect(authService.loginWith2FA('t', '123456')).rejects.toThrow('User not found');
+      expect(mockTwoFactorService.verifyTwoFactor).toHaveBeenCalledWith('u-gone', '123456');
+      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(mockSessionsService.createSession).not.toHaveBeenCalled();
+    });
+  });
+
+  // ──────────── refreshToken ────────────
+  describe('refreshToken', () => {
+    const tokenRow = (over: Record<string, unknown> = {}) =>
+      ({ id: 'rt-1', family: 'fam-1', userId: 'u1', revokedAt: null, expiresAt: new Date(Date.now() + 60_000), ipAddress: '203.0.113.7', userAgent: 'Firefox', ...over }) as any;
+    const familyRevoked = { where: { family: 'fam-1', revokedAt: null }, data: { revokedAt: expect.any(Date) } };
+    beforeEach(() => mockJwtService.verify.mockReturnValue({ sub: 'u1' }));
+
+    it('refuses a token the refresh secret did not sign, before reading the store', async () => {
+      mockJwtService.verify.mockImplementationOnce(() => {
+        throw new Error('invalid signature');
+      });
+      await expect(authService.refreshToken('forged')).rejects.toThrow('Invalid refresh token');
+      expect(mockJwtService.verify).toHaveBeenCalledWith('forged', { secret: 'test-refresh-secret' });
+      expect(prisma.refreshToken.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('looks the token up by its SHA-256, and refuses one the store does not know', async () => {
+      vi.mocked(prisma.refreshToken.findUnique).mockResolvedValueOnce(null);
+      await expect(authService.refreshToken('rt')).rejects.toThrow('Invalid refresh token');
+      expect(prisma.refreshToken.findUnique).toHaveBeenCalledWith({ where: { tokenHash: createHash('sha256').update('rt').digest('hex') } });
+      expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('a token used before revokes its whole family', async () => {
+      vi.mocked(prisma.refreshToken.findUnique).mockResolvedValueOnce(tokenRow({ revokedAt: new Date() }));
+      await expect(authService.refreshToken('rt')).rejects.toThrow('Refresh token reuse detected');
+      expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith(familyRevoked);
+    });
+
+    it('refuses an expired token, and revokes nothing', async () => {
+      vi.mocked(prisma.refreshToken.findUnique).mockResolvedValueOnce(tokenRow({ expiresAt: new Date(Date.now() - 1000) }));
+      await expect(authService.refreshToken('rt')).rejects.toThrow('Refresh token expired');
+      expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled();
+      expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['deleted', null],
+      ['deactivated', { id: 'u1', isActive: false }],
+    ])('a %s user: revokes the family, and mints nothing', async (_state, user) => {
+      vi.mocked(prisma.refreshToken.findUnique).mockResolvedValueOnce(tokenRow());
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(user as any);
+      await expect(authService.refreshToken('rt')).rejects.toThrow('Invalid token');
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { id: 'u1' } });
+      expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith(familyRevoked);
+      expect(mockJwtService.sign).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['its address and browser', { ipAddress: '203.0.113.7', userAgent: 'Firefox' }, '203.0.113.7', 'Firefox'],
+      ['none when it had none', { ipAddress: null, userAgent: null }, undefined, undefined],
+    ])('rotates: revokes the token used; the new pair keeps its family, and %s', async (_what, ctx, ip, ua) => {
+      vi.mocked(prisma.refreshToken.findUnique).mockResolvedValueOnce(tokenRow(ctx));
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ id: 'u1', email: 'ada@example.com', role: 'member', organizationId: 'org-1', isActive: true } as any);
+      await expect(authService.refreshToken('rt')).resolves.toMatchObject({ accessToken: 'mock-token', refreshToken: 'mock-token' });
+      expect(prisma.refreshToken.update).toHaveBeenCalledWith({ where: { id: 'rt-1' }, data: { revokedAt: expect.any(Date) } });
+      expect(prisma.refreshToken.create).toHaveBeenCalledWith({ data: expect.objectContaining({ userId: 'u1', family: 'fam-1', ipAddress: ip, userAgent: ua }) });
+      expect(mockSessionsService.createSession).toHaveBeenCalledWith('u1', 'mock-token', ip, ua, 'fam-1');
+    });
+  });
+
+  // ──────────── logout ────────────
+  it("logout hands the token to the sessions, which end that device's sign-in (session-revocation.spec.ts)", async () => {
+    await authService.logout('at');
+    expect(mockSessionsService.removeSessionByToken).toHaveBeenCalledWith('at');
+    expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled(); // the other devices' refresh tokens stay
+  });
+
+  // ──────────── preferences ────────────
+  describe('preferences', () => {
+    it('reads them, {} when none were saved, and 401 for a user that is gone', async () => {
+      vi.mocked(prisma.user.findUnique)
+        .mockResolvedValueOnce({ preferences: { notifyOnMessage: false } } as any)
+        .mockResolvedValueOnce({ preferences: null } as any)
+        .mockResolvedValueOnce(null);
+      await expect(authService.getPreferences('u1')).resolves.toEqual({ notifyOnMessage: false });
+      await expect(authService.getPreferences('u1')).resolves.toEqual({});
+      await expect(authService.getPreferences('u9')).rejects.toThrow(UnauthorizedException);
+      expect(prisma.user.findUnique).toHaveBeenCalledWith({ where: { id: 'u1' }, select: { preferences: true } });
+    });
+
+    // The merge itself runs in PostgreSQL: app.e2e-spec.ts 'notification preferences'.
+    it('merges the keys given into the stored ones in one statement, and 401 for a user that is gone', async () => {
+      vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([{ id: 'u1' }] as any).mockResolvedValueOnce([] as any);
+      await expect(authService.updatePreferences('u1', { pushNotifications: false })).resolves.toEqual({ success: true });
+      const [sql, ...values] = vi.mocked(prisma.$queryRaw).mock.calls[0] as unknown as [string[], ...unknown[]];
+      expect(sql.join('?')).toContain('preferences ELSE \'{}\'::jsonb END) || ?::jsonb');
+      expect(values).toEqual(['{"pushNotifications":false}', 'u1']);
+      await expect(authService.updatePreferences('u9', { pushNotifications: true })).rejects.toThrow(UnauthorizedException);
+    });
+  });
+
+  // Hashes this code never wrote (salt:hash, PBKDF2-SHA512, 1000 rounds) still check; a malformed one matches nothing.
+  describe('a legacy PBKDF2 password hash', () => {
+    const salt = 'a1b2c3d4';
+    const hash = pbkdf2Sync('password123', salt, 1000, 64, 'sha512').toString('hex');
+    it.each([
+      ['takes the right password', `${salt}:${hash}`, 'password123', true],
+      ['refuses a wrong one', `${salt}:${hash}`, 'wrongpassword', false],
+      ['refuses any without a salt', `:${hash}`, 'password123', false],
+      ['refuses any without a hash', `${salt}:`, 'password123', false],
+      ['refuses any without the separator', 'password123', 'password123', false],
+    ])('%s', async (_case, passwordHash, password, ok) => {
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ id: 'u1', passwordHash } as any);
+      const confirmed = authService.confirmPassword('u1', password);
+      if (ok) await expect(confirmed).resolves.toBeUndefined();
+      else await expect(confirmed).rejects.toThrow('Password is incorrect');
     });
   });
 });

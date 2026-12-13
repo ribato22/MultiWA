@@ -81,6 +81,27 @@ describe('a revoked device cannot refresh back in', () => {
     expect(await signedIn(laptop)).toEqual(IN);
   });
 
+  // Signing out revoked every device's refresh token, and kept the access tokens this device refreshed before.
+  it('signing out signs this device out, with the access tokens it refreshed before; the other device stays', async () => {
+    const phone = await signIn('Phone');
+    const laptop = await signIn('Laptop');
+    const phoneLater = await auth.refreshToken(phone.refreshToken);
+    await auth.logout(phoneLater.accessToken);
+    expect(await sessions.validateAndTouch(phone.accessToken)).toBe(false);
+    expect(await signedIn(phoneLater)).toEqual(OUT);
+    expect(await signedIn(laptop)).toEqual(IN);
+  });
+
+  it('signing out of a session from before families were kept revokes every refresh token, failing closed', async () => {
+    const phone = await signIn('Phone');
+    const laptop = await signIn('Laptop');
+    db.tables.session.find((s) => s.userAgent === 'Phone')!.family = null;
+    await auth.logout(phone.accessToken);
+    expect(await signedIn(phone)).toEqual(OUT);
+    expect(await auth.refreshToken(laptop.refreshToken).then(() => true, () => false)).toBe(false);
+    expect(await sessions.validateAndTouch(laptop.accessToken)).toBe(true);
+  });
+
   it('signing out every other session signs them out; this one stays', async () => {
     const phone = await signIn('Phone');
     const laptop = await signIn('Laptop');

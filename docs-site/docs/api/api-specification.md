@@ -123,10 +123,10 @@ The tables below mirror the `@Controller(...)` decorators in `apps/api/src/`. Us
 | `POST` | `/auth/login` | Log in and receive tokens. With 2FA on, it answers `{ "requires2FA": true, "twoFactorToken": "…" }` instead. After 20 wrong passwords for one email within 15 minutes, from any address, that email gets `429` `TOO_MANY_FAILED_SIGN_INS` until the 15 minutes are over; the right password clears the count |
 | `POST` | `/auth/2fa/verify` | Finish a 2FA login: `{ "twoFactorToken", "token" }`, where `token` is an authenticator or backup code. An authenticator code is taken from the 30 seconds before or after too, and only once. The `twoFactorToken` lasts 5 minutes, allows 5 wrong codes and is spent by the right one; after that, `401` until the password is entered again. After 10 wrong codes for one user within 15 minutes, over any number of sign-ins, their codes get `429` `TOO_MANY_FAILED_SIGN_INS` until the 15 minutes are over |
 | `POST` | `/auth/refresh` | Exchange refresh token for a new access token |
-| `POST` | `/auth/logout` | Invalidate the current session |
+| `POST` | `/auth/logout` | Sign this device out, as `DELETE /auth/sessions/:id` does; your other devices stay signed in |
 | `GET` | `/auth/me` | Get the current user |
 | `GET` | `/auth/preferences` | Get user preferences |
-| `PATCH` | `/auth/preferences` | Update user preferences |
+| `PATCH` | `/auth/preferences` | Update notification preferences: the keys sent change, the others keep their values |
 | `POST` | `/auth/change-password` | Change the current user's password. Every other session is signed out, refresh tokens included |
 | `POST` | `/auth/forgot-password` | Email a password reset link: `{ "email" }` (public). It answers `{ "email": true }` whether or not the address has an account, and sends an account one email a minute at most. `{ "email": false }`: the server sends no email (no SMTP) |
 | `POST` | `/auth/reset-password` | Set a new password with a reset link: `{ "token", "password" }`, the token after `#token=` in the link and at least 12 characters (public). The link works once, for an hour, and every session of the user is signed out, refresh tokens included. A used, expired or unknown token answers `400` |

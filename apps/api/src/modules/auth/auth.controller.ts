@@ -1,7 +1,7 @@
 // MultiWA Gateway API - Auth Controller
 // apps/api/src/modules/auth/auth.controller.ts
 
-import { Controller, Post, Body, Get, Patch, Delete, UseGuards, Request, Param, Headers } from '@nestjs/common';
+import { Controller, Post, Body, Get, Patch, Delete, UseGuards, Request, Param } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiForbiddenResponse } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { ApiAuthErrors, ApiValidationError, ApiNotFound } from '../../common/decorators/api-responses';
@@ -23,6 +23,7 @@ import {
   Verify2FADto,
 } from './dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { extractToken } from './strategies/jwt.strategy';
 import { Roles } from './decorators/roles.decorator';
 import { ANY_ROLES } from './roles';
 import { AllowInDemo } from '../../common/guards/demo.guard';
@@ -125,8 +126,8 @@ export class AuthController {
   @ApiOperation({ summary: 'Logout and revoke current session' })
   @ApiResponse({ status: 200, description: 'Logged out successfully' })
   @ApiAuthErrors()
-  async logout(@Headers('authorization') auth: string) {
-    const token = auth?.replace('Bearer ', '');
+  async logout(@Request() req: any) {
+    const token = extractToken(req);
     if (token) {
       await this.authService.logout(token);
     }
@@ -178,9 +179,8 @@ export class AuthController {
   async changePassword(
     @Request() req: any,
     @Body() body: ChangePasswordDto,
-    @Headers('authorization') auth: string,
   ) {
-    return this.authService.changePassword(req.user.id, body.currentPassword, body.newPassword, auth?.replace('Bearer ', ''));
+    return this.authService.changePassword(req.user.id, body.currentPassword, body.newPassword, extractToken(req) ?? undefined);
   }
 
   @Delete('account')
@@ -297,12 +297,8 @@ export class AuthController {
   @ApiOperation({ summary: 'Revoke all other sessions', description: 'Revokes every session except the one making this request, and their refresh tokens.' })
   @ApiResponse({ status: 200, description: 'All other sessions revoked' })
   @ApiAuthErrors()
-  async revokeAllSessions(
-    @Request() req: any,
-    @Headers('authorization') auth: string,
-  ) {
-    const token = auth?.replace('Bearer ', '');
-    const count = await this.sessionsService.revokeAllSessions(req.user.id, token);
+  async revokeAllSessions(@Request() req: any) {
+    const count = await this.sessionsService.revokeAllSessions(req.user.id, extractToken(req) ?? undefined);
     return { success: true, revokedCount: count };
   }
 }

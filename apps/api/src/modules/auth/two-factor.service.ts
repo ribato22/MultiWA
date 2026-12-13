@@ -203,17 +203,6 @@ export class TwoFactorService implements OnModuleInit {
   }
 
   /**
-   * Check if user has 2FA enabled.
-   */
-  async isTwoFactorEnabled(userId: string): Promise<boolean> {
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { twoFactorEnabled: true },
-    });
-    return user?.twoFactorEnabled ?? false;
-  }
-
-  /**
    * Regenerate backup codes for a user with 2FA enabled.
    */
   async regenerateBackupCodes(userId: string): Promise<{ backupCodes: string[] }> {

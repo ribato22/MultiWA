@@ -16,7 +16,8 @@ export interface JwtPayload {
   role: string;
 }
 
-const extractToken = ExtractJwt.fromAuthHeaderAsBearerToken();
+/** The access token the guard verifies: the scheme in any case, any spaces after it. Read it with this, never by hand. */
+export const extractToken = ExtractJwt.fromAuthHeaderAsBearerToken();
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
@@ -25,7 +26,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     private readonly sessions: SessionsService,
   ) {
     super({
-      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+      jwtFromRequest: extractToken,
       ignoreExpiration: false,
       // getOrThrow -> string (passport-jwt 4 types now reject string | undefined);
       // JWT_SECRET is already fail-fast validated at boot in main.ts.
