@@ -143,6 +143,12 @@ If you add, rename or remove a route, or change its method, in any `apps/api/src
    UPDATE_ROLE_SNAPSHOT=1 pnpm --filter api test:meta
    ```
 
+4. **The OpenAPI document.** [`docs-site/static/openapi.json`](docs-site/static/openapi.json) is the document the docs site publishes. A change to a route or to a DTO changes it; the API's e2e tests fail until it is refreshed. Refreshing it needs no database:
+
+   ```bash
+   pnpm --filter api openapi:update
+   ```
+
 Controllers with `@ApiExcludeController()`, and methods with `@ApiExcludeEndpoint()`, are left out of the public API on purpose, so they are in neither the snapshot nor the docs.
 
 When the gate fails, its output lists the routes that are missing from the snapshot or from the docs, and the command that fixes them.

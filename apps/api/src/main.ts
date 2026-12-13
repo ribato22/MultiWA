@@ -5,12 +5,12 @@
 import './instrument';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
 import * as crypto from 'crypto';
 import { AppModule } from './app.module';
 import { configureApp, trustProxySetting } from './app.factory';
 import { installBrowserRejectionGuard, logLevel, useAppLogger } from '@multiwa/engine-runtime';
-import { API_VERSION } from './version';
+import { openApiDocument } from './openapi';
 
 // LOG_LEVEL and LOG_FORMAT, for Nest's loggers and console.* alike (docs/18, "Logging").
 useAppLogger();
@@ -73,63 +73,9 @@ async function bootstrap() {
     await configureApp(app);
     console.log('✅ [2-6/7] App configuration applied');
 
-    // Swagger / OpenAPI
-    const apiDescription = [
-      'Self-hosted, open-source WhatsApp API gateway.',
-      '',
-      '## Authentication',
-      'All endpoints except `/health*` require **one** of:',
-      '- **Bearer JWT** — `Authorization: Bearer <token>` (obtain via `POST /auth/login`).',
-      '- **API key** — `x-api-key: <key>` (create one on the dashboard API Keys page).',
-      '',
-      'Click **Authorize** above to try requests directly.',
-      '',
-      '## Recipients (`to`)',
-      'Accepts a **phone number** — 7–15 digits; `+`, spaces, dashes are allowed and a local',
-      '`0` prefix is read as the server\'s default country code, `DEFAULT_COUNTRY_CODE` (`62`',
-      'unless set; e.g. `6281234567890`, `0812-3456-7890`, `+62 812 3456 7890`) — **or** a full',
-      '**WhatsApp JID**: `…@s.whatsapp.net`, `…@c.us`,',
-      '`…@g.us` (group), `…@lid`, `…@broadcast`, `…@newsletter`. Raw names are not accepted.',
-      '',
-      '## Sending model',
-      'By default a send goes through the profile\'s send gate and the WhatsApp engine before it',
-      'answers: `201` with `status: "sent"`, or with `success: false`, `status: "failed"` and an',
-      '`error`. With `DURABLE_SEND=true` or `ENGINE_HOST=worker`, a send is queued instead and',
-      'answers `201` with `status: "queued"`; the `message.sent` and `message.failed` **webhooks**',
-      'give its outcome.',
-      '',
-      '## Errors',
-      'Conventional HTTP status codes. Validation failures return `400` with a `message` array;',
-      'missing/invalid credentials return `401`; daily send-limit hits return `429`. A send the',
-      'WhatsApp engine has not finished after `SEND_TIMEOUT_MS` (60 s) returns `504` `SEND_TIMEOUT`:',
-      'it may still be delivered, so a retry can send it twice.',
-    ].join('\n');
-
-    const config = new DocumentBuilder()
-      .setTitle('MultiWA Gateway API')
-      .setDescription(apiDescription)
-      .setVersion(API_VERSION)
-      .setContact('MultiWA', 'https://github.com/ribato22/MultiWA', '')
-      .setLicense('MIT', 'https://github.com/ribato22/MultiWA/blob/main/LICENSE')
-      .setExternalDoc('Documentation & guides', 'https://github.com/ribato22/MultiWA#readme')
-      // Public-safe: default to same-origin; deployments can override with SWAGGER_SERVER_URL.
-      .addServer(process.env.SWAGGER_SERVER_URL || '/', 'Current host')
-      // Names kept as the @nestjs/swagger defaults so existing @ApiBearerAuth()/@ApiSecurity('api-key') keep matching.
-      .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT', description: 'JWT access token from POST /auth/login' })
-      .addApiKey({ type: 'apiKey', name: 'x-api-key', in: 'header', description: 'API key from the dashboard API Keys page' }, 'api-key')
-      .addTag('Health', 'Liveness & readiness probes (no auth required)')
-      .addTag('Authentication', 'Register, login, 2FA, token refresh')
-      .addTag('Messages', 'Send messages (text, media, location, poll, contact), reactions, scheduling, history')
-      .addTag('Profiles', 'WhatsApp profile/session lifecycle (connect, QR, status)')
-      .addTag('Webhooks', 'Event subscriptions with HMAC-signed delivery')
-      .addTag('Contacts', 'Contact directory')
-      .addTag('Templates', 'Reusable message templates')
-      .addTag('Broadcast', 'Bulk/broadcast campaigns')
-      .addTag('Automation', 'No-code automation flows')
-      .addTag('Calls', 'Incoming WhatsApp calls: the follow-up queue, answering in the dashboard, recordings and their announcement')
-      .build();
-
-    const document = SwaggerModule.createDocument(app, config);
+    // Swagger / OpenAPI: the document test/openapi.e2e-spec.ts publishes, on this server.
+    // Public-safe: default to same-origin; deployments can override with SWAGGER_SERVER_URL.
+    const document = openApiDocument(app, { url: process.env.SWAGGER_SERVER_URL || '/', description: 'Current host' });
     SwaggerModule.setup('api/docs', app, document, {
       customSiteTitle: 'MultiWA Gateway API — Docs',
       swaggerOptions: {
