@@ -1,7 +1,7 @@
 // MultiWA Gateway - Contacts Service (Enhanced)
 // apps/api/src/modules/contacts/contacts.service.ts
 
-import { Injectable, NotFoundException, BadRequestException, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException, Inject, forwardRef } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
 import { CreateContactDto, UpdateContactDto, ImportContactsDto, ImportCsvDto } from './dto';
 import { EngineManagerService } from '../profiles/engine-manager.service';
@@ -10,6 +10,13 @@ import { isWorkerEngine } from '../../common/engine-host';
 import { likeLiteral } from '../../common/like-literal';
 import { pageSize } from '../../common/page-size';
 import { normalizePhone } from '../../common/phone';
+
+/** A number as contacts store it (common/phone.ts). One with no digits at all is refused. */
+function contactPhone(input: string): string {
+  const phone = normalizePhone(input);
+  if (!phone) throw new BadRequestException('The phone number has no digits');
+  return phone;
+}
 
 @Injectable()
 export class ContactsService {
@@ -21,7 +28,7 @@ export class ContactsService {
 
   // Create contact
   async create(dto: CreateContactDto) {
-    const phone = normalizePhone(dto.phone);
+    const phone = contactPhone(dto.phone);
     
     const existing = await prisma.contact.findFirst({
       where: { profileId: dto.profileId, phone },
@@ -91,13 +98,19 @@ export class ContactsService {
     return contact;
   }
 
-  // Update contact
+  // Update contact. A new number is stored normalized, as create() stores it; one another contact of the profile has
+  // answers 409.
   async update(id: string, dto: UpdateContactDto) {
     await this.findOne(id);
-    return prisma.contact.update({
-      where: { id },
-      data: dto,
-    });
+    try {
+      return await prisma.contact.update({
+        where: { id },
+        data: { ...dto, ...(dto.phone !== undefined ? { phone: contactPhone(dto.phone) } : {}) },
+      });
+    } catch (e) {
+      if ((e as { code?: string }).code === 'P2002') throw new ConflictException('The profile already has a contact with this number');
+      throw e;
+    }
   }
 
   // Delete contact
@@ -190,7 +203,7 @@ export class ContactsService {
     
     for (const contact of dto.contacts) {
       try {
-        const phone = normalizePhone(contact.phone);
+        const phone = contactPhone(contact.phone);
         
         const existing = await prisma.contact.findFirst({
           where: { profileId: dto.profileId, phone },
@@ -232,7 +245,7 @@ export class ContactsService {
     
     // Parse CSV
     const lines = dto.csvData.trim().split('\n');
-    const header = lines[0].toLowerCase().split(',').map(h => h.trim());
+    const header = this.parseCsvLine(lines[0]).map((h) => h.toLowerCase());
     
     // Find column indices
     const phoneIdx = header.findIndex(h => ['phone', 'nomor', 'number', 'whatsapp', 'hp'].includes(h));
@@ -240,7 +253,7 @@ export class ContactsService {
     const tagsIdx = header.findIndex(h => ['tags', 'tag', 'label'].includes(h));
     
     if (phoneIdx === -1) {
-      return { error: 'CSV must have a "phone" column', ...results };
+      throw new BadRequestException('The CSV needs a "phone" column (or "nomor", "number", "whatsapp", "hp")');
     }
 
     // Process rows
@@ -258,7 +271,7 @@ export class ContactsService {
       }
 
       try {
-        const normalized = normalizePhone(phone);
+        const normalized = contactPhone(phone);
         const name = nameIdx >= 0 ? cols[nameIdx] : undefined;
         const tags = tagsIdx >= 0 && cols[tagsIdx] 
           ? cols[tagsIdx].split(';').map(t => t.trim()).filter(Boolean)
@@ -357,42 +370,27 @@ export class ContactsService {
     });
   }
 
-  // Validate phone number on WhatsApp
+  // Check a number's format. WhatsApp is not asked: onWhatsApp is always null.
   async validatePhone(profileId: string, phone: string) {
-    const normalized = normalizePhone(phone);
-    
-    // Get profile to check engine status
-    const profile = await prisma.profile.findUnique({ where: { id: profileId } });
-    if (!profile) throw new NotFoundException('Profile not found');
-
-    // For connected profiles, we could use the engine to validate
-    // For now, return validation info based on format
-    const isValidFormat = /^[1-9]\d{6,14}$/.test(normalized);
-    const isIndonesian = normalized.startsWith('62');
-    
-    return {
-      phone: normalized,
-      originalPhone: phone,
-      validFormat: isValidFormat,
-      isIndonesian,
-      countryCode: isIndonesian ? '62' : normalized.substring(0, normalized.length > 10 ? 2 : 1),
-      // WhatsApp check requires connected engine
-      onWhatsApp: profile.status === 'connected' ? null : null, // Will be implemented with engine
-      profileStatus: profile.status,
-    };
+    return checkPhone(phone, await this.profileStatus(profileId));
   }
 
-  // Bulk validate multiple phone numbers
+  // Check many numbers' format, with one read of the profile.
   async validateBulk(profileId: string, phones: string[]) {
-    const results = await Promise.all(
-      phones.map(phone => this.validatePhone(profileId, phone))
-    );
-    
+    const status = await this.profileStatus(profileId);
+    const results = phones.map((phone) => checkPhone(phone, status));
+
     return {
       total: phones.length,
       valid: results.filter(r => r.validFormat).length,
       results,
     };
+  }
+
+  private async profileStatus(profileId: string): Promise<string> {
+    const profile = await prisma.profile.findUnique({ where: { id: profileId }, select: { status: true } });
+    if (!profile) throw new NotFoundException('Profile not found');
+    return profile.status;
   }
 
   // Save a number into the WhatsApp ACCOUNT's addressbook (whatsapp-web.js only).
@@ -448,7 +446,13 @@ export class ContactsService {
       const char = line[i];
       
       if (char === '"') {
-        inQuotes = !inQuotes;
+        // In a quoted cell "" is one quote, as exportToCsv writes it.
+        if (inQuotes && line[i + 1] === '"') {
+          current += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
       } else if (char === ',' && !inQuotes) {
         result.push(current.trim());
         current = '';
@@ -470,4 +474,19 @@ export class ContactsService {
     const text = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
     return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   }
+}
+
+/** What the number checks answer: the number normalized and whether its format can be a phone number's. */
+function checkPhone(phone: string, profileStatus: string) {
+  const normalized = normalizePhone(phone);
+  const isIndonesian = normalized.startsWith('62');
+  return {
+    phone: normalized,
+    originalPhone: phone,
+    validFormat: /^[1-9]\d{6,14}$/.test(normalized),
+    isIndonesian,
+    countryCode: isIndonesian ? '62' : normalized.substring(0, normalized.length > 10 ? 2 : 1),
+    onWhatsApp: null,
+    profileStatus,
+  };
 }
