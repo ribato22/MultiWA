@@ -280,6 +280,17 @@ describe('Roles (e2e)', () => {
     });
   });
 
+  // The route's handler and the audit interceptor both wrote it: two rows, the handler's in no organization's log.
+  it("writes a new API key to its organization's audit log once", async () => {
+    const since = new Date();
+    expect((await send('POST', '/api-keys', admin, { name: `${tag} audited once` })).statusCode).toBe(201);
+    const rows = () =>
+      prisma.auditLog.findMany({ where: { userId: admin.user.id, action: 'apikey.create', timestamp: { gte: since } }, select: { organizationId: true } });
+    await vi.waitFor(async () => expect((await rows()).length).toBeGreaterThan(0)); // written after the answer
+    await new Promise((resolve) => setTimeout(resolve, 500)); // and a second row with the first
+    expect(await rows()).toEqual([{ organizationId: admin.user.organizationId }]);
+  });
+
   it('a member erases their account only with their password, and the audit log keeps their trail', async () => {
     const email = `${tag}-leaver@test.local`;
     const added = await send('POST', '/organizations/members', owner, { email, name: 'leaver', role: 'member' });

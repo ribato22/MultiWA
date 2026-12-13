@@ -123,8 +123,14 @@ describe('AuditService.log and fromRequest', () => {
     expect(db.auditLog.create.mock.calls[0][0].data).toMatchObject({ action: 'auth.login', userId: 'u1', organizationId: 'o1', metadata: {}, ip: '203.0.113.9', timestamp: expect.any(Date) });
   });
 
-  it("takes the user, the address and the browser from a request, the proxy's address when Fastify has none", () => {
-    expect(AuditService.fromRequest({ user: { id: 'u1' }, ip: '203.0.113.9', headers: { 'user-agent': 'UA' } })).toEqual({ userId: 'u1', ip: '203.0.113.9', userAgent: 'UA' });
-    expect(AuditService.fromRequest({ headers: { 'x-forwarded-for': '198.51.100.7' } })).toEqual({ userId: undefined, ip: '198.51.100.7', userAgent: undefined });
+  // Without its organization, a row is in no organization's log.
+  it("takes the user, their organization, the address and the browser from a request, the proxy's address when Fastify has none", () => {
+    expect(AuditService.fromRequest({ user: { id: 'u1', organizationId: 'o1' }, ip: '203.0.113.9', headers: { 'user-agent': 'UA' } })).toEqual({
+      userId: 'u1',
+      organizationId: 'o1',
+      ip: '203.0.113.9',
+      userAgent: 'UA',
+    });
+    expect(AuditService.fromRequest({ headers: { 'x-forwarded-for': '198.51.100.7' } })).toEqual({ userId: undefined, organizationId: undefined, ip: '198.51.100.7', userAgent: undefined });
   });
 });

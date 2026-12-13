@@ -1,7 +1,7 @@
 // MultiWA Gateway - Broadcast Controller
 // apps/api/src/modules/broadcast/broadcast.controller.ts
 
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, Req } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiSecurity, ApiQuery } from '@nestjs/swagger';
 import { ApiAuthErrors, ApiValidationError, ApiRateLimited, ApiNotFound } from '../../common/decorators/api-responses';
 import { BroadcastService } from './broadcast.service';
@@ -12,7 +12,6 @@ import { ADMIN_ROLES } from '../auth/roles';
 import { TenantGuard } from '../../common/tenant/tenant.guard';
 import { RequireTenant } from '../../common/tenant/require-tenant.decorator';
 import { CreateBroadcastDto, UpdateBroadcastDto, ScheduleBroadcastDto } from './dto';
-import { AuditService, AuditAction } from '../audit/audit.service';
 
 @ApiTags('Broadcast')
 @Controller('broadcast')
@@ -21,10 +20,7 @@ import { AuditService, AuditAction } from '../audit/audit.service';
 @ApiSecurity('api-key')
 @ApiAuthErrors()
 export class BroadcastController {
-  constructor(
-    private readonly service: BroadcastService,
-    private readonly auditService: AuditService,
-  ) {}
+  constructor(private readonly service: BroadcastService) {}
 
   @Post()
   @Roles(...ADMIN_ROLES)
@@ -32,17 +28,8 @@ export class BroadcastController {
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiOperation({ summary: 'Create a broadcast', description: 'Creates a broadcast in draft state. Sending begins only when the broadcast is scheduled or started.' })
   @ApiValidationError()
-  async create(@Body() dto: CreateBroadcastDto, @Req() req: any) {
-    const result = await this.service.create(dto);
-    this.auditService.log({
-      action: AuditAction.BROADCAST_CREATE,
-      userId: req.user?.id,
-      resourceType: 'broadcast',
-      resourceId: result.id,
-      metadata: { name: dto.name, profileId: dto.profileId },
-      ...AuditService.fromRequest(req),
-    }).catch(() => {});
-    return result;
+  async create(@Body() dto: CreateBroadcastDto) {
+    return this.service.create(dto);
   }
 
   @Get()
@@ -84,16 +71,8 @@ export class BroadcastController {
   @RequireTenant({ from: 'param', key: 'id', resource: 'broadcast' })
   @ApiOperation({ summary: 'Delete broadcast' })
   @ApiNotFound('Broadcast')
-  async delete(@Param('id') id: string, @Req() req: any) {
-    const result = await this.service.delete(id);
-    this.auditService.log({
-      action: AuditAction.BROADCAST_DELETE,
-      userId: req.user?.id,
-      resourceType: 'broadcast',
-      resourceId: id,
-      ...AuditService.fromRequest(req),
-    }).catch(() => {});
-    return result;
+  async delete(@Param('id') id: string) {
+    return this.service.delete(id);
   }
 
   @Post(':id/schedule')
@@ -114,16 +93,8 @@ export class BroadcastController {
   @ApiOperation({ summary: 'Start broadcast immediately', description: 'Begins sending the broadcast to all recipients right away. Subject to WhatsApp send-rate limits.' })
   @ApiNotFound('Broadcast')
   @ApiRateLimited()
-  async start(@Param('id') id: string, @Req() req: any) {
-    const result = await this.service.start(id);
-    this.auditService.log({
-      action: AuditAction.BROADCAST_START,
-      userId: req.user?.id,
-      resourceType: 'broadcast',
-      resourceId: id,
-      ...AuditService.fromRequest(req),
-    }).catch(() => {});
-    return result;
+  async start(@Param('id') id: string) {
+    return this.service.start(id);
   }
 
   @Post(':id/pause')

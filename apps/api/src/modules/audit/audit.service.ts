@@ -237,6 +237,7 @@ export class AuditService {
   static fromRequest(req: any): Partial<AuditLogEntry> {
     return {
       userId: req.user?.id,
+      organizationId: req.user?.organizationId,
       ip: req.ip || req.headers?.['x-forwarded-for'],
       userAgent: req.headers?.['user-agent'],
     };
