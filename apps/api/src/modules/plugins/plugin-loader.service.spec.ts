@@ -1,9 +1,10 @@
 // The plugin loader against real plugin files in a temporary PLUGINS_DIR: which it loads, what each one hears, and
 // that a plugin that throws reaches neither the emitter nor the other listeners.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PluginLoaderService } from './plugin-loader.service';
 
@@ -93,6 +94,72 @@ describe('PluginLoaderService', () => {
 
     expect(after).toEqual([{ id: 'm2' }]);
     expect(calls).toContainEqual(['event', 'echo', 'message.sent', { id: 'm2' }]);
+  });
+
+  // A plugin whose events were a string was logged as failed, yet kept, and heard each event its string contained
+  // ('message.received' heard 'message'). Of two plugins with one name, the second replaced the first, never shut down.
+  it('skips a plugin whose events are not a list of names, and a second plugin of the same name', async () => {
+    install(dir, 'string-events', {
+      'index.mjs': "export default { name: 'string-events', events: 'message.received', onEvent(e) { globalThis.__pluginCalls.push(['event', 'string-events', e]); } };",
+    });
+    install(dir, 'number-events', { 'index.mjs': "export default { name: 'number-events', events: [1] };" });
+    install(dir, 'twin-a', { 'index.mjs': recorder('twin', ['x']) });
+    install(dir, 'twin-b', { 'index.mjs': recorder('twin', ['x']) });
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const loader = loaderFor(dir);
+    await loader.onModuleInit();
+    events.emit('message', { id: 'm3' });
+    await settle();
+
+    expect(loader.getLoadedPlugins().map((p) => p.name)).toEqual(['twin']);
+    expect(calls.filter((c) => c[1] === 'string-events')).toEqual([]);
+    expect(calls.filter((c) => c[0] === 'init')).toHaveLength(1); // the second twin never starts
+    expect(warn.mock.calls.map(([line]) => String(line)).filter((line) => !line.includes('twin')).sort()).toEqual([
+      'Plugin number-events: needs a name and a list of event names, skipping',
+      'Plugin string-events: needs a name and a list of event names, skipping',
+    ]);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^Plugin twin-[ab]: a plugin named twin is loaded already, skipping$/));
+    warn.mockRestore();
+  });
+
+  it('loads named exports, falls back from a broken package.json, and gives a plugin its own logger', async () => {
+    const said = ['log', 'warn', 'error'].map((level) => vi.spyOn(Logger.prototype, level as 'log').mockImplementation(() => undefined));
+    install(dir, 'named', {
+      'package.json': '{ not json',
+      'index.mjs': "export const name = 'named'; export const events = ['x']; export function onInit(ctx) { ctx.logger.log('up'); ctx.logger.warn('slow'); ctx.logger.error('down'); }",
+    });
+    install(dir, 'deaf', { 'index.mjs': "export default { name: 'deaf', events: ['*'] };" }); // no onEvent
+    const loader = loaderFor(dir);
+    await loader.onModuleInit();
+    expect(() => events.emit('x', {})).not.toThrow();
+
+    expect(loader.getLoadedPlugins().map((p) => p.name).sort()).toEqual(['deaf', 'named']);
+    expect(said.map((spy) => spy.mock.calls.filter(([line]) => ['up', 'slow', 'down'].includes(line)).flat())).toEqual([['up'], ['slow'], ['down']]);
+    said.forEach((spy) => spy.mockRestore());
+  });
+
+  it('logs a plugin whose shutdown throws, and still shuts the others down', async () => {
+    const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    install(dir, 'a-stuck', { 'index.mjs': "export default { name: 'a-stuck', events: ['x'], onDestroy() { throw new Error('busy'); } };" });
+    install(dir, 'echo', { 'index.mjs': recorder('echo', ['x']) });
+    const loader = loaderFor(dir);
+    await loader.onModuleInit();
+    await expect(loader.onModuleDestroy()).resolves.toBeUndefined();
+    expect(error).toHaveBeenCalledWith('Plugin a-stuck destroy error: busy');
+    expect(calls).toContainEqual(['destroy', 'echo']);
+    error.mockRestore();
+  });
+
+  it('loads from ./plugins in the working directory when PLUGINS_DIR is unset', async () => {
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(dir);
+    try {
+      install(join(dir, 'plugins'), 'echo', { 'index.mjs': recorder('echo', ['x']) });
+      const loader = new PluginLoaderService({ get: () => undefined } as any, events);
+      await loader.onModuleInit();
+      expect(loader.getLoadedPlugins().map((p) => p.name)).toEqual(['echo']);
+    } finally {
+      cwd.mockRestore();
+    }
   });
 
   it('calls each plugin on shutdown, and creates a missing plugins folder', async () => {

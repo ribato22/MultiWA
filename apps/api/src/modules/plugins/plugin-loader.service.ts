@@ -65,8 +65,14 @@ export class PluginLoaderService implements OnModuleInit, OnModuleDestroy {
         const mod = await import(indexFile);
         const plugin: IPlugin = mod.default || mod;
 
-        if (!plugin.name || !plugin.events) {
-          this.logger.warn(`Plugin ${entry.name}: missing name or events, skipping`);
+        // A string of events was kept anyway, and heard each event its string contained.
+        if (!plugin.name || !Array.isArray(plugin.events) || !plugin.events.every((e) => typeof e === 'string')) {
+          this.logger.warn(`Plugin ${entry.name}: needs a name and a list of event names, skipping`);
+          continue;
+        }
+        // The second would replace the first, which would then never shut down.
+        if (this.plugins.has(plugin.name)) {
+          this.logger.warn(`Plugin ${entry.name}: a plugin named ${plugin.name} is loaded already, skipping`);
           continue;
         }
 

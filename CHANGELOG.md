@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A plugin whose `events` is not a list of names is skipped.** One whose `events` was a string was logged as failed, yet kept, and it then heard every event whose name its string contained: `"message.received"` heard `message`. A plugin with the name of a plugin loaded before it replaced that plugin, which was then never shut down; it is now skipped.
 - **Saving the notification settings keeps the ones it does not show.** `PATCH /auth/preferences` replaced the stored preferences with the body, so a key left out went back to on: the dashboard saves four of the five, and erased `pushNotifications`, which only the API sets. A key left out now keeps its value.
 - **Expired sessions and refresh tokens are deleted each night.** Nothing ran their cleanup, so every sign-in and every refresh added rows for good. The API now deletes the ones past their expiry at 03:15 server time.
 - **Edge shows as Edge in the session list.** It showed as Chrome.
