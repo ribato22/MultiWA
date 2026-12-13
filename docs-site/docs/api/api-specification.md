@@ -453,15 +453,15 @@ Owners, admins and members add and edit contacts and tags; deleting, importing, 
 | `GET` | `/contacts` | List contacts |
 | `POST` | `/contacts` | Create contact |
 | `GET` | `/contacts/:id` | Get contact |
-| `PUT` | `/contacts/:id` | Update contact |
+| `PUT` | `/contacts/:id` | Update contact. A number another contact of the profile has answers `409` |
 | `DELETE` | `/contacts/:id` | Delete contact |
 | `POST` | `/contacts/import` | Import contacts |
-| `POST` | `/contacts/import/csv` | Import contacts from CSV |
+| `POST` | `/contacts/import/csv` | Import contacts from CSV: a header row with a `phone` column (or `nomor`, `number`, `whatsapp`, `hp`), and `name` and `tags` (separated by `;`) if wanted. A CSV with no such column answers `400`; a row whose number has no digits is counted as failed |
 | `GET` | `/contacts/export/csv` | Export contacts as CSV. A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return starts with `'`, so a spreadsheet shows it as text instead of running it as a formula |
 | `POST` | `/contacts/:id/tags` | Add tags |
 | `DELETE` | `/contacts/:id/tags` | Remove tags |
-| `GET` | `/contacts/profile/:profileId/validate/:phone` | Validate a single phone number on WhatsApp |
-| `POST` | `/contacts/profile/:profileId/validate` | Validate a batch of phone numbers |
+| `GET` | `/contacts/profile/:profileId/validate/:phone` | Check a phone number's format and normalize it. WhatsApp is not asked: `onWhatsApp` is always `null` |
+| `POST` | `/contacts/profile/:profileId/validate` | The same check for a batch of numbers |
 | `POST` | `/contacts/sync/whatsapp` | Sync contacts from WhatsApp |
 | `POST` | `/contacts/profile/:profileId/save-to-whatsapp` | Save a contact into the WhatsApp account addressbook (whatsapp-web-js only) |
 | `DELETE` | `/contacts/profile/:profileId/whatsapp/:phone` | Delete a contact from the WhatsApp account addressbook (whatsapp-web-js only) |

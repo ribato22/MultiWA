@@ -14,6 +14,9 @@ import { TenantGuard } from '../../common/tenant/tenant.guard';
 import { RequireTenant } from '../../common/tenant/require-tenant.decorator';
 import { CreateContactDto, UpdateContactDto, ImportContactsDto, ImportCsvDto, ValidateBulkDto, SaveWhatsAppContactDto, ContactTagsDto } from './dto';
 
+/** A single ?tags=x arrives as a string; the service takes a list. */
+const tagList = (tags?: string[] | string) => (tags ? (Array.isArray(tags) ? tags : [tags]) : undefined);
+
 @ApiTags('Contacts')
 @Controller('contacts')
 @UseGuards(JwtOrApiKeyGuard, TenantGuard)
@@ -49,9 +52,7 @@ export class ContactsController {
     @Query('limit') limit?: number,
     @Query('offset') offset?: number,
   ) {
-    // A single ?tags=x arrives as a string; the service expects an array.
-    const tagList = tags ? (Array.isArray(tags) ? tags : [tags]) : undefined;
-    return this.service.findAll(profileId, { search, tags: tagList, limit, offset });
+    return this.service.findAll(profileId, { search, tags: tagList(tags), limit, offset });
   }
 
   @Get(':id')
@@ -112,11 +113,11 @@ export class ContactsController {
   @ApiQuery({ name: 'download', required: false, type: Boolean })
   async exportCsv(
     @Query('profileId') profileId: string,
-    @Query('tags') tags?: string[],
+    @Query('tags') tags?: string[] | string,
     @Query('download') download?: boolean,
     @Res() res?: FastifyReply,
   ) {
-    const result = await this.service.exportToCsv(profileId, { tags });
+    const result = await this.service.exportToCsv(profileId, { tags: tagList(tags) });
 
     if (download && res) {
       res.header('Content-Type', 'text/csv');
@@ -152,7 +153,7 @@ export class ContactsController {
   @Get('profile/:profileId/validate/:phone')
   @RequireScope('contacts:read')
   @RequireTenant({ from: 'param', key: 'profileId', resource: 'profile' })
-  @ApiOperation({ summary: 'Validate single phone number' })
+  @ApiOperation({ summary: "Check a phone number's format (WhatsApp is not asked: onWhatsApp is null)" })
   @ApiNotFound('Profile')
   async validatePhone(
     @Param('profileId') profileId: string,
@@ -166,7 +167,7 @@ export class ContactsController {
   // A read, though a POST: it looks the numbers up and changes nothing.
   @RequireScope('contacts:read')
   @RequireTenant({ from: 'param', key: 'profileId', resource: 'profile' })
-  @ApiOperation({ summary: 'Bulk validate phone numbers' })
+  @ApiOperation({ summary: "Check the format of up to 1000 phone numbers (WhatsApp is not asked)" })
   @ApiValidationError()
   @ApiNotFound('Profile')
   async validateBulk(
