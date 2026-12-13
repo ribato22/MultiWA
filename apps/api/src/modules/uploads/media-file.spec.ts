@@ -135,9 +135,7 @@ describe('UploadsService key generation', () => {
   it('stores under the MIME-derived extension, not the caller filename', async () => {
     const storage: any = {
       upload: vi.fn(async (_b: Buffer, key: string) => ({ url: `u/${key}`, key, size: 1 })),
-      delete: vi.fn(),
       getUrl: vi.fn(),
-      exists: vi.fn(),
     };
     const service = new UploadsService(storage);
 
@@ -198,6 +196,18 @@ describe('LocalStorageAdapter', () => {
 
   it('returns null for a missing file', async () => {
     expect(await adapter.open(`media/${UUID}.png`)).toBeNull();
+  });
+
+  it('stores a file in its folder, made if it is not there yet, and answers its URL and size', async () => {
+    const stored = await adapter.upload(Buffer.from('hello'), `image/${UUID}.png`, 'image/png');
+    expect(stored).toEqual({ url: `https://gw.example.com/api/v1/uploads/file/image/${UUID}.png`, key: `image/${UUID}.png`, size: 5 });
+    expect(await text((await adapter.open(`image/${UUID}.png`))!.stream)).toBe('hello');
+  });
+
+  it('makes its storage directory when it starts', () => {
+    const root = join(mkdtempSync(join(tmpdir(), 'multiwa-parent-')), 'not-yet', 'storage');
+    new LocalStorageAdapter(root, 'https://gw.example.com');
+    expect(existsSync(root)).toBe(true);
   });
 });
 

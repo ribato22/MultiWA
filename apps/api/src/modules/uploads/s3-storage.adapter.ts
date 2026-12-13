@@ -2,7 +2,7 @@
 // apps/api/src/modules/uploads/s3-storage.adapter.ts
 
 import { Logger } from '@nestjs/common';
-import { S3Client, PutObjectCommand, DeleteObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import type { IStorageAdapter, UploadResult } from './storage.interface';
 
 export class S3StorageAdapter implements IStorageAdapter {
@@ -52,35 +52,7 @@ export class S3StorageAdapter implements IStorageAdapter {
     return { url, key, size: buffer.length };
   }
 
-  async delete(key: string): Promise<void> {
-    try {
-      await this.s3Client.send(
-        new DeleteObjectCommand({
-          Bucket: this.bucket,
-          Key: key,
-        }),
-      );
-      this.logger.log(`File deleted from S3: ${key}`);
-    } catch (error: any) {
-      this.logger.error(`Failed to delete from S3: ${error.message}`);
-    }
-  }
-
   getUrl(key: string): string {
     return `${this.publicUrl}/${this.bucket}/${key}`;
-  }
-
-  async exists(key: string): Promise<boolean> {
-    try {
-      await this.s3Client.send(
-        new HeadObjectCommand({
-          Bucket: this.bucket,
-          Key: key,
-        }),
-      );
-      return true;
-    } catch {
-      return false;
-    }
   }
 }
