@@ -535,6 +535,9 @@ describe('BroadcastService (durable execution)', () => {
       ]);
       expect(written[1].stats).toMatchObject({ sent: 1, failed: 1, delivered: 0, read: 0 });
       expect(updateData().pop().stats.delivered).toBe(0); // the receipts say, not the loop
+      // Each of these writes reads back the id only, not the row with its whole recipient list.
+      const perRecipient = vi.mocked(prisma.broadcast.update).mock.calls.filter((c: any) => c[0].data.recipientResults);
+      expect(perRecipient.map((c: any) => c[0].select)).toEqual([{ id: true }, { id: true }]);
     });
 
     it("keeps the failed message's id when the send comes back { success: false }", async () => {
