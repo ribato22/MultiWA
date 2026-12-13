@@ -31,14 +31,16 @@ export class StatisticsController {
   constructor(private readonly service: StatisticsService) {}
 
   @Get('dashboard')
+  @RequireTenant({ from: 'query', key: 'profileId', resource: 'profile', optional: true })
   @ApiOperation({
     summary: 'Get organization dashboard overview',
     description:
-      'Aggregated, organization-scoped metrics for the dashboard. Always scoped to the caller’s own organization — no client-supplied id is trusted.',
+      'Aggregated metrics for the dashboard: of the caller’s own organization, or of one of its profiles with `profileId`. No client-supplied organization id is trusted.',
   })
-  async getDashboard(@Request() req: any) {
+  @ApiQuery({ name: 'profileId', required: false, description: 'Count this profile of the organization only' })
+  async getDashboard(@Request() req: any, @Query('profileId') profileId?: string) {
     // Always scope to the caller's own organization — never trust a client-supplied id.
-    return this.service.getDashboard(req.user.organizationId);
+    return this.service.getDashboard(req.user.organizationId, profileId);
   }
 
   @Get('messages')

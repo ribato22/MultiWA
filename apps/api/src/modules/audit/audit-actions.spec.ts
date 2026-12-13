@@ -4,7 +4,7 @@
 import 'reflect-metadata';
 import { readdirSync } from 'fs';
 import path from 'path';
-import { describe, it, expect } from 'vitest';
+import { beforeAll, describe, it, expect } from 'vitest';
 import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { ACTION_MAP, AUDITED_READS, SKIP_PATTERNS } from './audit.interceptor';
@@ -32,8 +32,13 @@ const verbOf = (all: Awaited<ReturnType<typeof controllers>>, key: string) => {
 };
 
 describe('the audit interceptor', () => {
-  it('names only routes that exist and change something', async () => {
-    const all = await controllers();
+  let all: Awaited<ReturnType<typeof controllers>>;
+  // Loading every controller takes about a second alone, and more than vitest's 5 s on a busy machine under coverage.
+  beforeAll(async () => {
+    all = await controllers();
+  }, 60_000);
+
+  it('names only routes that exist and change something', () => {
     expect(all.size).toBeGreaterThan(20);
     const wrong = Object.keys(ACTION_MAP).filter((key) => {
       const verb = verbOf(all, key);
@@ -42,8 +47,7 @@ describe('the audit interceptor', () => {
     expect(wrong).toEqual([]);
   });
 
-  it('skips only controllers and routes that exist', async () => {
-    const all = await controllers();
+  it('skips only controllers and routes that exist', () => {
     const named = SKIP_PATTERNS.map((p) => p.source.match(/^\^(\w+)\\\.(?:(\w+)\$)?$/)).filter((m) => m !== null);
     expect(named.length).toBeGreaterThan(2);
     const wrong = named.filter(([, name, method]) => (method ? verbOf(all, `${name}.${method}`) === undefined : !all.has(name)));

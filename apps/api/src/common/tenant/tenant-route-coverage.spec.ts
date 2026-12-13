@@ -58,7 +58,6 @@ const ORG_DERIVED_ALLOWLIST = new Set<string>([
   'ConversationsController.unreadCount',
   'CallsController.openCount',
   'CallsController.mediaStatus',
-  'StatisticsController.getDashboard',
 ]);
 
 function hasTenantGuard(Ctrl: any): boolean {

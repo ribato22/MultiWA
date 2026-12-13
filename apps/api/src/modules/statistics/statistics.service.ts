@@ -15,10 +15,11 @@ export class StatisticsService {
   // Dashboard Overview
   // ============================================
 
-  async getDashboard(organizationId: string) {
+  async getDashboard(organizationId: string, profileId?: string) {
     // Prisma reads an undefined filter as no filter: without the organization, these would count every organization's.
     if (!organizationId) throw new ForbiddenException('Missing organization context');
-    const profileWhere = { workspace: { organizationId } };
+    // One profile when asked for, and only one of the organization's: another's counts nothing.
+    const profileWhere = { workspace: { organizationId }, ...(profileId ? { id: profileId } : {}) };
 
     const profiles = await prisma.profile.findMany({
       where: profileWhere,
