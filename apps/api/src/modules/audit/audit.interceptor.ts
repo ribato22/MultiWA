@@ -112,6 +112,9 @@ export const SKIP_PATTERNS = [
   // Audited by CustomersService with the ids of the customer, link or note it made or changed, which a request alone
   // does not carry.
   /^CustomersController\./,
+  // Audited by the handler, with the channel that delivered the code, and when none did (a 502 the interceptor
+  // does not log).
+  /^MessagesController\.sendOtp$/,
   // Audited by GdprController before the erasure: a row written after it points at a deleted user and fails the foreign key.
   /^GdprController\.deleteAccount$/,
 ];

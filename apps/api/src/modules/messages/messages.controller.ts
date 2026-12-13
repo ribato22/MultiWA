@@ -68,16 +68,8 @@ export class MessagesController {
   @Roles(...AGENT_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiSend('Send text message', 'Queue a plain-text WhatsApp message.')
-  async sendText(@Body() dto: SendTextDto, @Req() req: any) {
-    const result = await this.service.sendText(dto);
-    this.auditService.log({
-      action: AuditAction.MESSAGE_SEND,
-      userId: req.user?.id,
-      resourceType: 'message',
-      metadata: { type: 'text', profileId: dto.profileId, to: dto.to },
-      ...AuditService.fromRequest(req),
-    }).catch(() => {});
-    return result;
+  async sendText(@Body() dto: SendTextDto) {
+    return this.service.sendText(dto);
   }
 
   // Send OTP with delivery-confirmed failover to a secondary channel.

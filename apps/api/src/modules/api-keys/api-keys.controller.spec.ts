@@ -9,20 +9,17 @@ import { ApiKeysController } from './api-keys.controller';
 
 describe('ApiKeysController.create', () => {
   const service = { create: vi.fn() };
-  const audit = { log: vi.fn() };
   let controller: ApiKeysController;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    audit.log.mockResolvedValue(undefined);
-    controller = new ApiKeysController(service as any, audit as any);
+    controller = new ApiKeysController(service as any);
   });
 
   it('refuses a request made with an API key, and creates nothing', async () => {
     const req = { user: { id: 'u1', apiKeyId: 'key-1', apiKeyScopes: ['messages:read'] }, headers: {} };
     await expect(controller.create(req, { name: 'wider', permissions: [] })).rejects.toThrow(ForbiddenException);
     expect(service.create).not.toHaveBeenCalled();
-    expect(audit.log).not.toHaveBeenCalled();
   });
 
   it('creates the key for a signed-in user', async () => {
