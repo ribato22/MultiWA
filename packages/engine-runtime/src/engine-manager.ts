@@ -134,7 +134,8 @@ export abstract class EngineManager {
   private sweeping = false;
   private readonly RECONNECT_SWEEP_INTERVAL_MS = sweepInterval(process.env.RECONNECT_SWEEP_INTERVAL_MS);
   // Profiles the operator disconnected on purpose — the sweep must NOT bring these
-  // back. Added on manual disconnect, cleared on manual (re)connect.
+  // back. Added on manual disconnect, cleared on manual (re)connect. A manual disconnect
+  // is also kept in the row (manuallyDisconnectedAt), so it outlives a restart.
   private manuallyDisconnected = new Set<string>();
 
   private clearReadyTimer(profileId: string): void {
@@ -565,11 +566,12 @@ export abstract class EngineManager {
     try {
       const profiles = await prisma.profile.findMany({
         where: { status: 'disconnected' },
-        select: { id: true, displayName: true },
+        select: { id: true, displayName: true, manuallyDisconnectedAt: true },
       });
       let attempted = 0;
       for (const profile of profiles) {
-        if (this.manuallyDisconnected.has(profile.id)) continue; // intentional disconnect
+        // Disconnected on purpose: recorded in the row (it outlives a restart), and in memory for an unscanned QR.
+        if (profile.manuallyDisconnectedAt || this.manuallyDisconnected.has(profile.id)) continue;
         if (this.engines.has(profile.id)) continue;              // already (re)connecting
         if (!(await hasValidSession(profile.id))) continue;  // logged out — needs QR
         this.logger.log(`Reconnect sweep: attempting ${profile.displayName || profile.id}`);
@@ -588,23 +590,22 @@ export abstract class EngineManager {
 
   /**
    * Auto-reconnect profiles that have existing session credentials
-   * This allows profiles to resume connection after API restart without QR scan
+   * This allows profiles to resume connection after API restart without QR scan.
+   * A profile someone disconnected is left alone until someone connects it.
    */
   private async autoReconnectProfiles() {
     this.logger.log('Checking for profiles with valid sessions to auto-reconnect...');
     
-    const fs = await import('fs/promises');
-    const sessionsBase = sessionsDir();
-    
     try {
       // Get all profiles
       const profiles = await prisma.profile.findMany({
-        select: { id: true, displayName: true, lastConnectedAt: true },
+        select: { id: true, displayName: true, manuallyDisconnectedAt: true },
       });
 
       let reconnectedCount = 0;
       
       for (const profile of profiles) {
+        if (profile.manuallyDisconnectedAt) continue; // someone disconnected it: a restart does not undo that
         if (!(await hasValidSession(profile.id))) {
           this.logger.debug(`No session found for profile: ${profile.displayName || profile.id}`);
           continue;
@@ -622,16 +623,10 @@ export abstract class EngineManager {
             })
             .catch(async (err) => {
               this.logger.error(`Auto-reconnect failed for ${profile.displayName || profile.id}:`, err);
-              
-              // Clear corrupted session data so user gets fresh QR on next connect
-              try {
-                const sessionDir2 = path.join(sessionsBase, profile.id);
-                await fs.rm(sessionDir2, { recursive: true, force: true });
-                this.logger.warn(`Cleared corrupted session for ${profile.displayName || profile.id} after auto-reconnect failure`);
-              } catch (clearErr) {
-                this.logger.warn(`Could not clear session: ${(clearErr as Error).message}`);
-              }
-              
+              // The session is kept: what fails here (the database, the engine's set-up) is not the session, and
+              // deleting it would force a new QR scan. The reconnect sweep (when on) and Connect try again. A
+              // session WhatsApp no longer accepts is cleared when WhatsApp says so (onDisconnected).
+
               // Ensure DB status is reset
               try {
                 await prisma.profile.update({
@@ -761,10 +756,10 @@ export abstract class EngineManager {
       throw new Error('Profile not found');
     }
 
-    // Update status to connecting
+    // Update status to connecting; a connect also ends a manual disconnect.
     await prisma.profile.update({
       where: { id: profileId },
-      data: { status: 'connecting' },
+      data: { status: 'connecting', manuallyDisconnectedAt: null },
     });
 
     // Create engine config with callbacks
@@ -1172,6 +1167,7 @@ export abstract class EngineManager {
       data: { 
         status: 'disconnected',
         sessionData: null,
+        manuallyDisconnectedAt: new Date(), // kept across a restart: the boot reconnect skips it
       },
     });
 
