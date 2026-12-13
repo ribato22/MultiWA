@@ -3,11 +3,12 @@
 
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
-import { ExtractJwt, Strategy } from 'passport-jwt';
+import { Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
 import { prisma } from '@multiwa/database';
 import { SessionsService } from '../sessions.service';
 import { withoutLookupSecret } from '../../customers/customer-settings';
+import { extractToken } from '../bearer-token';
 
 export interface JwtPayload {
   sub: string;
@@ -15,9 +16,6 @@ export interface JwtPayload {
   organizationId: string;
   role: string;
 }
-
-/** The access token the guard verifies: the scheme in any case, any spaces after it. Read it with this, never by hand. */
-export const extractToken = ExtractJwt.fromAuthHeaderAsBearerToken();
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
