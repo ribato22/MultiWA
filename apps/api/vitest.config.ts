@@ -34,7 +34,7 @@ export default defineConfig({
         // One floor per module, so a module that loses its tests fails even while the others hold `modules/**` up.
         // Measured on main at 0f49e439 (2026-12-12, browser specs included), each 1.5 points under, or one item under
         // where a module has few. ai and plugins have none: no spec loads them yet.
-        'modules/accounts/**': { lines: 71, statements: 71, functions: 27, branches: 70 },
+        'modules/accounts/**': { lines: 98, statements: 98, functions: 96, branches: 95 },
         'modules/api-keys/**': { lines: 88, statements: 88, functions: 62, branches: 93 },
         'modules/audit/**': { lines: 98, statements: 98, functions: 90, branches: 93 },
         'modules/auth/**': { lines: 82, statements: 82, functions: 68, branches: 85 },

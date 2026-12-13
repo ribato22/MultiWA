@@ -2,7 +2,7 @@
 // their account with DELETE /auth/account, which deletes the organization with it. It asks for the password again,
 // and leaves the organization's audit log, which records the erasure before anything goes.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 
 /** Every prisma call the erasure makes, in order: `<model>.<method>`. */
 const calls: string[] = [];
@@ -60,6 +60,29 @@ describe('GdprController.deleteAccount', () => {
     expect(calls[0]).toBe('audit.log');
     expect(calls[calls.length - 1]).toBe('user.delete');
     expect(calls).not.toContain('auditLog.deleteMany');
+  });
+
+  // Every deleteMany filters by { userId }: with none, Prisma would drop the filter and erase every user's rows.
+  it('erases nothing without a user id', async () => {
+    await expect(controller().deleteAccount({ user: {}, headers: {} }, { password: 'pw' })).rejects.toThrow(UnauthorizedException);
+    expect(auth.confirmPassword).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+  });
+
+  it('answers with what it erased', async () => {
+    expect(await controller().deleteAccount(req('member'), { password: 'pw' })).toMatchObject({
+      success: true,
+      deletionSummary: { pushSubscriptions: 0, notifications: 0, sessions: 0, apiKeys: 0, userRoles: 0, user: 1 },
+    });
+    expect(calls).toEqual([
+      'audit.log',
+      'pushSubscription.deleteMany',
+      'notification.deleteMany',
+      'session.deleteMany',
+      'apiKey.deleteMany',
+      'userRole.deleteMany',
+      'user.delete',
+    ]);
   });
 
   it('erases nothing when the erasure cannot be recorded', async () => {
