@@ -89,7 +89,7 @@ describe('AutomationService refuses an unsafe pattern when it is saved', () => {
 
 describe('bulk message variables', () => {
   it('replace a key as plain text, and keep a $ in the value', () => {
-    const bulk = new BulkService({} as any, {} as any) as any;
+    const bulk = new BulkService({} as any) as any;
     expect(bulk.substituteVariables('Hi {name}, {(a+)+} owes {amount}', { name: 'Ana', '(a+)+': 'x', amount: '$& 5' })).toBe('Hi Ana, x owes $& 5');
   });
 });

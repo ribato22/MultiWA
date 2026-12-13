@@ -150,9 +150,10 @@ describe('internal callers record the failure instead of a false "sent"', () => 
 
   it('a bulk batch counts the message as failed, not sent', async () => {
     const { svc } = makeService();
-    // The batch starts while the profile is up (bulk's own engine check passes) and the
-    // profile drops before the send reaches MessagesService.
-    const bulk = new BulkService({ getEngine: () => ({}) } as any, svc);
+    // The batch starts while the profile's row still says connected (bulk's own check passes), and the engine is
+    // gone by the time the send reaches MessagesService.
+    vi.mocked(prisma.profile.findUnique).mockResolvedValue({ id: 'p1', status: 'connected' } as any);
+    const bulk = new BulkService(svc);
 
     const { batchId } = await bulk.sendBulk({
       profileId: 'p1',
