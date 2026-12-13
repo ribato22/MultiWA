@@ -25,7 +25,7 @@ describe('sessionsDir', () => {
     (file) => {
       const source = readFileSync(path.join(REPO_ROOT, file), 'utf8');
       expect(source).not.toMatch(/process\.env\.SESSIONS_DIR/);
-      expect(source.match(/sessionsDir\(\)/g)).toHaveLength(3); // hasValidSession, onModuleInit, connectProfile
+      expect(source.match(/sessionsDir\(\)/g)).toHaveLength(2); // hasValidSession, connectProfile
     },
   );
 });
