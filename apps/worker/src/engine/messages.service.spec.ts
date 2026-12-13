@@ -18,7 +18,8 @@ vi.mock('@multiwa/database', () => {
   const prisma = {
     profile: { findUnique: vi.fn() },
     conversation: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
-    message: { create: vi.fn(), update: vi.fn(), findUnique: vi.fn() },
+    // updateMany: a queued send's claim, queued to pending, before the engine call
+    message: { create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findUnique: vi.fn() },
     $executeRaw: vi.fn(),
   };
   return { prisma, createPrismaClient: () => prisma };
@@ -54,6 +55,7 @@ beforeEach(() => {
   vi.mocked(prisma.conversation.update).mockReset().mockResolvedValue({} as any);
   vi.mocked(prisma.message.create).mockReset().mockResolvedValue({ id: 'm1' } as any);
   vi.mocked(prisma.message.update).mockReset().mockResolvedValue({} as any);
+  vi.mocked(prisma.message.updateMany).mockReset().mockResolvedValue({ count: 1 } as any);
   vi.mocked(prisma.$executeRaw).mockReset().mockResolvedValue(1 as any);
 });
 

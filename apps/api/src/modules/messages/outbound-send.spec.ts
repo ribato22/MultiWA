@@ -5,14 +5,16 @@
 //   before (2026-09-20, ~7 % of sends failed with no log line at all).
 // - deliverQueuedSend delivers it from the queue: the API with DURABLE_SEND=true, the worker with ENGINE_HOST=worker. A
 //   send that went out is marked sent; what a retry cannot mend (an engine failure, a daily limit, a media URL refused,
-//   a timeout) fails it at once; anything else throws, so BullMQ tries again, until the last attempt fails it.
+//   a timeout) fails it at once; anything else throws, so BullMQ tries again, until the last attempt fails it. It is
+//   claimed, queued to pending, right before the engine call: a run that finds it pending (its process stopped during
+//   the send, and BullMQ ran the stalled job again) fails it instead of sending it twice.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { HttpException, HttpStatus, Logger } from '@nestjs/common';
 
 vi.mock('@multiwa/database', () => ({
   prisma: {
     conversation: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
-    message: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
+    message: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     $executeRaw: vi.fn(),
   },
 }));
@@ -36,14 +38,17 @@ const failedEvent = (d: ReturnType<typeof deps>) => d.events.emit.mock.calls.fin
 beforeEach(() => {
   vi.mocked(prisma.message.findUnique).mockReset().mockResolvedValue({ lane: 'cold' } as any);
   vi.mocked(prisma.message.update).mockReset().mockResolvedValue({} as any);
+  vi.mocked(prisma.message.updateMany).mockReset().mockResolvedValue({ count: 1 });
   vi.mocked(prisma.$executeRaw).mockReset().mockResolvedValue(1 as any);
 });
+const claim = { where: { id: 'm1', status: 'queued' }, data: { status: 'pending' } };
 
 describe('deliverQueuedSend', () => {
   it('sends through the gate in the lane stored at enqueue, marks the row sent and emits message.sent', async () => {
     const d = deps();
     await deliverQueuedSend(d, JOB, false);
     expect(d.sendGate.executeWithGate).toHaveBeenCalledWith('p1', expect.any(Function), JOB.to, true, 'Hi');
+    expect(prisma.message.updateMany).toHaveBeenCalledWith(claim);
     expect(prisma.message.update).toHaveBeenCalledWith({ where: { id: 'm1' }, data: { messageId: 'wa-1', status: 'sent' } });
     expect(d.events.emit).toHaveBeenCalledWith(AppEvents.MESSAGE.SENT, { profileId: 'p1', messageId: 'm1', waMessageId: 'wa-1', to: JOB.to, type: 'text' });
   });
@@ -74,6 +79,37 @@ describe('deliverQueuedSend', () => {
     expect(prisma.$executeRaw).not.toHaveBeenCalled();
     await deliverQueuedSend(d, JOB, true);
     expect(failedEvent(d)).toMatchObject({ messageId: 'm1', error: 'socket hang up' });
+  });
+
+  it('queues it again when the engine throws, so that the next attempt claims and sends it', async () => {
+    const d = deps({ sendText: vi.fn().mockRejectedValue(new Error('socket hang up')) });
+    await expect(deliverQueuedSend(d, JOB, false)).rejects.toThrow('socket hang up');
+    expect(vi.mocked(prisma.message.updateMany).mock.calls).toEqual([
+      [claim],
+      [{ where: { id: 'm1', status: 'pending' }, data: { status: 'queued' } }],
+    ]);
+  });
+
+  it('fails a message left pending by a run that stopped during the send, and does not send it twice', async () => {
+    const engine = { sendText: vi.fn() };
+    const d = deps(engine);
+    vi.mocked(prisma.message.updateMany).mockResolvedValue({ count: 0 });
+    vi.mocked(prisma.message.findUnique).mockResolvedValueOnce({ lane: 'cold' } as any).mockResolvedValueOnce({ status: 'pending' } as any);
+    await deliverQueuedSend(d, JOB, false);
+    expect(engine.sendText).not.toHaveBeenCalled();
+    expect(failureWritten()).toMatchObject({ code: 'SEND_INTERRUPTED' });
+    expect(failedEvent(d)).toMatchObject({ messageId: 'm1', code: 'SEND_INTERRUPTED' });
+  });
+
+  it.each([['sent', 'sent'], ['failed', 'failed'], ['deleted', null]])('leaves a message that is %s as it is, unsent', async (_, status) => {
+    const engine = { sendText: vi.fn() };
+    const d = deps(engine);
+    vi.mocked(prisma.message.updateMany).mockResolvedValue({ count: 0 });
+    vi.mocked(prisma.message.findUnique).mockResolvedValueOnce({ lane: 'cold' } as any).mockResolvedValueOnce(status && ({ status } as any));
+    await deliverQueuedSend(d, JOB, false);
+    expect(engine.sendText).not.toHaveBeenCalled();
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
+    expect(d.events.emit).not.toHaveBeenCalled();
   });
 
   it('waits for a profile that is not connected, and fails the send on the last attempt', async () => {
