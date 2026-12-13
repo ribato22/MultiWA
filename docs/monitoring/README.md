@@ -78,6 +78,20 @@ multiwa_disk_available_bytes / multiwa_disk_size_bytes
 On one Docker host, the named volumes share the host's disk, so these also show the database's room. A database on
 another disk or host needs a watch of its own, such as node_exporter's `node_filesystem_avail_bytes`.
 
+## Backup metric (API)
+
+[`scripts/backup.sh`](../19-database-backup.md) writes the time of each complete set to `.last-backup` in the api's
+sessions directory, and the API reads it at each scrape.
+
+| Metric | Type | Labels | Meaning |
+|---|---|---|---|
+| `multiwa_backup_last_success_timestamp_seconds` | gauge | — | Unix time at which the newest complete set was finished; 0 before the first |
+
+```promql
+# Hours since the newest complete backup
+(time() - (multiwa_backup_last_success_timestamp_seconds > 0)) / 3600
+```
+
 ## PostgreSQL, Redis and queue metrics
 
 | Metric | Process | Type | Labels | Meaning |
@@ -159,6 +173,7 @@ actually took MultiWA down and were invisible until a human noticed:
 |---|---|---|
 | `MultiWAApiDown` / `MultiWAWorkerDown` | scrape target unreachable | critical |
 | `MultiWADiskAlmostFull` | under 10% of the filesystem of a directory the API writes to is free, for 5m | warning |
+| `MultiWABackupStale` | the newest complete set of `scripts/backup.sh` is over 26 hours old, for 15m; quiet before the first backup | warning |
 | `MultiWADependencyDown` | PostgreSQL or Redis has not answered the API for 2m | critical |
 | `MultiWARedisMemoryAlmostFull` | Redis uses over 90% of its `maxmemory` for 5m; at the limit it refuses writes | warning |
 | `MultiWAQueueStalled` | jobs have waited in a queue for 15m and none ran | critical |
