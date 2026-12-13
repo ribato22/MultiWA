@@ -33,6 +33,8 @@ curl -X POST http://localhost:3333/api/v1/webhooks \
 
 `events` lists event names; there is no wildcard. Subscribe to each event you need (see [Event Types](#event-types)). A name that is not on that list is refused with `400 Bad Request`.
 
+The URL must reach a public address. A loopback, private or reserved address is refused with `400`: `Webhook target address is not allowed` for an IP address, or `Webhook target resolves to a blocked address` for a host name. A server that delivers to services on its own network (n8n, Chatwoot, a LAN host) sets [`WEBHOOK_ALLOW_PRIVATE_TARGETS`](<../operations/configuration-reference.md#webhook_allow_private_targets>) to `true`; link-local and cloud metadata addresses stay refused.
+
 MultiWA generates the signing secret itself; a `secret` field in the request is ignored. The response is the created webhook, and its `secret` field is the key for [HMAC Verification](#hmac-verification). `GET /api/v1/webhooks/:id` returns it again.
 
 ---

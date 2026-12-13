@@ -113,7 +113,7 @@ MultiWA links your WhatsApp numbers as WhatsApp Web devices and puts them behind
 
 ## Quick start
 
-You need Docker with Docker Compose.
+You need Docker with Docker Compose 2.24 or newer.
 
 ```bash
 git clone https://github.com/ribato22/MultiWA.git
