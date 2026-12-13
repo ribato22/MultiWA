@@ -24,6 +24,8 @@ export class EngineCommandProcessor {
         return this.engineManager.disconnectProfile(profileId);
       case 'get-status':
         return this.engineManager.getEngineStatus(profileId);
+      case 'get-qr':
+        return this.engineManager.getQrImage(profileId);
       case 'contacts-sync':
         return this.requireEngine(profileId).getContacts();
       case 'presence-update':

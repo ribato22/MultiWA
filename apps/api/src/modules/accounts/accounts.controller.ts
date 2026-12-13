@@ -161,7 +161,13 @@ export class AccountsController {
     { from: 'param', key: 'accountId', resource: 'account' },
     { from: 'param', key: 'profileId', resource: 'profile' },
   )
-  @ApiOperation({ summary: 'Get QR code for profile' })
+  @ApiOperation({
+    summary: 'Get QR code for profile',
+    description:
+      "`qr` is the QR to scan while the profile waits for one (after Connect), as a PNG data URL; `null` before it comes, " +
+      "once the profile is connected, and when no connection is running. `status` is the profile's. The QR also arrives " +
+      'over the WebSocket as `qr:update`, as each new one is issued.',
+  })
   @ApiNotFound('Profile')
   async getQr(
     @Param('accountId') accountId: string,

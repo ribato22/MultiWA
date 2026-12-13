@@ -219,6 +219,13 @@ export class ProfilesService {
     return { status: result.status };
   }
 
+  /** The QR to scan while the profile waits for one, as a PNG data URL, else null; and the profile's status. */
+  async getQr(id: string) {
+    const profile = await this.findOne(id);
+    const qr = isWorkerEngine() ? await this.engineCommands.getQrImage(id) : await this.engineManager.getQrImage(id);
+    return { qr, status: profile.status };
+  }
+
   async getStatus(id: string) {
     const profile = await this.findOne(id);
     const engineStatus = isWorkerEngine()

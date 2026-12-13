@@ -3,9 +3,6 @@
 
 import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
-import { EngineManagerService } from '../profiles/engine-manager.service';
-import { EngineCommandsService } from '../engine-commands/engine-commands.service';
-import { isWorkerEngine } from '../../common/engine-host';
 import { ProfilesService } from '../profiles/profiles.service';
 import { publicProfile } from '../profiles/profile-settings';
 
@@ -13,11 +10,8 @@ import { publicProfile } from '../profiles/profile-settings';
 export class AccountsService {
   private readonly logger = new Logger(AccountsService.name);
 
-  constructor(
-    private readonly engineManager: EngineManagerService,
-    private readonly engineCommands: EngineCommandsService,
-    private readonly profiles: ProfilesService,
-  ) {}
+  // A profile's engine is ProfilesService's: connecting, disconnecting and its QR are the same under /profiles/:id.
+  constructor(private readonly profiles: ProfilesService) {}
 
   async findAll(userId: string) {
     // Get user's organization, then find all accounts in workspaces under that org
@@ -196,43 +190,15 @@ export class AccountsService {
     return publicProfile(await this.profiles.remove(profileId));
   }
 
-  async connectProfile(accountId: string, profileId: string) {
-    this.logger.log(`Connecting profile ${profileId} for account ${accountId}`);
-    
-    // Initialize the engine (emits QR via WebSocket). Delegate to the worker over
-    // the engine-commands queue when ENGINE_HOST=worker.
-    const result = isWorkerEngine()
-      ? await this.engineCommands.connectProfile(profileId)
-      : await this.engineManager.connectProfile(profileId);
-
-    return {
-      success: true,
-      status: result.status,
-      message: result.message,
-    };
+  async connectProfile(_accountId: string, profileId: string) {
+    return { success: true, ...(await this.profiles.connect(profileId)) };
   }
 
-  async disconnectProfile(accountId: string, profileId: string) {
-    this.logger.log(`Disconnecting profile ${profileId} for account ${accountId}`);
-
-    const result = isWorkerEngine()
-      ? await this.engineCommands.disconnectProfile(profileId)
-      : await this.engineManager.disconnectProfile(profileId);
-
-    return { 
-      success: true, 
-      status: result.status,
-      message: 'Disconnected',
-    };
+  async disconnectProfile(_accountId: string, profileId: string) {
+    return { success: true, ...(await this.profiles.disconnect(profileId)), message: 'Disconnected' };
   }
 
-  async getQr(_accountId: string, _profileId: string) {
-    // This would integrate with the WhatsApp engine to get QR code
-    // For now return a placeholder
-    return {
-      qr: null,
-      status: 'pending',
-      message: 'QR code generation in progress',
-    };
+  getQr(_accountId: string, profileId: string) {
+    return this.profiles.getQr(profileId);
   }
 }

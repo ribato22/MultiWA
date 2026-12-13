@@ -176,7 +176,7 @@ $profiles->delete($profile->id);                   // ['success' => true]; also 
 $profiles->connect($profileId); // ['status' => 'connecting', 'message' => 'Scan QR code to connect']
 ```
 
-The QR code is not part of the REST API. It is pushed as the `qr:update` event of the [WebSocket API](<../api/websocket-api.md>): a Socket.IO client connects to the `/ws` namespace with the API key, emits `join` with the profile id, and shows each event's `qrCode` (a `data:image/png;base64,…` URL) until it is scanned. The event reaches owners and admins only: a dashboard sign-in of one qualifies, and so does an API key of one with `profiles:write` (or no scope list). It can also be scanned in the admin dashboard. Afterwards `status()` reports `connected`. A profile that is already linked answers `['status' => 'already_connected', …]`.
+The SDK has no call for the QR code. It is pushed as the `qr:update` event of the [WebSocket API](<../api/websocket-api.md>): a Socket.IO client connects to the `/ws` namespace with the API key, emits `join` with the profile id, and shows each event's `qrCode` (a `data:image/png;base64,…` URL) until it is scanned. The event reaches owners and admins only: a dashboard sign-in of one qualifies, and so does an API key of one with `profiles:write` (or no scope list). It can also be scanned in the admin dashboard, or read from `GET /api/v1/accounts/:accountId/profiles/:profileId/qr` ([Accounts](<../api/api-specification.md#accounts-accounts>)). Afterwards `status()` reports `connected`. A profile that is already linked answers `['status' => 'already_connected', …]`.
 
 ### Webhooks
 
