@@ -3,7 +3,7 @@
 
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   Plus,
   Pencil,
@@ -117,11 +117,7 @@ export default function AuditPage() {
   const [resourceFilter, setResourceFilter] = useState('all');
   const [dateFilter, setDateFilter] = useState('7d');
 
-  useEffect(() => {
-    loadAuditLogs();
-  }, [resourceFilter, dateFilter]);
-
-  const loadAuditLogs = async () => {
+  const loadAuditLogs = useCallback(async () => {
     setLoading(true);
     try {
       // Calculate date range from dateFilter
@@ -162,7 +158,11 @@ export default function AuditPage() {
       setLogs([]);
     }
     setLoading(false);
-  };
+  }, [resourceFilter, dateFilter]);
+
+  useEffect(() => {
+    loadAuditLogs();
+  }, [loadAuditLogs]);
 
   const formatTime = (dateStr: string) => formatRelative(dateStr) || '-';
 

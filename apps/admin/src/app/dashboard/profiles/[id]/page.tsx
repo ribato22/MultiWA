@@ -310,6 +310,7 @@ export default function ProfileDetailPage() {
     return () => {
       socket.disconnect();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- per profile: fetchProfile changes only with profileId, and toast is the module's
   }, [profileId]);
 
   const getAccountId = async (): Promise<string | null> => {
@@ -590,6 +591,7 @@ export default function ProfileDetailPage() {
     ) {
       handleConnect();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- handleConnect is this render's; the conditions above decide when it runs
   }, [autoConnect, profile, connecting, connectionAttempts]);
 
   // Poll the profile while an attempt is running (WebSocket primary, polling fallback).

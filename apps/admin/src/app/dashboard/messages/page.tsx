@@ -194,6 +194,7 @@ export default function MessagesPage() {
       fetchContactsAndGroups(selectedProfile);
       fetchRecentMessages(selectedProfile);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the loaders read only the profile they are given
   }, [selectedProfile]);
 
   // Debounced server-side contact search while the Contact picker is open.

@@ -3,7 +3,7 @@
 
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   Plus,
   Webhook as WebhookIcon,
@@ -110,12 +110,6 @@ export default function WebhooksPage() {
     loadProfiles();
   }, []);
 
-  useEffect(() => {
-    if (selectedProfile) {
-      loadWebhooks();
-    }
-  }, [selectedProfile]);
-
   const loadProfiles = async () => {
     const res = await api.getProfiles();
     if (res.data) {
@@ -127,14 +121,20 @@ export default function WebhooksPage() {
     setLoading(false);
   };
 
-  const loadWebhooks = async () => {
+  const loadWebhooks = useCallback(async () => {
     setLoading(true);
     const res = await api.getWebhooks(selectedProfile);
     if (res.data) {
       setWebhooks(res.data);
     }
     setLoading(false);
-  };
+  }, [selectedProfile]);
+
+  useEffect(() => {
+    if (selectedProfile) {
+      loadWebhooks();
+    }
+  }, [selectedProfile, loadWebhooks]);
 
   const openCreateModal = () => {
     setEditingWebhook(null);

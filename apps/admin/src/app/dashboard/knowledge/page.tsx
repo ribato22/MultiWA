@@ -3,7 +3,7 @@
 
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   Brain,
   FileText,
@@ -65,13 +65,8 @@ export default function KnowledgePage() {
 
   useEffect(() => {
     loadProfiles();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
   }, []);
-
-  useEffect(() => {
-    if (selectedProfile) {
-      loadDocuments();
-    }
-  }, [selectedProfile]);
 
   const loadProfiles = async () => {
     try {
@@ -84,7 +79,7 @@ export default function KnowledgePage() {
     setLoading(false);
   };
 
-  const loadDocuments = async () => {
+  const loadDocuments = useCallback(async () => {
     setDocsLoading(true);
     try {
       const { data } = await api.listKnowledgeDocuments(selectedProfile);
@@ -93,7 +88,13 @@ export default function KnowledgePage() {
       setDocuments([]);
     }
     setDocsLoading(false);
-  };
+  }, [selectedProfile]);
+
+  useEffect(() => {
+    if (selectedProfile) {
+      loadDocuments();
+    }
+  }, [selectedProfile, loadDocuments]);
 
   const handleAddDocument = async () => {
     if (!docName.trim() || !docContent.trim()) {

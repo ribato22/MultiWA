@@ -3,7 +3,7 @@
 
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   Plus,
   Search,
@@ -100,12 +100,6 @@ export default function TemplatesPage() {
     loadProfiles();
   }, []);
 
-  useEffect(() => {
-    if (selectedProfile) {
-      loadTemplates();
-    }
-  }, [selectedProfile]);
-
   const loadProfiles = async () => {
     const res = await api.getProfiles();
     if (res.data) {
@@ -117,14 +111,20 @@ export default function TemplatesPage() {
     setLoading(false);
   };
 
-  const loadTemplates = async () => {
+  const loadTemplates = useCallback(async () => {
     setLoading(true);
     const res = await api.getTemplates(selectedProfile);
     if (res.data) {
       setTemplates(res.data);
     }
     setLoading(false);
-  };
+  }, [selectedProfile]);
+
+  useEffect(() => {
+    if (selectedProfile) {
+      loadTemplates();
+    }
+  }, [selectedProfile, loadTemplates]);
 
   const openCreateModal = () => {
     setEditingTemplate(null);

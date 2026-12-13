@@ -198,6 +198,7 @@ export default function SettingsPage() {
     check2FAStatus();
     fetchSessions();
     fetchConnectedProfiles();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
   }, []);
 
   const fetchStorageConfig = async () => {

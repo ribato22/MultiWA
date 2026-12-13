@@ -321,6 +321,7 @@ export default function ChatPage() {
 
   useEffect(() => {
     loadProfiles();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once: it reads the link's ?profile=, which then changes with each chat opened
   }, []);
 
   // URL → state sync. On mount or URL change, hydrate selected conversation.
@@ -343,7 +344,30 @@ export default function ChatPage() {
       setMobileView('messages');
     });
     return () => { stale = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- not on a chat opened here: the link names the previous one until router.replace lands, and this would open that one again
   }, [searchParams, conversations, conversationsLoaded, selectedProfile]);
+
+  // The latest chats (offset 0), or the page of older ones from `offset`. The latest come again on each incoming
+  // message: they replace their rows, and the older pages loaded stay.
+  const loadConversations = useCallback(async (offset = 0) => {
+    const profileId = selectedProfile;
+    const { status, assignee } = inboxRef.current;
+    const res = await api.getConversations(profileId, { offset, ...inboxQuery(status, assignee) });
+    // A load for another profile, or for filters changed since, is dropped.
+    if (profileId !== profileRef.current || status !== inboxRef.current.status || assignee !== inboxRef.current.assignee) return;
+    if (res.data) {
+      const rows = res.data.conversations || [];
+      const fresh = dedupeConversations(rows);
+      const seen = new Set(fresh.map((c) => jidKey(c.jid)));
+      setConversations((prev) => {
+        const kept = prev.filter((c) => !seen.has(jidKey(c.jid)));
+        return offset === 0 ? [...fresh, ...kept] : [...kept, ...fresh];
+      });
+      setConversationsFetched((n) => Math.max(n, offset + rows.length));
+      setConversationsTotal(res.data.total ?? 0);
+    }
+    setConversationsLoaded(true);
+  }, [selectedProfile]);
 
   // WebSocket connection for real-time message status updates
   useEffect(() => {
@@ -448,7 +472,7 @@ export default function ChatPage() {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [selectedProfile]);
+  }, [selectedProfile, agent, loadConversations]);
 
   useEffect(() => {
     if (selectedProfile) {
@@ -458,7 +482,7 @@ export default function ChatPage() {
       setConversationsLoaded(false);
       loadConversations();
     }
-  }, [selectedProfile, inboxStatus, inboxAssignee]);
+  }, [selectedProfile, inboxStatus, inboxAssignee, loadConversations]);
 
   // The agents a chat can be assigned to: a viewer reads the chats but holds none.
   useEffect(() => {
@@ -503,6 +527,7 @@ export default function ChatPage() {
         setSelectedConversation(prev => prev ? { ...prev, unreadCount: 0 } : prev);
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- per chat opened: its own updates (unread count, status, assignee) must not load its messages again
   }, [selectedConversation?.id]);
 
   // Scroll only when the newest entry changes: opening a chat, a new message, or a call arriving (in a second
@@ -535,28 +560,6 @@ export default function ChatPage() {
       }
     }
     setLoading(false);
-  };
-
-  // The latest chats (offset 0), or the page of older ones from `offset`. The latest come again on each incoming
-  // message: they replace their rows, and the older pages loaded stay.
-  const loadConversations = async (offset = 0) => {
-    const profileId = selectedProfile;
-    const { status, assignee } = inboxRef.current;
-    const res = await api.getConversations(profileId, { offset, ...inboxQuery(status, assignee) });
-    // A load for another profile, or for filters changed since, is dropped.
-    if (profileId !== profileRef.current || status !== inboxRef.current.status || assignee !== inboxRef.current.assignee) return;
-    if (res.data) {
-      const rows = res.data.conversations || [];
-      const fresh = dedupeConversations(rows);
-      const seen = new Set(fresh.map((c) => jidKey(c.jid)));
-      setConversations((prev) => {
-        const kept = prev.filter((c) => !seen.has(jidKey(c.jid)));
-        return offset === 0 ? [...fresh, ...kept] : [...kept, ...fresh];
-      });
-      setConversationsFetched((n) => Math.max(n, offset + rows.length));
-      setConversationsTotal(res.data.total ?? 0);
-    }
-    setConversationsLoaded(true);
   };
 
   const loadMoreConversations = async () => {

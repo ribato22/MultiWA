@@ -29,7 +29,7 @@ export function IncomingCallBanner() {
     const el = document.activeElement as HTMLElement | null;
     if (el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) return;
     takeFocus(answerRef.current);
-  }, [ringing]);
+  }, [ringing, newest, busy]);
   // A card that had the focus went, or lost the button that had it: the focus goes on (lib/call-console/focus.ts).
   useEffect(settleFocus);
   if (!calls || !banners.length) return null;
