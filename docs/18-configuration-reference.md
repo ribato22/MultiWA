@@ -35,7 +35,7 @@ Under Docker Compose, the API and the worker read every variable in the `.env` n
 | `WWEBJS_MEMORY_LIMIT_MB` | ❌ | `2500` | Memory (MB) above which a profile's Chromium is restarted from its session; `0` = off |
 | `HISTORY_SYNC_ON_CONNECT` | ❌ | `true` | Load a profile's recent chats into the dashboard when it comes online |
 | `AUTO_READ_ON_RECEIVE` | ❌ | `false` | Mark each incoming message read on WhatsApp |
-| `MAX_INBOUND_MEDIA_BYTES` | ❌ | `5242880` (5 MB) | The largest incoming file stored with its message |
+| `MAX_INBOUND_MEDIA_BYTES` | ❌ | `67108864` (64 MB) | The largest incoming file kept, in the media storage |
 | `WEBHOOK_TIMEOUT_MS` | ❌ | `30000` | Webhook delivery timeout |
 | `WEBHOOK_LOG_PAYLOAD_MAX_BYTES` | ❌ | `512` | Characters of message text the webhook delivery log keeps; `0` keeps no payload |
 | `WEBHOOK_LOG_RETENTION_DAYS` | ❌ | `30` | Days of webhook delivery log kept; `0` keeps it all |
@@ -372,9 +372,11 @@ Read by the process that hosts the engines (the API, or the worker with `ENGINE_
 `true` marks each incoming message read on WhatsApp as it arrives, so the sender sees it read, and keeps the chat's unread count in the dashboard at 0.
 
 ### `MAX_INBOUND_MEDIA_BYTES`
-**Optional** | Number (bytes) | Default: `5242880` (5 MB)
+**Optional** | Number (bytes) | Default: `67108864` (64 MB)
 
-An incoming file up to this size is stored with its message, as a `data:` URL in `content.url`, and the chat shows it. A larger one is not stored: the message gets `mediaOmitted: true` and the size in `mediaBytes`, and the chat says it was too large. A value that is not a positive number means the default.
+An incoming file up to this size is kept in the [media storage](#media-storage), and the chat shows it. A larger one is not kept: the message gets `mediaOmitted: true` and the size in `mediaBytes`, and the chat says it was too large. A value that is not a positive number means the default.
+
+When the media storage cannot be used, an incoming file is stored with its message as before, as a `data:` URL in `content.url`, up to 5 MB.
 
 ### History sync
 
@@ -921,6 +923,12 @@ Uploaded media goes to `STORAGE_PATH` (`STORAGE_TYPE=local`, the default; `/data
 | `S3_PUBLIC_URL` | `S3_ENDPOINT` | The address in media links, when browsers reach the bucket elsewhere |
 
 With `STORAGE_TYPE=s3` and the endpoint or a key missing, the API stops at start and names the setting.
+
+Files your customers send go to the same storage, under `inbound/<profileId>/`. Uploads are public there: WhatsApp fetches the media of a send by its link, so the API serves upload links without a login and puts S3 uploads public-read. A customer's file is not. The API serves none of `inbound/` without a login, and its S3 objects carry no ACL. Each one is read at `GET /messages/media/:profileId/:file`, the URL in its message's `content.url`, by a login or an API key of the profile's organization.
+
+Before it keeps one in a bucket, the server stores a probe there and fetches it without credentials, at `S3_ENDPOINT` and at `S3_PUBLIC_URL`. A bucket that serves the probe to anyone, for example a MinIO bucket with an anonymous download policy, is not used. The same happens when the check cannot tell. Incoming files then stay in the database, up to 5 MB each, and the log says why. To fix it, give `inbound/` no anonymous access, or use another bucket for uploads.
+
+Deleting a message or a chat deletes its files. The files of a deleted profile, workspace or organization are deleted by a daily sweep at 04:30 (server time). With `ENGINE_HOST=worker` the worker keeps the files, so give it the same storage: the same `STORAGE_*` settings and, for `local`, the same volume. The compose files do both. `scripts/backup.sh` backs up the api's `/data`, where the compose files put `STORAGE_PATH`.
 
 ### Email (SMTP)
 

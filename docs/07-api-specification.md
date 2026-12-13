@@ -213,6 +213,7 @@ Owners, admins and members send; deleting a stored message (`DELETE /messages/:i
 | `DELETE` | `/messages/schedule/:id` | Cancel a scheduled message |
 | `GET` | `/messages/profile/:profileId` | List messages for a profile |
 | `GET` | `/messages/conversation/:conversationId` | List messages in a conversation |
+| `GET` | `/messages/media/:profileId/:file` | The file of a received photo, video, voice note or document, at the URL in its message's `content.url`. It needs a login or an API key with `messages:read`. Files received before this was added are in `content.url` itself, as a `data:` URL |
 | `GET` | `/messages/conversation/:conversationId/load-older` | Fetch older messages from WhatsApp and persist them |
 | `GET` | `/messages/:id` | Get a single message |
 | `DELETE` | `/messages/:id` | Delete a message locally |

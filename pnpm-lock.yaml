@@ -511,6 +511,9 @@ importers:
 
   packages/engine-runtime:
     dependencies:
+      '@aws-sdk/client-s3':
+        specifier: ^3.1184.0
+        version: 3.1184.0
       '@multiwa/core':
         specifier: workspace:*
         version: link:../core

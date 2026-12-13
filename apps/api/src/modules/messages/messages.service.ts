@@ -5,6 +5,7 @@ import { Injectable, NotFoundException, BadRequestException, HttpException, Http
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { Queue } from 'bullmq';
 import { prisma } from '@multiwa/database';
+import { INBOUND_MEDIA_TYPES, inboundMediaStore, removeInboundMedia } from '@multiwa/engine-runtime';
 import {
   SendTextDto,
   SendImageDto,
@@ -57,6 +58,9 @@ export function scheduledContentProblem(type: string, content: unknown): string 
   }
   return filled(fields.url) || filled(fields.base64) ? null : `${type} content needs its "url" or "base64"`;
 }
+
+/** A stored media's file name: `<uuid>.<ext>`, nothing else. */
+const STORED_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]{1,5}$/;
 
 @Injectable()
 export class MessagesService {
@@ -409,11 +413,20 @@ export class MessagesService {
     return message;
   }
 
-  // Delete message (from database only)
+  // Delete message (from database only), and the media it kept
   async delete(id: string) {
-    const _message = await this.findOne(id);
+    const message = await this.findOne(id);
     await prisma.message.delete({ where: { id } });
+    await removeInboundMedia([(message.content as { mediaKey?: string } | null)?.mediaKey]);
     return { success: true };
+  }
+
+  /** A customer's media as the inbound media store keeps it (inbound/<profileId>/<file>), and the type it is served as. */
+  async inboundMedia(profileId: string, file: string) {
+    const store = STORED_FILE.test(file) ? await inboundMediaStore() : null;
+    const found = store ? await store.open(`inbound/${profileId}/${file}`) : null;
+    if (!found) throw new NotFoundException('Media not found');
+    return { ...found, type: INBOUND_MEDIA_TYPES[file.slice(file.lastIndexOf('.') + 1)] ?? 'application/octet-stream' };
   }
 
   // ========== NEW FEATURES ==========

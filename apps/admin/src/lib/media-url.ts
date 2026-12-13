@@ -3,6 +3,24 @@
 /** A file uploaded to this server, by the path the API serves it at (apps/api/.../media-file.controller.ts). */
 const OWN_UPLOAD = /\/uploads\/file\/(media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]{1,5})$/;
 
+const STORED = /\/messages\/media\/([0-9a-f-]{36})\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]{1,5})$/;
+
+/**
+ * The API path of a media a customer sent, kept on the server (GET /messages/media/:profileId/:file), from its URL;
+ * null for any other URL. It is read with the login only: see stored-media.ts.
+ */
+export function storedMediaPath(url?: string): string | null {
+  if (!url) return null;
+  let path: string;
+  try {
+    path = new URL(url, 'http://localhost').pathname;
+  } catch {
+    return null;
+  }
+  const m = path.match(STORED);
+  return m ? `/messages/media/${m[1]}/${m[2]}` : null;
+}
+
 /**
  * A message's media URL as this browser can load it, or '' for one it must not open.
  *
@@ -13,9 +31,10 @@ const OWN_UPLOAD = /\/uploads\/file\/(media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}
  *   browser loads it through this dashboard's `/api/v1`, like every API call, and the file route answers same-origin
  *   requests only (Cross-Origin-Resource-Policy).
  * - MinIO's Docker hostname becomes localhost, where the browser reaches it.
+ * - A media a customer sent is '': it loads with the login only (storedMediaPath).
  */
 export const fixMediaUrl = (url?: string): string => {
-  if (!url) return '';
+  if (!url || storedMediaPath(url)) return '';
   const normalized = url.replace(/http:\/\/minio:9000/g, 'http://localhost:9000');
   let parsed: URL;
   try {

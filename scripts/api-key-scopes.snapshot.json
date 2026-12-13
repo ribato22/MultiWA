@@ -1,6 +1,6 @@
 {
   "note": "What an API key with a scope list may call, by route: the scopes any one of which lets it through, or refused when the route names none (JwtOrApiKeyGuard). Only the routes an API key can sign in to. A key with no scopes or with * reaches what its user's role does (api-roles.snapshot.json). role-route-coverage.spec.ts compares it with the controllers' @RequireScope; change it together with them. Regenerate: UPDATE_ROLE_SNAPSHOT=1 pnpm --filter api test:meta",
-  "routeCount": 183,
+  "routeCount": 184,
   "routes": {
     "GET /accounts": "refused",
     "POST /accounts": "refused",
@@ -141,6 +141,7 @@
     "POST /messages/image": "messages:write",
     "POST /messages/location": "messages:write",
     "POST /messages/mark-read": "messages:write",
+    "GET /messages/media/:profileId/:file": "messages:read",
     "POST /messages/otp": "messages:write",
     "POST /messages/poll": "messages:write",
     "GET /messages/profile/:profileId": "messages:read",
