@@ -89,9 +89,15 @@ async function cleanupStaleLockFiles(sessionDir: string, logger: Logger): Promis
   }
 }
 
+type Automation = (message: IncomingMessage) => Promise<InboundAutomationResult[]>;
+type GatedTextInput = { profileId: string; to: string; text: string };
+type GatedTextResult = { success?: boolean; status?: string; error?: string; warning?: string };
+type GatedText = (input: GatedTextInput) => Promise<GatedTextResult>;
+
 /**
- * The engine lifecycle shared by the API and the worker. Each host extends it with its own services (the three abstract
- * methods); Nest calls onModuleInit and onModuleDestroy on the @Injectable subclass.
+ * The engine lifecycle shared by the API and the worker. Each host extends it with its notifications (notifyOrg) and
+ * hands it its automations and its send-gated path (useAutomation, useGatedText); Nest calls onModuleInit and
+ * onModuleDestroy on the @Injectable subclass.
  */
 export abstract class EngineManager {
   protected readonly logger = new Logger(this.constructor.name);
@@ -206,14 +212,37 @@ export abstract class EngineManager {
     private readonly host: 'api' | 'worker',
   ) {}
 
-  /** Runs the profile's automations on an inbound message (the host's RuleEngineService). */
-  protected abstract processAutomation(message: IncomingMessage): Promise<InboundAutomationResult[]>;
+  private automation?: Automation;
+  private gatedText?: GatedText;
 
   /**
-   * Sends a text through the host's send-gated path (daily caps, repeat suppression, floor delay), never
-   * engine.sendText: the auto-reject reply of a call goes out through it.
+   * Hands in the host's automations (its RuleEngineService) for inbound messages. The rule engine uses this manager, so
+   * the host's Nest module calls this from its constructor rather than injecting one into the other: Nest builds every
+   * module before onModuleInit starts an engine, so no message arrives before it is set.
    */
-  protected abstract sendGatedText(input: { profileId: string; to: string; text: string }): Promise<{ success?: boolean; status?: string; error?: string; warning?: string }>;
+  useAutomation(run: Automation): void {
+    this.automation = run;
+  }
+
+  /**
+   * Hands in the host's send-gated path (daily caps, repeat suppression, floor delay), the way the auto-reject reply of
+   * a call goes out, never engine.sendText. Set like useAutomation.
+   */
+  useGatedText(send: GatedText): void {
+    this.gatedText = send;
+  }
+
+  /** Runs the profile's automations on an inbound message. */
+  protected async processAutomation(message: IncomingMessage): Promise<InboundAutomationResult[]> {
+    if (!this.automation) throw new Error('No automation to run: useAutomation was not called');
+    return this.automation(message);
+  }
+
+  /** Sends a text through the send-gated path. */
+  protected async sendGatedText(input: GatedTextInput): Promise<GatedTextResult> {
+    if (!this.gatedText) throw new Error('No send-gated path: useGatedText was not called');
+    return this.gatedText(input);
+  }
 
   /** Notifies every user of the organization (the host's NotificationsService.createForOrg). */
   protected abstract notifyOrg(orgId: string, type: NotificationType, title: string, body: string, metadata?: Record<string, any>): Promise<unknown>;
@@ -1201,7 +1230,7 @@ export abstract class EngineManager {
       },
       // The send-gated path (daily caps, repeat suppression, floor delay), never engine.sendText.
       sendText: async (to, text) => {
-        const res: { success?: boolean; status?: string; error?: string; warning?: string } = await this.sendGatedText({ profileId, to, text });
+        const res = await this.sendGatedText({ profileId, to, text });
         // MessagesService.sendText throws what the send gate refuses and a profile without an engine (409
         // PROFILE_DISCONNECTED); an engine error comes back as { success: false, status: 'failed' }.
         // The runtime releases its once-per-24h reply claim only when sendText rejects, so a reply that was not sent has

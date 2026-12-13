@@ -13,7 +13,7 @@
 // of it fails, the call goes on as voice.
 // Sessions live in this process, with the engines and the media server they use: a restart ends them, and the next
 // boot closes their rows.
-import { Inject, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy, OnModuleInit, forwardRef } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { prisma } from '@multiwa/database';
 import { AppEvents, REALTIME_EMITTER, type RealtimeEmitter } from '@multiwa/core';
@@ -162,7 +162,7 @@ export class CallSessionService implements OnModuleInit, OnApplicationBootstrap,
 
   constructor(
     private readonly callMedia: CallMediaService,
-    @Inject(forwardRef(() => EngineManagerService)) private readonly engines: EngineManagerService,
+    private readonly engines: EngineManagerService,
     private readonly gateway: EventsGateway,
     private readonly eventEmitter: EventEmitter2,
     @Inject(REALTIME_EMITTER) private readonly realtime: RealtimeEmitter,

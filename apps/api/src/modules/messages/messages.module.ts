@@ -1,5 +1,5 @@
 // apps/api/src/modules/messages/messages.module.ts
-import { Module, OnModuleDestroy, Inject, forwardRef } from '@nestjs/common';
+import { Module, OnModuleDestroy, Inject } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { REALTIME_EMITTER } from '@multiwa/core';
 import { Queue } from 'bullmq';
@@ -14,10 +14,11 @@ import { DailyResetCron } from './daily-reset.cron';
 import { OutboundSendConsumer } from './outbound-send.consumer';
 import { OUTBOUND_SEND_QUEUE } from './outbound-send';
 import { ProfilesModule } from '../profiles/profiles.module';
+import { EngineManagerService } from '../profiles/engine-manager.service';
 import { EventsGateway } from '../events/events.gateway';
 
 @Module({
-  imports: [forwardRef(() => ProfilesModule)],
+  imports: [ProfilesModule],
   controllers: [MessagesController],
   providers: [
     MessagesService,
@@ -45,7 +46,15 @@ import { EventsGateway } from '../events/events.gateway';
   exports: [MessagesService, SendGateService],
 })
 export class MessagesModule implements OnModuleDestroy {
-  constructor(@Inject(OUTBOUND_SEND_QUEUE) private readonly outboundQueue: Queue) {}
+  constructor(
+    @Inject(OUTBOUND_SEND_QUEUE) private readonly outboundQueue: Queue,
+    engines: EngineManagerService,
+    messages: MessagesService,
+  ) {
+    // The auto-reject reply of a call goes out through the send gate. ProfilesModule sits below this module, so the
+    // send is handed to it here, before onModuleInit starts any engine.
+    engines.useGatedText((input) => messages.sendText(input));
+  }
 
   async onModuleDestroy(): Promise<void> {
     await this.outboundQueue.close();

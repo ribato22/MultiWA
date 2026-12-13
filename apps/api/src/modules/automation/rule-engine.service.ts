@@ -4,7 +4,7 @@
 // The automation rules (packages/engine-runtime/src/rule-engine.ts), with the API's services. The worker binds the same
 // rules to its own (apps/worker/src/engine/rule-engine.service.ts).
 
-import { Injectable, Inject, forwardRef } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { AIService, RuleEngine } from '@multiwa/engine-runtime';
 import { MessagesService } from '../messages/messages.service';
 import { EngineManagerService } from '../profiles/engine-manager.service';
@@ -12,9 +12,9 @@ import { EngineManagerService } from '../profiles/engine-manager.service';
 @Injectable()
 export class RuleEngineService extends RuleEngine {
   constructor(
-    @Inject(forwardRef(() => MessagesService)) messagesService: MessagesService,
+    messagesService: MessagesService,
     aiService: AIService,
-    @Inject(forwardRef(() => EngineManagerService)) engineManager: EngineManagerService,
+    engineManager: EngineManagerService,
   ) {
     super(messagesService, aiService, engineManager);
   }

@@ -1,7 +1,7 @@
 // MultiWA Gateway - Enhanced Messages Service
 // apps/api/src/modules/messages/messages.service.ts
 
-import { Injectable, NotFoundException, BadRequestException, HttpException, HttpStatus, Inject, forwardRef, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, HttpException, HttpStatus, Inject, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { Queue } from 'bullmq';
 import { prisma } from '@multiwa/database';
@@ -61,7 +61,6 @@ export class MessagesService {
   private readonly logger = new Logger(MessagesService.name);
 
   constructor(
-    @Inject(forwardRef(() => EngineManagerService))
     private readonly engineManager: EngineManagerService,
     private readonly sendGate: SendGateService,
     private readonly eventEmitter: EventEmitter2,

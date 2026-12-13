@@ -42,7 +42,8 @@ function make() {
   const realtime = { emitCallUpdate: vi.fn(), emitConnectionStatus: vi.fn() };
   const messages = { sendText: vi.fn().mockResolvedValue(SENT) };
   const eventEmitter = { emit: vi.fn() };
-  const svc = new EngineManagerService(realtime as any, {} as any, { createForOrg: vi.fn() } as any, eventEmitter as any, messages as any);
+  const svc = new EngineManagerService(realtime as any, { createForOrg: vi.fn() } as any, eventEmitter as any);
+  svc.useGatedText(messages.sendText);
   const engine = { rejectCall: vi.fn().mockResolvedValue(undefined), resolveIdentity: vi.fn() };
   (svc as any).engines = new Map([[P, { engine, profileId: P, status: 'connected' }]]);
   const notify = vi.spyOn(svc as any, 'notifyOrgUsers').mockResolvedValue(undefined);

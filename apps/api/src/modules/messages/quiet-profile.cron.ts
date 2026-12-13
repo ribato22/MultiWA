@@ -6,7 +6,7 @@
 // incoming messages resume. Silence counts only within the active hours. Profile.quietAlarmAt holds the
 // open alarm, so a restart neither repeats nor forgets it.
 
-import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { prisma } from '@multiwa/database';
 import { MessagesService } from './messages.service';
@@ -37,7 +37,6 @@ export class QuietProfileCron {
   private readonly window: ActiveWindow = parseActiveWindow(process.env.QUIET_ALARM_ACTIVE_HOURS, process.env.QUIET_ALARM_TIMEZONE);
 
   constructor(
-    @Inject(forwardRef(() => MessagesService))
     private readonly messagesService: MessagesService,
     private readonly notifications: NotificationsService,
   ) {

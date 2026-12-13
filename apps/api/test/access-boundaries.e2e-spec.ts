@@ -16,6 +16,9 @@ const engineStub = {
   onModuleDestroy: () => undefined,
   getEngine: () => null,
   getStatus: () => 'DISCONNECTED',
+  // AutomationModule and MessagesModule hand the engine manager their work when the app boots.
+  useAutomation: () => undefined,
+  useGatedText: () => undefined,
 };
 
 type Session = { token: string; user: { id: string; organizationId: string } };

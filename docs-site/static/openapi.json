@@ -1768,106 +1768,10 @@
         ]
       }
     },
-    "/api/v1/automation": {
-      "post": {
-        "operationId": "AutomationController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateAutomationDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "400": {
-            "description": "Validation failed — the `message` array lists the offending fields.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 400,
-                    "message": [
-                      "to must be a WhatsApp phone number or JID"
-                    ],
-                    "error": "Bad Request"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "api-key": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Create automation rule",
-        "tags": [
-          "Automation"
-        ]
-      },
+    "/api/v1/accounts": {
       "get": {
-        "operationId": "AutomationController_findAll",
-        "parameters": [
-          {
-            "name": "profileId",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "triggerType",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "isActive",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
+        "operationId": "AccountsController_findAll",
+        "parameters": [],
         "responses": {
           "200": {
             "description": ""
@@ -1908,490 +1812,170 @@
             "bearer": []
           }
         ],
-        "summary": "List automation rules",
+        "summary": "Get all accounts for user",
         "tags": [
-          "Automation"
-        ]
-      }
-    },
-    "/api/v1/automation/{id}": {
-      "get": {
-        "operationId": "AutomationController_findOne",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Automation not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 404,
-                    "message": "Automation not found",
-                    "error": "Not Found"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "api-key": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get automation rule by ID",
-        "tags": [
-          "Automation"
+          "Accounts"
         ]
       },
-      "put": {
-        "operationId": "AutomationController_update",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateAutomationDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "400": {
-            "description": "Validation failed — the `message` array lists the offending fields.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 400,
-                    "message": [
-                      "to must be a WhatsApp phone number or JID"
-                    ],
-                    "error": "Bad Request"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Automation not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 404,
-                    "message": "Automation not found",
-                    "error": "Not Found"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "api-key": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Update automation rule",
-        "tags": [
-          "Automation"
-        ]
-      },
-      "delete": {
-        "operationId": "AutomationController_delete",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Automation not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 404,
-                    "message": "Automation not found",
-                    "error": "Not Found"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "api-key": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Delete automation rule",
-        "tags": [
-          "Automation"
-        ]
-      }
-    },
-    "/api/v1/automation/{id}/toggle": {
-      "put": {
-        "operationId": "AutomationController_toggle",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Automation not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 404,
-                    "message": "Automation not found",
-                    "error": "Not Found"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "api-key": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Toggle automation on/off",
-        "tags": [
-          "Automation"
-        ]
-      }
-    },
-    "/api/v1/automation/{id}/test": {
       "post": {
-        "operationId": "AutomationController_test",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TestAutomationDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "400": {
-            "description": "Validation failed — the `message` array lists the offending fields.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 400,
-                    "message": [
-                      "to must be a WhatsApp phone number or JID"
-                    ],
-                    "error": "Bad Request"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Automation not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 404,
-                    "message": "Automation not found",
-                    "error": "Not Found"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "api-key": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Test automation with sample message",
-        "tags": [
-          "Automation"
-        ]
-      }
-    },
-    "/api/v1/automation/{id}/stats": {
-      "get": {
-        "operationId": "AutomationController_getStats",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Automation not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 404,
-                    "message": "Automation not found",
-                    "error": "Not Found"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "api-key": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get automation statistics",
-        "tags": [
-          "Automation"
-        ]
-      }
-    },
-    "/api/v1/automation/reorder": {
-      "post": {
-        "operationId": "AutomationController_reorder",
+        "operationId": "AccountsController_create",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReorderAutomationsDto"
+                "$ref": "#/components/schemas/CreateAccountDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed — the `message` array lists the offending fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 400,
+                    "message": [
+                      "to must be a WhatsApp phone number or JID"
+                    ],
+                    "error": "Bad Request"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create new account",
+        "tags": [
+          "Accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/{id}": {
+      "get": {
+        "operationId": "AccountsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Account not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 404,
+                    "message": "Account not found",
+                    "error": "Not Found"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get account by ID",
+        "tags": [
+          "Accounts"
+        ]
+      },
+      "put": {
+        "operationId": "AccountsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAccountDto"
               }
             }
           }
@@ -2441,13 +2025,13 @@
             }
           },
           "404": {
-            "description": "Automation not found.",
+            "description": "Account not found.",
             "content": {
               "application/json": {
                 "schema": {
                   "example": {
                     "statusCode": 404,
-                    "message": "Automation not found",
+                    "message": "Account not found",
                     "error": "Not Found"
                   }
                 }
@@ -2463,9 +2047,1476 @@
             "bearer": []
           }
         ],
-        "summary": "Reorder automation priorities",
+        "summary": "Update account",
         "tags": [
-          "Automation"
+          "Accounts"
+        ]
+      },
+      "delete": {
+        "operationId": "AccountsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Account not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 404,
+                    "message": "Account not found",
+                    "error": "Not Found"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete account",
+        "tags": [
+          "Accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/{accountId}/profiles": {
+      "get": {
+        "operationId": "AccountsController_getProfiles",
+        "parameters": [
+          {
+            "name": "accountId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Account not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 404,
+                    "message": "Account not found",
+                    "error": "Not Found"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get all profiles for account",
+        "tags": [
+          "Accounts"
+        ]
+      },
+      "post": {
+        "operationId": "AccountsController_createProfile",
+        "parameters": [
+          {
+            "name": "accountId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAccountProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed — the `message` array lists the offending fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 400,
+                    "message": [
+                      "to must be a WhatsApp phone number or JID"
+                    ],
+                    "error": "Bad Request"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Account not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 404,
+                    "message": "Account not found",
+                    "error": "Not Found"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create profile for account",
+        "tags": [
+          "Accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/{accountId}/profiles/{profileId}": {
+      "get": {
+        "operationId": "AccountsController_getProfile",
+        "parameters": [
+          {
+            "name": "accountId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "profileId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Profile not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 404,
+                    "message": "Profile not found",
+                    "error": "Not Found"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get profile by ID",
+        "tags": [
+          "Accounts"
+        ]
+      },
+      "delete": {
+        "operationId": "AccountsController_deleteProfile",
+        "parameters": [
+          {
+            "name": "accountId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "profileId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Profile not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 404,
+                    "message": "Profile not found",
+                    "error": "Not Found"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete profile",
+        "tags": [
+          "Accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/{accountId}/profiles/{profileId}/connect": {
+      "post": {
+        "operationId": "AccountsController_connectProfile",
+        "parameters": [
+          {
+            "name": "accountId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "profileId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Connect profile (start QR)",
+        "tags": [
+          "Accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/{accountId}/profiles/{profileId}/disconnect": {
+      "post": {
+        "operationId": "AccountsController_disconnectProfile",
+        "parameters": [
+          {
+            "name": "accountId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "profileId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Disconnect profile",
+        "tags": [
+          "Accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/{accountId}/profiles/{profileId}/qr": {
+      "get": {
+        "operationId": "AccountsController_getQr",
+        "parameters": [
+          {
+            "name": "accountId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "profileId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Profile not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 404,
+                    "message": "Profile not found",
+                    "error": "Not Found"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get QR code for profile",
+        "tags": [
+          "Accounts"
+        ]
+      }
+    },
+    "/api/v1/account/export": {
+      "get": {
+        "description": "Returns a JSON archive of the authenticated user: profile (secrets excluded), messages, contacts, automations, audit logs, notifications, push subscriptions, sessions, profiles, and the organization's customers with their links and notes, plus summary statistics.",
+        "operationId": "GdprController_exportData",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "JSON archive of all user data"
+          },
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Export all personal data (GDPR Art. 15)",
+        "tags": [
+          "GDPR / Privacy"
+        ]
+      }
+    },
+    "/api/v1/account/delete": {
+      "delete": {
+        "description": "Irreversibly erases the authenticated user and their push subscriptions, notifications, sessions, API keys, and role assignments; remaining data cascades via FK constraints. Asks for the user's password, as DELETE /auth/account does. The organization's audit log keeps its rows, which no longer name the user, and records the erasure.",
+        "operationId": "GdprController_deleteAccount",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordConfirmDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Account and all data permanently deleted"
+          },
+          "400": {
+            "description": "Password incorrect"
+          },
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An owner: owners delete their account with DELETE /auth/account"
+          },
+          "404": {
+            "description": "User not found.\n\nUser not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 404,
+                    "message": "User not found",
+                    "error": "Not Found"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete account and all data (GDPR Art. 17)",
+        "tags": [
+          "GDPR / Privacy"
+        ]
+      }
+    },
+    "/api/v1/organizations/current": {
+      "get": {
+        "operationId": "OrganizationsController_getCurrent",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get current organization",
+        "tags": [
+          "Organizations"
+        ]
+      },
+      "put": {
+        "operationId": "OrganizationsController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOrganizationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed — the `message` array lists the offending fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 400,
+                    "message": [
+                      "to must be a WhatsApp phone number or JID"
+                    ],
+                    "error": "Bad Request"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Requires owner or admin role"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update current organization",
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/members": {
+      "get": {
+        "operationId": "OrganizationsController_listMembers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List organization members",
+        "tags": [
+          "Organizations"
+        ]
+      },
+      "post": {
+        "operationId": "OrganizationsController_addMember",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddMemberDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed — the `message` array lists the offending fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 400,
+                    "message": [
+                      "to must be a WhatsApp phone number or JID"
+                    ],
+                    "error": "Bad Request"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Requires owner or admin role; only the owner adds, changes or removes an admin, and nobody changes their own role"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Invite/create a new member",
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/members/{id}/role": {
+      "put": {
+        "operationId": "OrganizationsController_updateMemberRole",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMemberRoleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed — the `message` array lists the offending fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 400,
+                    "message": [
+                      "to must be a WhatsApp phone number or JID"
+                    ],
+                    "error": "Bad Request"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Requires owner or admin role; only the owner adds, changes or removes an admin, and nobody changes their own role"
+          },
+          "404": {
+            "description": "Member not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 404,
+                    "message": "Member not found",
+                    "error": "Not Found"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update member role",
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/members/{id}": {
+      "delete": {
+        "operationId": "OrganizationsController_removeMember",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Requires owner or admin role; only the owner removes an admin"
+          },
+          "404": {
+            "description": "Member not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 404,
+                    "message": "Member not found",
+                    "error": "Not Found"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove member from organization",
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/members/{id}/password-reset": {
+      "post": {
+        "description": "Answers `{ token, expiresAt }`. The link `<dashboard>/auth/reset-password#token=<token>` works once, for an hour, and replaces the member's previous one. For a member who gets no email: send it to them yourself.",
+        "operationId": "OrganizationsController_passwordResetLink",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Validation failed — the `message` array lists the offending fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 400,
+                    "message": [
+                      "to must be a WhatsApp phone number or JID"
+                    ],
+                    "error": "Bad Request"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Requires owner or admin role; only the owner makes an admin's link, and nobody the owner's"
+          },
+          "404": {
+            "description": "Member not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 404,
+                    "message": "Member not found",
+                    "error": "Not Found"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Make a member's password reset link",
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/workspaces": {
+      "get": {
+        "operationId": "WorkspacesController_findAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List workspaces",
+        "tags": [
+          "Workspaces"
+        ]
+      },
+      "post": {
+        "operationId": "WorkspacesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWorkspaceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed — the `message` array lists the offending fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 400,
+                    "message": [
+                      "to must be a WhatsApp phone number or JID"
+                    ],
+                    "error": "Bad Request"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create workspace",
+        "tags": [
+          "Workspaces"
+        ]
+      }
+    },
+    "/api/v1/workspaces/{id}": {
+      "get": {
+        "operationId": "WorkspacesController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 404,
+                    "message": "Workspace not found",
+                    "error": "Not Found"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get workspace by ID",
+        "tags": [
+          "Workspaces"
+        ]
+      },
+      "put": {
+        "operationId": "WorkspacesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkspaceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed — the `message` array lists the offending fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 400,
+                    "message": [
+                      "to must be a WhatsApp phone number or JID"
+                    ],
+                    "error": "Bad Request"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 404,
+                    "message": "Workspace not found",
+                    "error": "Not Found"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update workspace",
+        "tags": [
+          "Workspaces"
+        ]
+      },
+      "delete": {
+        "operationId": "WorkspacesController_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 404,
+                    "message": "Workspace not found",
+                    "error": "Not Found"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete workspace",
+        "tags": [
+          "Workspaces"
         ]
       }
     },
@@ -4347,1758 +5398,6 @@
         "summary": "Delete message from database",
         "tags": [
           "Messages"
-        ]
-      }
-    },
-    "/api/v1/accounts": {
-      "get": {
-        "operationId": "AccountsController_findAll",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          },
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "api-key": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get all accounts for user",
-        "tags": [
-          "Accounts"
-        ]
-      },
-      "post": {
-        "operationId": "AccountsController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateAccountDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "400": {
-            "description": "Validation failed — the `message` array lists the offending fields.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 400,
-                    "message": [
-                      "to must be a WhatsApp phone number or JID"
-                    ],
-                    "error": "Bad Request"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "api-key": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Create new account",
-        "tags": [
-          "Accounts"
-        ]
-      }
-    },
-    "/api/v1/accounts/{id}": {
-      "get": {
-        "operationId": "AccountsController_findOne",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Account not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 404,
-                    "message": "Account not found",
-                    "error": "Not Found"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "api-key": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get account by ID",
-        "tags": [
-          "Accounts"
-        ]
-      },
-      "put": {
-        "operationId": "AccountsController_update",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateAccountDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "400": {
-            "description": "Validation failed — the `message` array lists the offending fields.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 400,
-                    "message": [
-                      "to must be a WhatsApp phone number or JID"
-                    ],
-                    "error": "Bad Request"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Account not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 404,
-                    "message": "Account not found",
-                    "error": "Not Found"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "api-key": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Update account",
-        "tags": [
-          "Accounts"
-        ]
-      },
-      "delete": {
-        "operationId": "AccountsController_remove",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Account not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 404,
-                    "message": "Account not found",
-                    "error": "Not Found"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "api-key": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Delete account",
-        "tags": [
-          "Accounts"
-        ]
-      }
-    },
-    "/api/v1/accounts/{accountId}/profiles": {
-      "get": {
-        "operationId": "AccountsController_getProfiles",
-        "parameters": [
-          {
-            "name": "accountId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Account not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 404,
-                    "message": "Account not found",
-                    "error": "Not Found"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "api-key": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get all profiles for account",
-        "tags": [
-          "Accounts"
-        ]
-      },
-      "post": {
-        "operationId": "AccountsController_createProfile",
-        "parameters": [
-          {
-            "name": "accountId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateAccountProfileDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "400": {
-            "description": "Validation failed — the `message` array lists the offending fields.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 400,
-                    "message": [
-                      "to must be a WhatsApp phone number or JID"
-                    ],
-                    "error": "Bad Request"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Account not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 404,
-                    "message": "Account not found",
-                    "error": "Not Found"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "api-key": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Create profile for account",
-        "tags": [
-          "Accounts"
-        ]
-      }
-    },
-    "/api/v1/accounts/{accountId}/profiles/{profileId}": {
-      "get": {
-        "operationId": "AccountsController_getProfile",
-        "parameters": [
-          {
-            "name": "accountId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "profileId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Profile not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 404,
-                    "message": "Profile not found",
-                    "error": "Not Found"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "api-key": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get profile by ID",
-        "tags": [
-          "Accounts"
-        ]
-      },
-      "delete": {
-        "operationId": "AccountsController_deleteProfile",
-        "parameters": [
-          {
-            "name": "accountId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "profileId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Profile not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 404,
-                    "message": "Profile not found",
-                    "error": "Not Found"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "api-key": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Delete profile",
-        "tags": [
-          "Accounts"
-        ]
-      }
-    },
-    "/api/v1/accounts/{accountId}/profiles/{profileId}/connect": {
-      "post": {
-        "operationId": "AccountsController_connectProfile",
-        "parameters": [
-          {
-            "name": "accountId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "profileId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": ""
-          },
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "api-key": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Connect profile (start QR)",
-        "tags": [
-          "Accounts"
-        ]
-      }
-    },
-    "/api/v1/accounts/{accountId}/profiles/{profileId}/disconnect": {
-      "post": {
-        "operationId": "AccountsController_disconnectProfile",
-        "parameters": [
-          {
-            "name": "accountId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "profileId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": ""
-          },
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "api-key": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Disconnect profile",
-        "tags": [
-          "Accounts"
-        ]
-      }
-    },
-    "/api/v1/accounts/{accountId}/profiles/{profileId}/qr": {
-      "get": {
-        "operationId": "AccountsController_getQr",
-        "parameters": [
-          {
-            "name": "accountId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "profileId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Profile not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 404,
-                    "message": "Profile not found",
-                    "error": "Not Found"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "api-key": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get QR code for profile",
-        "tags": [
-          "Accounts"
-        ]
-      }
-    },
-    "/api/v1/account/export": {
-      "get": {
-        "description": "Returns a JSON archive of the authenticated user: profile (secrets excluded), messages, contacts, automations, audit logs, notifications, push subscriptions, sessions, profiles, and the organization's customers with their links and notes, plus summary statistics.",
-        "operationId": "GdprController_exportData",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "JSON archive of all user data"
-          },
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Export all personal data (GDPR Art. 15)",
-        "tags": [
-          "GDPR / Privacy"
-        ]
-      }
-    },
-    "/api/v1/account/delete": {
-      "delete": {
-        "description": "Irreversibly erases the authenticated user and their push subscriptions, notifications, sessions, API keys, and role assignments; remaining data cascades via FK constraints. Asks for the user's password, as DELETE /auth/account does. The organization's audit log keeps its rows, which no longer name the user, and records the erasure.",
-        "operationId": "GdprController_deleteAccount",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PasswordConfirmDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Account and all data permanently deleted"
-          },
-          "400": {
-            "description": "Password incorrect"
-          },
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "An owner: owners delete their account with DELETE /auth/account"
-          },
-          "404": {
-            "description": "User not found.\n\nUser not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 404,
-                    "message": "User not found",
-                    "error": "Not Found"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Delete account and all data (GDPR Art. 17)",
-        "tags": [
-          "GDPR / Privacy"
-        ]
-      }
-    },
-    "/api/v1/organizations/current": {
-      "get": {
-        "operationId": "OrganizationsController_getCurrent",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          },
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get current organization",
-        "tags": [
-          "Organizations"
-        ]
-      },
-      "put": {
-        "operationId": "OrganizationsController_update",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateOrganizationDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "400": {
-            "description": "Validation failed — the `message` array lists the offending fields.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 400,
-                    "message": [
-                      "to must be a WhatsApp phone number or JID"
-                    ],
-                    "error": "Bad Request"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Requires owner or admin role"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Update current organization",
-        "tags": [
-          "Organizations"
-        ]
-      }
-    },
-    "/api/v1/organizations/members": {
-      "get": {
-        "operationId": "OrganizationsController_listMembers",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          },
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "List organization members",
-        "tags": [
-          "Organizations"
-        ]
-      },
-      "post": {
-        "operationId": "OrganizationsController_addMember",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AddMemberDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "400": {
-            "description": "Validation failed — the `message` array lists the offending fields.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 400,
-                    "message": [
-                      "to must be a WhatsApp phone number or JID"
-                    ],
-                    "error": "Bad Request"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Requires owner or admin role; only the owner adds, changes or removes an admin, and nobody changes their own role"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Invite/create a new member",
-        "tags": [
-          "Organizations"
-        ]
-      }
-    },
-    "/api/v1/organizations/members/{id}/role": {
-      "put": {
-        "operationId": "OrganizationsController_updateMemberRole",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateMemberRoleDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "400": {
-            "description": "Validation failed — the `message` array lists the offending fields.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 400,
-                    "message": [
-                      "to must be a WhatsApp phone number or JID"
-                    ],
-                    "error": "Bad Request"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Requires owner or admin role; only the owner adds, changes or removes an admin, and nobody changes their own role"
-          },
-          "404": {
-            "description": "Member not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 404,
-                    "message": "Member not found",
-                    "error": "Not Found"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Update member role",
-        "tags": [
-          "Organizations"
-        ]
-      }
-    },
-    "/api/v1/organizations/members/{id}": {
-      "delete": {
-        "operationId": "OrganizationsController_removeMember",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Requires owner or admin role; only the owner removes an admin"
-          },
-          "404": {
-            "description": "Member not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 404,
-                    "message": "Member not found",
-                    "error": "Not Found"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Remove member from organization",
-        "tags": [
-          "Organizations"
-        ]
-      }
-    },
-    "/api/v1/organizations/members/{id}/password-reset": {
-      "post": {
-        "description": "Answers `{ token, expiresAt }`. The link `<dashboard>/auth/reset-password#token=<token>` works once, for an hour, and replaces the member's previous one. For a member who gets no email: send it to them yourself.",
-        "operationId": "OrganizationsController_passwordResetLink",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "400": {
-            "description": "Validation failed — the `message` array lists the offending fields.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 400,
-                    "message": [
-                      "to must be a WhatsApp phone number or JID"
-                    ],
-                    "error": "Bad Request"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Requires owner or admin role; only the owner makes an admin's link, and nobody the owner's"
-          },
-          "404": {
-            "description": "Member not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 404,
-                    "message": "Member not found",
-                    "error": "Not Found"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Make a member's password reset link",
-        "tags": [
-          "Organizations"
-        ]
-      }
-    },
-    "/api/v1/workspaces": {
-      "get": {
-        "operationId": "WorkspacesController_findAll",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": ""
-          },
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "List workspaces",
-        "tags": [
-          "Workspaces"
-        ]
-      },
-      "post": {
-        "operationId": "WorkspacesController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateWorkspaceDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "400": {
-            "description": "Validation failed — the `message` array lists the offending fields.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 400,
-                    "message": [
-                      "to must be a WhatsApp phone number or JID"
-                    ],
-                    "error": "Bad Request"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Create workspace",
-        "tags": [
-          "Workspaces"
-        ]
-      }
-    },
-    "/api/v1/workspaces/{id}": {
-      "get": {
-        "operationId": "WorkspacesController_findOne",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Workspace not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 404,
-                    "message": "Workspace not found",
-                    "error": "Not Found"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get workspace by ID",
-        "tags": [
-          "Workspaces"
-        ]
-      },
-      "put": {
-        "operationId": "WorkspacesController_update",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateWorkspaceDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "400": {
-            "description": "Validation failed — the `message` array lists the offending fields.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 400,
-                    "message": [
-                      "to must be a WhatsApp phone number or JID"
-                    ],
-                    "error": "Bad Request"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Workspace not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 404,
-                    "message": "Workspace not found",
-                    "error": "Not Found"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Update workspace",
-        "tags": [
-          "Workspaces"
-        ]
-      },
-      "delete": {
-        "operationId": "WorkspacesController_delete",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "401": {
-            "description": "Missing or invalid JWT / API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 401,
-                    "message": "Unauthorized"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 403,
-                    "message": "Forbidden resource",
-                    "error": "Forbidden"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Workspace not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "example": {
-                    "statusCode": 404,
-                    "message": "Workspace not found",
-                    "error": "Not Found"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Delete workspace",
-        "tags": [
-          "Workspaces"
         ]
       }
     },
@@ -13923,6 +13222,707 @@
         ]
       }
     },
+    "/api/v1/automation": {
+      "post": {
+        "operationId": "AutomationController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAutomationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed — the `message` array lists the offending fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 400,
+                    "message": [
+                      "to must be a WhatsApp phone number or JID"
+                    ],
+                    "error": "Bad Request"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create automation rule",
+        "tags": [
+          "Automation"
+        ]
+      },
+      "get": {
+        "operationId": "AutomationController_findAll",
+        "parameters": [
+          {
+            "name": "profileId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "triggerType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "isActive",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List automation rules",
+        "tags": [
+          "Automation"
+        ]
+      }
+    },
+    "/api/v1/automation/{id}": {
+      "get": {
+        "operationId": "AutomationController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Automation not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 404,
+                    "message": "Automation not found",
+                    "error": "Not Found"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get automation rule by ID",
+        "tags": [
+          "Automation"
+        ]
+      },
+      "put": {
+        "operationId": "AutomationController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAutomationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed — the `message` array lists the offending fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 400,
+                    "message": [
+                      "to must be a WhatsApp phone number or JID"
+                    ],
+                    "error": "Bad Request"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Automation not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 404,
+                    "message": "Automation not found",
+                    "error": "Not Found"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update automation rule",
+        "tags": [
+          "Automation"
+        ]
+      },
+      "delete": {
+        "operationId": "AutomationController_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Automation not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 404,
+                    "message": "Automation not found",
+                    "error": "Not Found"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete automation rule",
+        "tags": [
+          "Automation"
+        ]
+      }
+    },
+    "/api/v1/automation/{id}/toggle": {
+      "put": {
+        "operationId": "AutomationController_toggle",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Automation not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 404,
+                    "message": "Automation not found",
+                    "error": "Not Found"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Toggle automation on/off",
+        "tags": [
+          "Automation"
+        ]
+      }
+    },
+    "/api/v1/automation/{id}/test": {
+      "post": {
+        "operationId": "AutomationController_test",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestAutomationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed — the `message` array lists the offending fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 400,
+                    "message": [
+                      "to must be a WhatsApp phone number or JID"
+                    ],
+                    "error": "Bad Request"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Automation not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 404,
+                    "message": "Automation not found",
+                    "error": "Not Found"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Test automation with sample message",
+        "tags": [
+          "Automation"
+        ]
+      }
+    },
+    "/api/v1/automation/{id}/stats": {
+      "get": {
+        "operationId": "AutomationController_getStats",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Automation not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 404,
+                    "message": "Automation not found",
+                    "error": "Not Found"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get automation statistics",
+        "tags": [
+          "Automation"
+        ]
+      }
+    },
+    "/api/v1/automation/reorder": {
+      "post": {
+        "operationId": "AutomationController_reorder",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderAutomationsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed — the `message` array lists the offending fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 400,
+                    "message": [
+                      "to must be a WhatsApp phone number or JID"
+                    ],
+                    "error": "Bad Request"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Automation not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 404,
+                    "message": "Automation not found",
+                    "error": "Not Found"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reorder automation priorities",
+        "tags": [
+          "Automation"
+        ]
+      }
+    },
     "/api/v1/autoreply/quick-replies": {
       "post": {
         "operationId": "AutoreplyController_createQuickReply",
@@ -18323,380 +18323,154 @@
           }
         }
       },
-      "AutomationCondition": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string",
-            "example": "is_group",
-            "enum": [
-              "match_text",
-              "message_matches",
-              "is_group",
-              "not_group",
-              "is_private",
-              "message_type",
-              "time_range",
-              "day_of_week",
-              "contact_tag"
-            ]
-          },
-          "value": {
-            "type": "object",
-            "description": "Condition value: the text of match_text, the regex of message_matches, false for is_group to mean not a group, or the types of message_type"
-          },
-          "types": {
-            "example": [
-              "image",
-              "document"
-            ],
-            "description": "message_type: the message types, as the engine names them",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "caseSensitive": {
-            "type": "boolean",
-            "example": false,
-            "description": "match_text: compare with case"
-          },
-          "negate": {
-            "type": "boolean",
-            "example": true,
-            "description": "The condition must not hold (the Flow Builder saves its No branch so)"
-          },
-          "field": {
-            "type": "string",
-            "description": "match_text and message_matches: what they test, message.text (the default), sender.name or sender.phone"
-          },
-          "operator": {
-            "type": "string",
-            "description": "Condition operator (e.g. contains, equals)"
-          },
-          "tags": {
-            "example": [
-              "customer",
-              "vip"
-            ],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "startHour": {
-            "type": "number",
-            "example": 9
-          },
-          "endHour": {
-            "type": "number",
-            "example": 17
-          },
-          "days": {
-            "example": [
-              1,
-              2,
-              3,
-              4,
-              5
-            ],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "type"
-        ]
-      },
-      "AutomationAction": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string",
-            "example": "reply",
-            "enum": [
-              "reply",
-              "send_image",
-              "send_video",
-              "send_audio",
-              "send_document",
-              "send_poll",
-              "send_location",
-              "send_contact",
-              "add_tag",
-              "remove_tag",
-              "webhook",
-              "assign_agent",
-              "ai_reply",
-              "delay",
-              "stop_processing"
-            ]
-          },
-          "simulateTyping": {
-            "type": "boolean",
-            "example": false
-          },
-          "typingDuration": {
-            "type": "number",
-            "example": 3
-          },
-          "message": {
-            "type": "string",
-            "example": "Hello {{name}}! Thanks for contacting us."
-          },
-          "messageType": {
-            "type": "string",
-            "example": "text"
-          },
-          "url": {
-            "type": "string",
-            "example": "https://example.com/image.jpg"
-          },
-          "base64": {
-            "type": "string",
-            "description": "Base64 encoded file content"
-          },
-          "caption": {
-            "type": "string",
-            "example": "Check out this image!"
-          },
-          "filename": {
-            "type": "string",
-            "example": "report.pdf"
-          },
-          "mimetype": {
-            "type": "string",
-            "example": "image/jpeg"
-          },
-          "question": {
-            "type": "string",
-            "example": "What do you prefer?"
-          },
-          "options": {
-            "example": [
-              "Option A",
-              "Option B",
-              "Option C"
-            ],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "tags": {
-            "example": [
-              "contacted",
-              "lead"
-            ],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "method": {
-            "type": "string",
-            "example": "POST"
-          },
-          "systemPrompt": {
-            "type": "string",
-            "example": "You are a helpful customer service assistant."
-          },
-          "model": {
-            "type": "string",
-            "example": "gpt-4o-mini",
-            "description": "ai_reply: the OpenAI model, instead of the server's default"
-          },
-          "assignedUserId": {
-            "type": "string",
-            "example": "user-uuid"
-          },
-          "seconds": {
-            "type": "number",
-            "example": 5
-          },
-          "ptt": {
-            "type": "boolean",
-            "example": false,
-            "description": "Push to talk (voice note)"
-          },
-          "latitude": {
-            "type": "number",
-            "example": -6.2088
-          },
-          "longitude": {
-            "type": "number",
-            "example": 106.8456
-          },
-          "name": {
-            "type": "string",
-            "example": "Head Office"
-          },
-          "address": {
-            "type": "string",
-            "example": "Jl. Example No. 1, Jakarta"
-          },
-          "contactName": {
-            "type": "string",
-            "example": "John Doe"
-          },
-          "contactPhone": {
-            "type": "string",
-            "example": "628123456789"
-          }
-        },
-        "required": [
-          "type"
-        ]
-      },
-      "CreateAutomationDto": {
-        "type": "object",
-        "properties": {
-          "profileId": {
-            "type": "string",
-            "example": "profile-uuid"
-          },
-          "name": {
-            "type": "string",
-            "example": "Welcome Message"
-          },
-          "isActive": {
-            "type": "boolean",
-            "example": true
-          },
-          "triggerType": {
-            "type": "string",
-            "example": "keyword",
-            "enum": [
-              "keyword",
-              "regex",
-              "new_contact",
-              "message_type",
-              "all",
-              "all_messages",
-              "message.received"
-            ]
-          },
-          "triggerConfig": {
-            "type": "object",
-            "example": {
-              "keywords": [
-                "halo",
-                "hi"
-              ],
-              "matchMode": "contains"
-            },
-            "description": "Trigger configuration (varies by triggerType)"
-          },
-          "conditions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AutomationCondition"
-            }
-          },
-          "actions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AutomationAction"
-            }
-          },
-          "cooldownSecs": {
-            "type": "number",
-            "example": 60,
-            "description": "Cooldown in seconds between triggers per contact; 0 for none"
-          },
-          "maxTriggersPerDay": {
-            "type": "number",
-            "example": 100,
-            "description": "How many times a day the rule runs, for every contact together; 0 or none for no cap"
-          }
-        },
-        "required": [
-          "profileId",
-          "name",
-          "triggerType",
-          "triggerConfig",
-          "actions"
-        ]
-      },
-      "UpdateAutomationDto": {
+      "CreateAccountDto": {
         "type": "object",
         "properties": {
           "name": {
+            "type": "string",
+            "example": "Sales Team"
+          },
+          "description": {
             "type": "string"
           },
-          "isActive": {
-            "type": "boolean"
-          },
-          "triggerType": {
-            "type": "string",
-            "enum": [
-              "keyword",
-              "regex",
-              "new_contact",
-              "message_type",
-              "all",
-              "all_messages",
-              "message.received"
-            ]
-          },
-          "triggerConfig": {
+          "settings": {
             "type": "object"
-          },
-          "conditions": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "actions": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "cooldownSecs": {
-            "type": "number"
-          },
-          "maxTriggersPerDay": {
-            "type": "number"
-          },
-          "priority": {
-            "type": "number"
           }
         }
       },
-      "TestAutomationDto": {
+      "UpdateAccountDto": {
         "type": "object",
         "properties": {
-          "message": {
-            "type": "string",
-            "example": "Halo, saya mau order makanan"
-          }
-        },
-        "required": [
-          "message"
-        ]
-      },
-      "ReorderAutomationsDto": {
-        "type": "object",
-        "properties": {
-          "profileId": {
+          "name": {
             "type": "string"
           },
-          "order": {
-            "description": "The ids of the flows",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "description": {
+            "type": "string"
+          },
+          "settings": {
+            "type": "object"
+          }
+        }
+      },
+      "CreateAccountProfileDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Support Line"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "example": "628123456789"
+          },
+          "phoneNumber": {
+            "type": "string",
+            "example": "628123456789"
+          },
+          "engine": {
+            "type": "string",
+            "enum": [
+              "whatsapp-web-js",
+              "baileys",
+              "mock"
+            ]
+          },
+          "settings": {
+            "type": "object"
+          }
+        }
+      },
+      "UpdateOrganizationDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Acme Corp"
+          },
+          "settings": {
+            "type": "object"
+          }
+        }
+      },
+      "AddMemberDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "agent@example.com"
+          },
+          "name": {
+            "type": "string",
+            "example": "Budi Santoso"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "member",
+              "viewer"
+            ],
+            "default": "member"
           }
         },
         "required": [
-          "profileId",
-          "order"
+          "email",
+          "name"
         ]
+      },
+      "UpdateMemberRoleDto": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "member",
+              "viewer"
+            ],
+            "example": "admin"
+          }
+        },
+        "required": [
+          "role"
+        ]
+      },
+      "CreateWorkspaceDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Marketing"
+          },
+          "slug": {
+            "type": "string",
+            "example": "marketing",
+            "description": "URL slug (auto-generated from name if omitted)"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "UpdateWorkspaceDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
       },
       "SendTextDto": {
         "type": "object",
@@ -19234,155 +19008,6 @@
           "content",
           "scheduledAt"
         ]
-      },
-      "CreateAccountDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "example": "Sales Team"
-          },
-          "description": {
-            "type": "string"
-          },
-          "settings": {
-            "type": "object"
-          }
-        }
-      },
-      "UpdateAccountDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string"
-          },
-          "settings": {
-            "type": "object"
-          }
-        }
-      },
-      "CreateAccountProfileDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "example": "Support Line"
-          },
-          "displayName": {
-            "type": "string"
-          },
-          "phone": {
-            "type": "string",
-            "example": "628123456789"
-          },
-          "phoneNumber": {
-            "type": "string",
-            "example": "628123456789"
-          },
-          "engine": {
-            "type": "string",
-            "enum": [
-              "whatsapp-web-js",
-              "baileys",
-              "mock"
-            ]
-          },
-          "settings": {
-            "type": "object"
-          }
-        }
-      },
-      "UpdateOrganizationDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "example": "Acme Corp"
-          },
-          "settings": {
-            "type": "object"
-          }
-        }
-      },
-      "AddMemberDto": {
-        "type": "object",
-        "properties": {
-          "email": {
-            "type": "string",
-            "example": "agent@example.com"
-          },
-          "name": {
-            "type": "string",
-            "example": "Budi Santoso"
-          },
-          "role": {
-            "type": "string",
-            "enum": [
-              "admin",
-              "member",
-              "viewer"
-            ],
-            "default": "member"
-          }
-        },
-        "required": [
-          "email",
-          "name"
-        ]
-      },
-      "UpdateMemberRoleDto": {
-        "type": "object",
-        "properties": {
-          "role": {
-            "type": "string",
-            "enum": [
-              "admin",
-              "member",
-              "viewer"
-            ],
-            "example": "admin"
-          }
-        },
-        "required": [
-          "role"
-        ]
-      },
-      "CreateWorkspaceDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "example": "Marketing"
-          },
-          "slug": {
-            "type": "string",
-            "example": "marketing",
-            "description": "URL slug (auto-generated from name if omitted)"
-          },
-          "description": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ]
-      },
-      "UpdateWorkspaceDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "slug": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string"
-          }
-        }
       },
       "CreateWebhookDto": {
         "type": "object",
@@ -20914,6 +20539,381 @@
         },
         "required": [
           "scheduledAt"
+        ]
+      },
+      "AutomationCondition": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "example": "is_group",
+            "enum": [
+              "match_text",
+              "message_matches",
+              "is_group",
+              "not_group",
+              "is_private",
+              "message_type",
+              "time_range",
+              "day_of_week",
+              "contact_tag"
+            ]
+          },
+          "value": {
+            "type": "object",
+            "description": "Condition value: the text of match_text, the regex of message_matches, false for is_group to mean not a group, or the types of message_type"
+          },
+          "types": {
+            "example": [
+              "image",
+              "document"
+            ],
+            "description": "message_type: the message types, as the engine names them",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "caseSensitive": {
+            "type": "boolean",
+            "example": false,
+            "description": "match_text: compare with case"
+          },
+          "negate": {
+            "type": "boolean",
+            "example": true,
+            "description": "The condition must not hold (the Flow Builder saves its No branch so)"
+          },
+          "field": {
+            "type": "string",
+            "description": "match_text and message_matches: what they test, message.text (the default), sender.name or sender.phone"
+          },
+          "operator": {
+            "type": "string",
+            "description": "Condition operator (e.g. contains, equals)"
+          },
+          "tags": {
+            "example": [
+              "customer",
+              "vip"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "startHour": {
+            "type": "number",
+            "example": 9
+          },
+          "endHour": {
+            "type": "number",
+            "example": 17
+          },
+          "days": {
+            "example": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "AutomationAction": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "example": "reply",
+            "enum": [
+              "reply",
+              "send_image",
+              "send_video",
+              "send_audio",
+              "send_document",
+              "send_poll",
+              "send_location",
+              "send_contact",
+              "add_tag",
+              "remove_tag",
+              "webhook",
+              "assign_agent",
+              "ai_reply",
+              "delay",
+              "stop_processing"
+            ]
+          },
+          "simulateTyping": {
+            "type": "boolean",
+            "example": false
+          },
+          "typingDuration": {
+            "type": "number",
+            "example": 3
+          },
+          "message": {
+            "type": "string",
+            "example": "Hello {{name}}! Thanks for contacting us."
+          },
+          "messageType": {
+            "type": "string",
+            "example": "text"
+          },
+          "url": {
+            "type": "string",
+            "example": "https://example.com/image.jpg"
+          },
+          "base64": {
+            "type": "string",
+            "description": "Base64 encoded file content"
+          },
+          "caption": {
+            "type": "string",
+            "example": "Check out this image!"
+          },
+          "filename": {
+            "type": "string",
+            "example": "report.pdf"
+          },
+          "mimetype": {
+            "type": "string",
+            "example": "image/jpeg"
+          },
+          "question": {
+            "type": "string",
+            "example": "What do you prefer?"
+          },
+          "options": {
+            "example": [
+              "Option A",
+              "Option B",
+              "Option C"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tags": {
+            "example": [
+              "contacted",
+              "lead"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "method": {
+            "type": "string",
+            "example": "POST"
+          },
+          "systemPrompt": {
+            "type": "string",
+            "example": "You are a helpful customer service assistant."
+          },
+          "model": {
+            "type": "string",
+            "example": "gpt-4o-mini",
+            "description": "ai_reply: the OpenAI model, instead of the server's default"
+          },
+          "assignedUserId": {
+            "type": "string",
+            "example": "user-uuid"
+          },
+          "seconds": {
+            "type": "number",
+            "example": 5
+          },
+          "ptt": {
+            "type": "boolean",
+            "example": false,
+            "description": "Push to talk (voice note)"
+          },
+          "latitude": {
+            "type": "number",
+            "example": -6.2088
+          },
+          "longitude": {
+            "type": "number",
+            "example": 106.8456
+          },
+          "name": {
+            "type": "string",
+            "example": "Head Office"
+          },
+          "address": {
+            "type": "string",
+            "example": "Jl. Example No. 1, Jakarta"
+          },
+          "contactName": {
+            "type": "string",
+            "example": "John Doe"
+          },
+          "contactPhone": {
+            "type": "string",
+            "example": "628123456789"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "CreateAutomationDto": {
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string",
+            "example": "profile-uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Welcome Message"
+          },
+          "isActive": {
+            "type": "boolean",
+            "example": true
+          },
+          "triggerType": {
+            "type": "string",
+            "example": "keyword",
+            "enum": [
+              "keyword",
+              "regex",
+              "new_contact",
+              "message_type",
+              "all",
+              "all_messages",
+              "message.received"
+            ]
+          },
+          "triggerConfig": {
+            "type": "object",
+            "example": {
+              "keywords": [
+                "halo",
+                "hi"
+              ],
+              "matchMode": "contains"
+            },
+            "description": "Trigger configuration (varies by triggerType)"
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AutomationCondition"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AutomationAction"
+            }
+          },
+          "cooldownSecs": {
+            "type": "number",
+            "example": 60,
+            "description": "Cooldown in seconds between triggers per contact; 0 for none"
+          },
+          "maxTriggersPerDay": {
+            "type": "number",
+            "example": 100,
+            "description": "How many times a day the rule runs, for every contact together; 0 or none for no cap"
+          }
+        },
+        "required": [
+          "profileId",
+          "name",
+          "triggerType",
+          "triggerConfig",
+          "actions"
+        ]
+      },
+      "UpdateAutomationDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "triggerType": {
+            "type": "string",
+            "enum": [
+              "keyword",
+              "regex",
+              "new_contact",
+              "message_type",
+              "all",
+              "all_messages",
+              "message.received"
+            ]
+          },
+          "triggerConfig": {
+            "type": "object"
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cooldownSecs": {
+            "type": "number"
+          },
+          "maxTriggersPerDay": {
+            "type": "number"
+          },
+          "priority": {
+            "type": "number"
+          }
+        }
+      },
+      "TestAutomationDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "Halo, saya mau order makanan"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "ReorderAutomationsDto": {
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string"
+          },
+          "order": {
+            "description": "The ids of the flows",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "profileId",
+          "order"
         ]
       },
       "QuickReplyDto": {
