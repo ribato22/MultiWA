@@ -16,7 +16,7 @@ vi.mock('@multiwa/database', () => ({
       create: vi.fn(),
       delete: vi.fn(),
     },
-    contact: { findMany: vi.fn(), count: vi.fn() },
+    contact: { findMany: vi.fn(), count: vi.fn(), findFirst: vi.fn() },
     broadcastRecipient: { findMany: vi.fn() },
     message: { findMany: vi.fn() },
     $queryRaw: vi.fn(),
@@ -751,6 +751,257 @@ describe('BroadcastService (durable execution)', () => {
     it('answers 404 for a broadcast that does not exist', async () => {
       vi.mocked(prisma.broadcast.findUnique).mockResolvedValueOnce(null);
       await expect(service.getRecipients('nope', {})).rejects.toThrow('Broadcast not found');
+    });
+  });
+
+  describe('the message each recipient gets', () => {
+    const running = (message: unknown, resolvedRecipients: string[]) => ({
+      id: 'b1',
+      profileId: 'p1',
+      status: 'running',
+      message,
+      settings: { delayMin: 0, delayMax: 0, batchSize: 1000, retryFailed: false },
+      resolvedRecipients,
+      cursor: 0,
+      stats: { total: resolvedRecipients.length, sent: 0, failed: 0 },
+    });
+    const execute = async (message: unknown, recipients: string[]) => {
+      vi.mocked(prisma.broadcast.findUnique)
+        .mockResolvedValueOnce(running(message, recipients) as any)
+        .mockResolvedValue({ status: 'running' } as any);
+      await (service as any).runExecution('b1');
+    };
+
+    // The API's description and the docs' example promised {{name}}, and it went out as it was written.
+    it("fills {{name}} and {{phone}}: the contact's name, else its WhatsApp name, else the number", async () => {
+      const contacts: Record<string, { name: string | null; whatsappName: string | null }> = {
+        '628111': { name: 'Ana', whatsappName: 'ana wa' },
+        '628222': { name: null, whatsappName: 'Budi' },
+        '628444': { name: '628444', whatsappName: 'Dewi' },
+      };
+      vi.mocked(prisma.contact.findFirst).mockImplementation((async ({ where }: any) => contacts[where.phone] ?? null) as any);
+      await execute({ type: 'text', text: 'Hi {{name}} ({{phone}}), see {{link}}' }, ['628111', '628222@s.whatsapp.net', '628333', '628444']);
+      expect(msg.sendText.mock.calls.map(([dto]: any) => [dto.to, dto.text])).toEqual([
+        ['628111', 'Hi Ana (628111), see {{link}}'],
+        ['628222@s.whatsapp.net', 'Hi Budi (628222), see {{link}}'],
+        ['628333', 'Hi 628333 (628333), see {{link}}'],
+        ['628444', 'Hi Dewi (628444), see {{link}}'],
+      ]);
+      expect(prisma.contact.findFirst).toHaveBeenCalledWith({ where: { profileId: 'p1', phone: '628111' }, select: { name: true, whatsappName: true } });
+    });
+
+    it('a text with no variable is sent as it is, and looks up no contact', async () => {
+      await execute('Plain words', ['628111']);
+      expect(msg.sendText).toHaveBeenCalledWith({ profileId: 'p1', to: '628111', text: 'Plain words' });
+      expect(prisma.contact.findFirst).not.toHaveBeenCalled();
+    });
+
+    // The message itself, as JSON, was the caption of every image the dashboard sent without one.
+    it('media goes with its text as the caption, and with none when there is no text', async () => {
+      vi.mocked(prisma.contact.findFirst).mockResolvedValue({ name: 'Ana', whatsappName: null } as any);
+      const url = 'https://example.com/file';
+      await execute({ type: 'image', text: '', url, mimetype: 'image/jpeg', filename: 'a.jpg' }, ['628111']);
+      await execute({ type: 'video', text: 'For {{name}}', url, mimetype: 'video/mp4' }, ['628111']);
+      await execute({ type: 'audio', url, mimetype: 'audio/ogg' }, ['628111']);
+      await execute({ type: 'document', url, filename: 'list.pdf', mimetype: 'application/pdf' }, ['628111']);
+      const to = { profileId: 'p1', to: '628111', url };
+      expect(msg.sendImage).toHaveBeenCalledWith({ ...to, caption: undefined, mimetype: 'image/jpeg' });
+      expect(msg.sendVideo).toHaveBeenCalledWith({ ...to, caption: 'For Ana', mimetype: 'video/mp4' });
+      expect(msg.sendAudio).toHaveBeenCalledWith({ ...to, mimetype: 'audio/ogg' });
+      expect(msg.sendDocument).toHaveBeenCalledWith({ ...to, filename: 'list.pdf', caption: undefined, mimetype: 'application/pdf' });
+      expect(msg.sendText).not.toHaveBeenCalled();
+    });
+
+    it('waits between messages, and 30 s after each batch', async () => {
+      vi.mocked(prisma.broadcast.findUnique)
+        .mockResolvedValueOnce({ ...running('hi', ['628111', '628222', '628333']), settings: { delayMin: 1000, delayMax: 1000, batchSize: 2 } } as any)
+        .mockResolvedValue({ status: 'running' } as any);
+      await (service as any).runExecution('b1');
+      expect(vi.mocked((service as any).delay).mock.calls).toEqual([[1000], [1000], [30000]]);
+    });
+
+    it('fails a snapshotless running broadcast whose recipients are gone', async () => {
+      vi.mocked(prisma.broadcast.findUnique).mockResolvedValueOnce({
+        ...running('hi', []),
+        resolvedRecipients: null,
+        recipients: { type: 'tags', value: ['vip'] },
+        stats: { sent: 0 },
+      } as any);
+      vi.mocked(prisma.contact.findMany).mockResolvedValueOnce([] as any);
+      await (service as any).runExecution('b1');
+      expect(updateData()).toEqual([{ status: 'failed', completedAt: expect.any(Date) }]);
+      expect(msg.sendText).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the run', () => {
+    it('launches the loop with a new run token each time, and logs a loop that fails', async () => {
+      const run = vi.spyOn(service as any, 'runExecution').mockRejectedValueOnce(new Error('db down')).mockResolvedValueOnce(undefined);
+      const error = vi.spyOn((service as any).logger, 'error').mockImplementation(() => undefined);
+      (service as any).launchExecution('b1');
+      (service as any).launchExecution('b1');
+      expect(run.mock.calls).toEqual([
+        ['b1', 1],
+        ['b1', 2],
+      ]);
+      expect((service as any).activeRun.get('b1')).toBe(2);
+      await vi.waitFor(() => expect(error).toHaveBeenCalledWith('Broadcast b1 execution error: db down'));
+    });
+
+    it('waits as long as it is told', async () => {
+      vi.useFakeTimers();
+      try {
+        let done = false;
+        const waiting = BroadcastService.prototype['delay'].call(service, 1000).then(() => (done = true));
+        await vi.advanceTimersByTimeAsync(999);
+        expect(done).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        await waiting;
+        expect(done).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe('create, delete, pause, cancel and stats', () => {
+    const draft = (over: any = {}) => ({ id: 'b1', profileId: 'p1', status: 'draft', stats: {}, recipients: { type: 'all', value: [] }, ...over });
+    const failure = (call: Promise<unknown>) =>
+      call.then(
+        () => 'no failure',
+        (e: any) => [e.getStatus(), e.message],
+      );
+
+    it('creates a draft with the default pacing and no counts, or with the pacing given', async () => {
+      vi.mocked(prisma.broadcast.create).mockImplementation((async ({ data }: any) => ({ id: 'b1', ...data })) as any);
+      const dto = { profileId: 'p1', name: 'News', message: { type: 'text', text: 'hi' }, recipients: { type: 'all', value: [] } } as any;
+      expect(await service.create(dto)).toMatchObject({
+        status: 'draft',
+        settings: { delayMin: 3000, delayMax: 10000, batchSize: 50, retryFailed: true, retryAttempts: 3 },
+        stats: { total: 0, pending: 0, sent: 0, delivered: 0, read: 0, failed: 0 },
+      });
+      expect(await service.create({ ...dto, settings: { delayMin: 5000 } })).toMatchObject({ settings: { delayMin: 5000 } });
+    });
+
+    it('deletes a broadcast that is not running, and refuses one that is', async () => {
+      vi.mocked(prisma.broadcast.findUnique).mockResolvedValueOnce(draft({ status: 'running' }) as any).mockResolvedValueOnce(draft() as any);
+      expect(await failure(service.delete('b1'))).toEqual([400, 'Cannot delete running broadcast. Pause or cancel first.']);
+      expect(await service.delete('b1')).toEqual({ success: true });
+      expect(prisma.broadcast.delete).toHaveBeenCalledTimes(1);
+      expect(prisma.broadcast.delete).toHaveBeenCalledWith({ where: { id: 'b1' } });
+    });
+
+    it('a broadcast that does not exist is a 404', async () => {
+      vi.mocked(prisma.broadcast.findUnique).mockResolvedValue(null);
+      for (const call of [service.findOne('gone'), service.delete('gone'), service.pause('gone'), service.cancel('gone'), service.getStats('gone')]) {
+        expect(await failure(call)).toEqual([404, 'Broadcast not found']);
+      }
+    });
+
+    it('pauses a running broadcast only', async () => {
+      vi.mocked(prisma.broadcast.findUnique).mockResolvedValueOnce(draft() as any).mockResolvedValueOnce(draft({ status: 'running' }) as any);
+      expect(await failure(service.pause('b1'))).toEqual([400, 'Can only pause running broadcasts']);
+      await service.pause('b1');
+      expect(updateData()).toEqual([{ status: 'paused' }]);
+    });
+
+    it('cancels a broadcast that has not ended, as failed', async () => {
+      vi.mocked(prisma.broadcast.findUnique)
+        .mockResolvedValueOnce(draft({ status: 'completed' }) as any)
+        .mockResolvedValueOnce(draft({ status: 'failed' }) as any)
+        .mockResolvedValueOnce(draft({ status: 'paused' }) as any);
+      expect(await failure(service.cancel('b1'))).toEqual([400, 'Broadcast already completed or failed']);
+      expect(await failure(service.cancel('b1'))).toEqual([400, 'Broadcast already completed or failed']);
+      await service.cancel('b1');
+      expect(updateData()).toEqual([{ status: 'failed', completedAt: expect.any(Date) }]);
+    });
+
+    it('reports how far a broadcast got, how much of it was delivered, and how long it took', async () => {
+      vi.mocked(prisma.broadcast.findUnique)
+        .mockResolvedValueOnce(
+          draft({
+            status: 'completed',
+            name: 'News',
+            stats: { total: 4, sent: 3, failed: 1, delivered: 2 },
+            startedAt: new Date('2026-12-01T09:00:00Z'),
+            completedAt: new Date('2026-12-01T09:01:30Z'),
+          }) as any,
+        )
+        .mockResolvedValueOnce(draft({ stats: { total: 0, sent: 0, failed: 0, delivered: 0 } }) as any);
+      expect(await service.getStats('b1')).toMatchObject({ name: 'News', stats: { successRate: 50, progress: 100 }, duration: 90 });
+      expect(await service.getStats('b1')).toMatchObject({ stats: { successRate: 0, progress: 0 }, duration: null });
+    });
+  });
+
+  describe('schedule and start, checked', () => {
+    const failure = (call: Promise<unknown>) =>
+      call.then(
+        () => 'no failure',
+        (e: any) => [e.getStatus(), e.message],
+      );
+    const draftWith = (recipients: unknown) => ({ id: 'b1', profileId: 'p1', status: 'draft', stats: { sent: 0 }, recipients });
+    const inAnHour = () => new Date(Date.now() + 3_600_000).toISOString();
+
+    // new Date('next week') is never in the past, so it was written, and Prisma failed the update: a 500.
+    it('a scheduledAt that is not a date, or not in the future, is a 400, and nothing changes', async () => {
+      vi.mocked(prisma.broadcast.findUnique).mockResolvedValue(draftWith({ type: 'all', value: [] }) as any);
+      expect(await failure(service.schedule('b1', { scheduledAt: 'next week' }))).toEqual([
+        400,
+        'scheduledAt must be a date, such as 2026-12-01 or 2026-12-01T09:00:00Z',
+      ]);
+      expect(await failure(service.schedule('b1', { scheduledAt: '2020-01-01T00:00:00Z' }))).toEqual([400, 'Scheduled time must be in the future']);
+      expect(prisma.broadcast.update).not.toHaveBeenCalled();
+    });
+
+    it('schedules a draft for its time, counting the recipients it has now', async () => {
+      const at = inAnHour();
+      vi.mocked(prisma.contact.count).mockResolvedValueOnce(7 as any).mockResolvedValueOnce(12 as any);
+      for (const recipients of [{ type: 'tags', value: ['vip'] }, { type: 'all', value: [] }, { type: 'contacts', value: ['628111', '628222'] }, { type: 'csv', value: [] }]) {
+        vi.mocked(prisma.broadcast.findUnique).mockResolvedValueOnce(draftWith(recipients) as any);
+        await service.schedule('b1', { scheduledAt: at });
+      }
+      expect(updateData().map((d: any) => [d.status, d.scheduledAt, d.stats.total, d.stats.pending])).toEqual([
+        ['scheduled', new Date(at), 7, 7],
+        ['scheduled', new Date(at), 12, 12],
+        ['scheduled', new Date(at), 2, 2],
+        ['scheduled', new Date(at), 0, 0],
+      ]);
+      expect(vi.mocked(prisma.contact.count).mock.calls).toEqual([
+        [{ where: { profileId: 'p1', tags: { hasSome: ['vip'] } } }],
+        [{ where: { profileId: 'p1' } }],
+      ]);
+    });
+
+    it('starts only a draft, a scheduled or a paused broadcast', async () => {
+      for (const status of ['running', 'completed', 'failed']) {
+        vi.mocked(prisma.broadcast.findUnique).mockResolvedValueOnce({ ...draftWith({ type: 'all', value: [] }), status } as any);
+        expect(await failure(service.start('b1'))).toEqual([400, 'Cannot start broadcast in current status']);
+      }
+      expect(prisma.broadcast.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('resolves the recipients of a tag, of every contact, or none for a type it does not know', async () => {
+      vi.mocked(prisma.broadcastRecipient.findMany).mockResolvedValue([] as any);
+      vi.mocked(prisma.contact.findMany)
+        .mockResolvedValueOnce([{ phone: '628111' }, { phone: '' }] as any)
+        .mockResolvedValueOnce([{ phone: '628222' }] as any);
+      const listed = [];
+      for (const recipients of [{ type: 'tags', value: ['vip'] }, { type: 'all', value: [] }, { type: 'csv', value: ['628333'] }]) {
+        vi.mocked(prisma.broadcast.findUnique).mockResolvedValueOnce({ ...draftWith(recipients), cursor: 0, resolvedRecipients: null } as any);
+        listed.push((await service.getRecipients('b1', {})).recipients.map((r: any) => r.phone));
+      }
+      expect(listed).toEqual([['628111'], ['628222'], []]);
+      expect(vi.mocked(prisma.contact.findMany).mock.calls.map(([args]: any) => args.where)).toEqual([
+        { profileId: 'p1', tags: { hasSome: ['vip'] } },
+        { profileId: 'p1' },
+      ]);
+    });
+
+    it('fails a legacy paused broadcast that never sent and has no recipient left, and says so', async () => {
+      vi.mocked(prisma.broadcast.findUnique).mockResolvedValueOnce({ ...draftWith({ type: 'all', value: [] }), status: 'paused', resolvedRecipients: null } as any);
+      vi.mocked(prisma.contact.findMany).mockResolvedValueOnce([] as any);
+      expect(await failure(service.resume('b1'))).toEqual([400, 'No recipients found for this broadcast']);
+      expect(updateData()).toEqual([{ status: 'failed', completedAt: expect.any(Date) }]);
     });
   });
 });

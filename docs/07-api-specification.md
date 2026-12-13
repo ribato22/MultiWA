@@ -263,6 +263,8 @@ A batch's `batchId` is yours to choose, or made for you. Each profile keeps its 
 | `GET` | `/broadcast/:id/stats` | Broadcast delivery stats |
 | `GET` | `/broadcast/:id/recipients` | Broadcast recipient list |
 
+A broadcast's `message` is `{ "type": "text", "text": "..." }`, or an `image`, `video`, `audio` or `document` `type` with its `url`, a `text` caption and a document's `filename`. `{{name}}` and `{{phone}}` in the text are filled in for each recipient: the contact's name (else its WhatsApp name, else the number) and the number; any other `{{variable}}` is sent as it is. `POST /broadcast/:id/schedule` takes a `scheduledAt` date in the future: another gets `400`.
+
 A broadcast's `stats` count its recipients: `total`, `pending`, `sent` and `failed` as the broadcast tried them, and `delivered` and `read` from WhatsApp's receipts for the messages it sent. A queued send that fails later counts as failed. `sent` includes the delivered ones, and `delivered` the read ones.
 
 `GET /broadcast/:id/recipients` lists the recipients in the broadcast's order, 50 at a time by default and at most 500 (`limit`, `offset`). Each one has `index`, `phone`, `messageId`, `attemptedAt` and a `status`:

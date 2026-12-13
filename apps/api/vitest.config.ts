@@ -41,7 +41,7 @@ export default defineConfig({
         'modules/automation/**': { lines: 74, statements: 74, functions: 28, branches: 78 },
         // Measured again with the specs of the keyword autoreplies and the controller: 99.22, 99.22, 100 (30 of 30), 97.5.
         'modules/autoreply/**': { lines: 97, statements: 97, functions: 96, branches: 96 },
-        'modules/broadcast/**': { lines: 63, statements: 63, functions: 38, branches: 78 },
+        'modules/broadcast/**': { lines: 98, statements: 98, functions: 97, branches: 92 },
         'modules/bulk/**': { lines: 97, statements: 97, functions: 88, branches: 94 },
         'modules/calls/**': { lines: 96, statements: 96, functions: 94, branches: 93 },
         // Measured again with the specs of the contact book and the controller: 99.3, 99.3, 100 (38 of 38), 91.3.
