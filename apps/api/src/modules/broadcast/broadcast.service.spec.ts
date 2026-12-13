@@ -346,7 +346,7 @@ describe('BroadcastService (durable execution)', () => {
       await (service as any).runExecution('b1');
 
       // The first DB write (cursor := 1) must happen before the first send.
-      expect(vi.mocked(prisma.broadcast.update).mock.invocationCallOrder[0]).toBeLessThan(
+      expect(vi.mocked(prisma.broadcast.updateMany).mock.invocationCallOrder[0]).toBeLessThan(
         msg.sendText.mock.invocationCallOrder[0],
       );
 
@@ -354,9 +354,12 @@ describe('BroadcastService (durable execution)', () => {
       expect(msg.sendText.mock.calls[0][0].to).toBe('628111');
       expect(msg.sendText.mock.calls[1][0].to).toBe('628222');
 
+      // Each move is from the index it claims, while the broadcast runs.
+      expect(vi.mocked(prisma.broadcast.updateMany).mock.calls.map((c: any) => c[0])).toEqual([
+        { where: { id: 'b1', status: 'running', cursor: 0 }, data: { cursor: 1 } },
+        { where: { id: 'b1', status: 'running', cursor: 1 }, data: { cursor: 2 } },
+      ]);
       const data = updateData();
-      expect(data.some((d: any) => d.cursor === 1)).toBe(true);
-      expect(data.some((d: any) => d.cursor === 2)).toBe(true);
       const last = data[data.length - 1];
       expect(last.status).toBe('completed');
       expect(last.stats.sent).toBe(2);
@@ -380,6 +383,19 @@ describe('BroadcastService (durable execution)', () => {
       const last = updateData().pop();
       expect(last.status).toBe('completed');
       expect(last.stats.sent).toBe(3); // seeded 1 + 2 newly sent
+    });
+
+    it('stops, sending nothing more, when another loop has claimed the recipient (two API servers)', async () => {
+      vi.mocked(prisma.broadcast.findUnique)
+        .mockResolvedValueOnce(runningBroadcast({ resolvedRecipients: ['a', 'b', 'c'] }) as any)
+        .mockResolvedValue({ status: 'running' } as any);
+      // This loop claims 'a'; the other server's loop moved the cursor past 'b' first.
+      vi.mocked(prisma.broadcast.updateMany).mockResolvedValueOnce({ count: 1 } as any).mockResolvedValueOnce({ count: 0 } as any);
+
+      await (service as any).runExecution('b1');
+
+      expect(msg.sendText.mock.calls.map((c: any) => c[0].to)).toEqual(['a']);
+      expect(updateData().some((d: any) => d.status === 'completed')).toBe(false); // the other loop completes it
     });
 
     it('stops immediately when the broadcast is no longer running (paused/cancelled)', async () => {
