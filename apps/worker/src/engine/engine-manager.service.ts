@@ -7,10 +7,9 @@
 import { Injectable, Inject, forwardRef } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { REALTIME_EMITTER, RealtimeEmitter } from '@multiwa/core';
-import { EngineManager, type IncomingMessage, type NotificationType } from '@multiwa/engine-runtime';
+import { EngineManager, Notifier, type IncomingMessage, type NotificationType } from '@multiwa/engine-runtime';
 import { WorkerRuleEngineService } from './rule-engine.service';
 import { WorkerMessagesService } from './messages.service';
-import { WorkerNotificationsService } from './notifications.service';
 
 @Injectable()
 export class EngineManagerService extends EngineManager {
@@ -19,7 +18,7 @@ export class EngineManagerService extends EngineManager {
     eventEmitter: EventEmitter2,
     @Inject(forwardRef(() => WorkerRuleEngineService))
     private readonly ruleEngine: WorkerRuleEngineService,
-    private readonly notificationsService: WorkerNotificationsService,
+    private readonly notificationsService: Notifier,
     // The send-gated path: the auto-reject reply of a call goes out through it, never through engine.sendText.
     // WorkerMessagesService injects this manager back (forwardRef on both sides: a real cycle).
     @Inject(forwardRef(() => WorkerMessagesService))

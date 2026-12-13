@@ -50,7 +50,8 @@ export default defineConfig({
         'modules/events/**': { lines: 87, statements: 87, functions: 84, branches: 91 },
         'modules/groups/**': { lines: 43, statements: 43, functions: 14, branches: 68 },
         'modules/messages/**': { lines: 59, statements: 59, functions: 45, branches: 74 },
-        'modules/notifications/**': { lines: 32, statements: 32, functions: 53, branches: 39 },
+        // Measured again with the specs of the shared Notifier: 100, 100, 100, 95.83 (23 of 24 branches).
+        'modules/notifications/**': { lines: 98, statements: 98, functions: 94, branches: 91 },
         'modules/organizations/**': { lines: 57, statements: 57, functions: 80, branches: 94 },
         'modules/profiles/**': { lines: 80, statements: 80, functions: 57, branches: 84 },
         'modules/settings/**': { lines: 44, statements: 44, functions: 26, branches: 56 },

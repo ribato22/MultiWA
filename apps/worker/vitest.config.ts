@@ -16,10 +16,11 @@ export default defineConfig({
       all: true,
       include: ['processors/**/*.ts', 'engine/**/*.ts'],
       exclude: ['**/*.spec.ts', 'main.ts', 'index.ts', '**/*.module.ts', '**/engine-manager.service.ts'],
-      // Ratchet floor, about 1.5 points under what CI measured: lines/statements 44.61,
-      // functions 61.53, branches 61.34 (2026-12-12, after the rule engine moved to
-      // @multiwa/engine-runtime, where the API's suite measures it). A PR that drops
-      // coverage by more than that fails the gate. Raise it as coverage grows.
+      // Ratchet floor, about 1.5 points under what was measured: lines/statements 72.63,
+      // functions 75 (30 of 40), branches 72.82 (2026-12-13, after the queued send, the
+      // webhook dispatch, the AI service and the notifier moved to @multiwa/engine-runtime,
+      // where the API's suite measures them). A PR that drops coverage by more than that
+      // fails the gate. Raise it as coverage grows.
       //
       // branches: v8 reports a file that no spec imports as 0 statements but NO branches,
       // so messages.service.ts and rule-engine.service.ts (85 branches, mostly untested)
@@ -27,10 +28,10 @@ export default defineConfig({
       // did not happen is never sent" fixes import them for real: branches read 57.5%,
       // while lines/statements went 22% -> 41%.
       thresholds: {
-        lines: 43,
-        statements: 43,
-        functions: 60,
-        branches: 59,
+        lines: 71,
+        statements: 71,
+        functions: 72,
+        branches: 71,
       },
     },
   },
