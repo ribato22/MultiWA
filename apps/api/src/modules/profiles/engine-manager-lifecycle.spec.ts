@@ -14,8 +14,9 @@ vi.mock('../../../../../packages/engine-runtime/src/send-gate.service', async (i
 import { prisma } from '@multiwa/database';
 import { EngineFactory } from '@multiwa/engines';
 import type { EngineConfig } from '@multiwa/engines';
-import { applyAckStatusUpdate } from '../../../../../packages/engine-runtime/src/ack-status';
-import { evaluateColdCircuit } from '../../../../../packages/engine-runtime/src/send-gate.service';
+// The package's own exports: vitest aliases it to the source the mocks above replaced, and the API's build keeps
+// spec imports inside apps/api (only the mock paths, plain strings, name the source).
+import { applyAckStatusUpdate, evaluateColdCircuit } from '@multiwa/engine-runtime';
 import { EngineManagerService } from './engine-manager.service';
 
 const P = '1eb28399-5fe1-40ed-bd0a-39a4b8ad4858';
