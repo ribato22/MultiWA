@@ -129,6 +129,33 @@ describe('API (e2e)', () => {
     }
   });
 
+  // The dashboard uploads a file, then sends a message with the URL the upload answered, and the send fetches that URL
+  // from this API: an upload is stored in its type's folder, which the media route must serve.
+  it('serves an uploaded file at the URL its upload answered', async () => {
+    const token = await register(app, `upload_${Date.now()}@test.local`);
+    const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+    const boundary = 'multiwa-e2e-boundary';
+    const upload = await app.inject({
+      method: 'POST',
+      url: '/api/v1/uploads/media',
+      headers: { authorization: `Bearer ${token}`, 'content-type': `multipart/form-data; boundary=${boundary}` },
+      payload: Buffer.concat([
+        Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="a.png"\r\nContent-Type: image/png\r\n\r\n`),
+        png,
+        Buffer.from(`\r\n--${boundary}--\r\n`),
+      ]),
+    });
+    expect([200, 201]).toContain(upload.statusCode);
+    const { url, key } = upload.json().data;
+    try {
+      const file = await app.inject({ method: 'GET', url: new URL(url).pathname });
+      expect(file.statusCode).toBe(200);
+      expect(file.rawPayload.equals(png)).toBe(true);
+    } finally {
+      rmSync(resolve(process.env.STORAGE_PATH || './media', key), { force: true });
+    }
+  });
+
   it('registers a user then logs in (HTTP -> pipe -> bcrypt -> Postgres)', async () => {
     const email = `e2e_${Date.now()}@test.local`;
 
