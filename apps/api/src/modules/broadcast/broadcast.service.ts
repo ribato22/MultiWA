@@ -3,13 +3,27 @@
 
 import { Injectable, NotFoundException, BadRequestException, Logger, OnModuleInit, HttpException, HttpStatus } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
-import { failureOf, type SendFailure } from '@multiwa/engine-runtime';
+import { failureOf, nextMidnightWIB, type SendFailure } from '@multiwa/engine-runtime';
 import { CreateBroadcastDto, UpdateBroadcastDto, ScheduleBroadcastDto } from './dto';
 import { MessagesService } from '../messages/messages.service';
 import { queryDate } from '../../common/query-date';
 
-/** The send gate's refusals that every later message of a bulk batch would meet too: the batch stops at one. */
+/**
+ * The send gate's refusals that every later recipient would meet too, until the gate opens again: a broadcast pauses at
+ * one and goes on by itself then, and a bulk batch stops.
+ */
 const STOPS_A_BATCH = new Set(['DAILY_LIMIT_REACHED', 'COLD_DAILY_LIMIT_REACHED', 'COLD_CIRCUIT_OPEN']);
+
+/**
+ * When the send gate opens again, from its refusal: the cold circuit's retryAt, or a daily limit's resetAt (00:00 WIB).
+ * At least a minute from now, so a gate that refuses past its own time is not asked again every tick.
+ */
+function gateOpensAt(error: unknown, now = new Date()): Date {
+  const body = error instanceof HttpException ? (error.getResponse() as { retryAt?: unknown; resetAt?: unknown }) : undefined;
+  const given = new Date((body?.retryAt ?? body?.resetAt) as string | Date);
+  const at = Number.isNaN(given.getTime()) ? nextMidnightWIB(now) : given;
+  return new Date(Math.max(at.getTime(), now.getTime() + 60_000));
+}
 
 /** A recipient's status from its message's, once WhatsApp's receipts or a queued send have moved it on. */
 const RECIPIENT_STATUS: Record<string, string> = {
@@ -304,7 +318,8 @@ export class BroadcastService implements OnModuleInit {
   private async claimForRunning(id: string, fromStatus: string): Promise<boolean> {
     const res = await prisma.broadcast.updateMany({
       where: { id, status: fromStatus },
-      data: { status: 'running' },
+      // A pause the send gate made ends with it.
+      data: { status: 'running', pauseReason: null, resumeAt: null },
     });
     return res.count === 1;
   }
@@ -515,6 +530,7 @@ export class BroadcastService implements OnModuleInit {
       let attempts = 0;
       let messageId: string | undefined; // the Message row the send made
       let failure: SendFailure | undefined;
+      let heldUntil: Date | undefined; // when the send gate, refusing it, opens again
 
       while (!success && attempts < (retryFailed ? retryAttempts : 1)) {
         attempts++;
@@ -584,6 +600,12 @@ export class BroadcastService implements OnModuleInit {
         } catch (error: any) {
           failure = failureOf(error);
           this.logger.warn(`Broadcast ${broadcastId}: Failed to send to ${phone} (attempt ${attempts}): ${error.message}`);
+          // Held back by the send gate: every recipient after this one would be refused too. The broadcast pauses below,
+          // rather than try again now.
+          if (!items && STOPS_A_BATCH.has(failure.code)) {
+            heldUntil = gateOpensAt(error);
+            break;
+          }
           // A send that timed out may still be delivered, so another attempt could send
           // it twice: it fails at once (at most once, like the cursor above).
           const timedOut = error instanceof HttpException && error.getStatus() === HttpStatus.GATEWAY_TIMEOUT;
@@ -594,6 +616,22 @@ export class BroadcastService implements OnModuleInit {
           // Wait before retry
           await this.delay(1000);
         }
+      }
+
+      if (heldUntil) {
+        // Paused with this recipient still to send, neither sent nor failed: the scheduler goes on from it when the gate
+        // opens again (BroadcastSchedulerCron). Only from this loop's own place while it runs: a pause or a cancel made
+        // meanwhile stands, and the refusal counts as any failed send.
+        const held = await prisma.broadcast.updateMany({
+          where: { id: broadcastId, status: 'running', cursor: i + 1 },
+          data: { status: 'paused', cursor: i, pauseReason: failure?.code, resumeAt: heldUntil },
+        });
+        if (held.count === 1) {
+          if (this.activeRun.get(broadcastId) === run) this.activeRun.delete(broadcastId);
+          this.logger.log(`Broadcast ${broadcastId}: paused at recipient ${i} (${failure?.code}) until ${heldUntil.toISOString()}`);
+          return;
+        }
+        failedCount++;
       }
 
       // The counters and what became of this recipient, in one write. Delivered and read come from the messages'

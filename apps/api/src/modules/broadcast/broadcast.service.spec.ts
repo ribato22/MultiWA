@@ -112,7 +112,7 @@ describe('BroadcastService (durable execution)', () => {
       expect(vi.mocked(prisma.broadcast.updateMany)).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({ id: 'b1', status: 'draft' }),
-          data: { status: 'running' },
+          data: { status: 'running', pauseReason: null, resumeAt: null },
         }),
       );
       // The snapshot write carries the recipient list + cursor (status set by the claim).
@@ -184,7 +184,7 @@ describe('BroadcastService (durable execution)', () => {
       expect(vi.mocked(prisma.broadcast.updateMany)).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: 'b1', status: 'paused' },
-          data: { status: 'running' },
+          data: { status: 'running', pauseReason: null, resumeAt: null },
         }),
       );
       expect(updateData().some((d: any) => d.cursor === 0)).toBe(false); // no reset
@@ -519,7 +519,7 @@ describe('BroadcastService (durable execution)', () => {
     it('records what became of each recipient with the counters, in the same write', async () => {
       msg.sendText
         .mockResolvedValueOnce({ success: true, messageId: 'm1', status: 'sent' })
-        .mockRejectedValueOnce(new HttpException({ error: 'DAILY_LIMIT_REACHED', limit: 1 }, HttpStatus.TOO_MANY_REQUESTS));
+        .mockRejectedValueOnce(new HttpException({ error: 'REPEAT_SUPPRESSED' }, HttpStatus.TOO_MANY_REQUESTS));
       vi.mocked(prisma.broadcast.findUnique)
         .mockResolvedValueOnce(runningBroadcast() as any)
         .mockResolvedValue({ status: 'running' } as any);
@@ -529,7 +529,7 @@ describe('BroadcastService (durable execution)', () => {
       const written = updateData().filter((d: any) => d.recipientResults);
       expect(written.map((d: any) => d.recipientResults.create)).toEqual([
         { index: 0, phone: '628111', status: 'sent', messageId: 'm1', failure: undefined },
-        { index: 1, phone: '628222', status: 'failed', messageId: undefined, failure: { code: 'DAILY_LIMIT_REACHED', reason: "The profile's daily message limit was reached" } },
+        { index: 1, phone: '628222', status: 'failed', messageId: undefined, failure: { code: 'REPEAT_SUPPRESSED', reason: 'The same text went to this chat moments ago' } },
       ]);
       expect(written[1].stats).toMatchObject({ sent: 1, failed: 1, delivered: 0, read: 0 });
       expect(updateData().pop().stats.delivered).toBe(0); // the receipts say, not the loop
@@ -548,6 +548,95 @@ describe('BroadcastService (durable execution)', () => {
 
       const row = updateData().find((d: any) => d.recipientResults).recipientResults.create;
       expect(row).toEqual({ index: 0, phone: 'a', status: 'failed', messageId: 'm9', failure: { code: 'ENGINE_ERROR', reason: 'Client not ready' } });
+    });
+
+    describe('held back by the send gate', () => {
+      const refusal = (error: string, extra: object = {}) => new HttpException({ error, ...extra }, HttpStatus.TOO_MANY_REQUESTS);
+      const pauses = () => vi.mocked(prisma.broadcast.updateMany).mock.calls.map((c: any) => c[0]).filter((a: any) => a.data.status === 'paused');
+      const run = async (over: any = {}) => {
+        vi.mocked(prisma.broadcast.findUnique)
+          .mockResolvedValueOnce(runningBroadcast({ resolvedRecipients: ['a', 'b', 'c'], ...over }) as any)
+          .mockResolvedValue({ status: 'running' } as any);
+        (service as any).activeRun.set('b1', 7);
+        await (service as any).runExecution('b1', 7);
+      };
+
+      it('pauses at a daily limit with the recipient still to send, until the limit resets, and sends no more', async () => {
+        const resetAt = new Date(Date.now() + 3_600_000);
+        msg.sendText.mockResolvedValueOnce({ success: true, messageId: 'm1', status: 'sent' }).mockRejectedValueOnce(refusal('DAILY_LIMIT_REACHED', { limit: 1, resetAt }));
+
+        await run();
+
+        expect(msg.sendText.mock.calls.map((c: any) => c[0].to)).toEqual(['a', 'b']);
+        // From this loop's place only (cursor 2, past 'b'), back to 'b': neither sent nor failed.
+        expect(pauses()).toEqual([
+          { where: { id: 'b1', status: 'running', cursor: 2 }, data: { status: 'paused', cursor: 1, pauseReason: 'DAILY_LIMIT_REACHED', resumeAt: resetAt } },
+        ]);
+        const results = updateData().filter((d: any) => d.recipientResults);
+        expect(results.map((d: any) => d.recipientResults.create.phone)).toEqual(['a']);
+        expect(completion()).toBeUndefined();
+        expect((service as any).activeRun.has('b1')).toBe(false);
+      });
+
+      it.each([['COLD_DAILY_LIMIT_REACHED', 'resetAt'], ['COLD_CIRCUIT_OPEN', 'retryAt']])(
+        'pauses at %s until its %s, and does not try again first even when told to retry',
+        async (code, field) => {
+          const at = new Date(Date.now() + 1_800_000);
+          msg.sendText.mockRejectedValue(refusal(code, { [field]: at }));
+
+          await run({ settings: { delayMin: 0, delayMax: 0, batchSize: 1000, retryFailed: true, retryAttempts: 3 } });
+
+          expect(msg.sendText).toHaveBeenCalledTimes(1);
+          expect(pauses()).toEqual([{ where: { id: 'b1', status: 'running', cursor: 1 }, data: { status: 'paused', cursor: 0, pauseReason: code, resumeAt: at } }]);
+          expect(updateData().some((d: any) => d.recipientResults)).toBe(false);
+        },
+      );
+
+      it('goes on at the next 00:00 WIB when the refusal gives no time, and never sooner than a minute from now', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+          vi.setSystemTime(new Date('2026-12-13T10:00:00.000Z')); // 17:00 WIB
+          msg.sendText.mockRejectedValueOnce(refusal('DAILY_LIMIT_REACHED'));
+          await run();
+          expect(pauses()[0].data.resumeAt).toEqual(new Date('2026-12-13T17:00:00.000Z')); // 00:00 WIB on the 14th
+
+          vi.mocked(prisma.broadcast.updateMany).mockClear();
+          msg.sendText.mockRejectedValueOnce(refusal('COLD_CIRCUIT_OPEN', { retryAt: new Date('2026-12-13T09:59:00.000Z') }));
+          await run();
+          expect(pauses()[0].data.resumeAt).toEqual(new Date('2026-12-13T10:01:00.000Z'));
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it('counts the refusal as a failed send when a pause or a cancel came meanwhile, which stands', async () => {
+        msg.sendText.mockRejectedValueOnce(refusal('DAILY_LIMIT_REACHED', { resetAt: new Date(Date.now() + 60_000_000) }));
+        vi.mocked(prisma.broadcast.updateMany)
+          .mockResolvedValueOnce({ count: 1 } as any) // the cursor moves past 'a'
+          .mockResolvedValueOnce({ count: 0 } as any); // the hold finds the broadcast no longer running
+        vi.mocked(prisma.broadcast.findUnique)
+          .mockResolvedValueOnce(runningBroadcast({ resolvedRecipients: ['a', 'b'] }) as any)
+          .mockResolvedValueOnce({ status: 'running' } as any)
+          .mockResolvedValue({ status: 'paused' } as any);
+
+        await (service as any).runExecution('b1');
+
+        const row = updateData().find((d: any) => d.recipientResults);
+        expect(row.recipientResults.create).toMatchObject({ index: 0, phone: 'a', status: 'failed', failure: { code: 'DAILY_LIMIT_REACHED' } });
+        expect(row.stats).toMatchObject({ sent: 0, failed: 1 });
+        expect(msg.sendText).toHaveBeenCalledTimes(1);
+        expect(completion()).toBeUndefined();
+      });
+
+      it('a repeat the gate suppressed fails that recipient only: the broadcast goes on', async () => {
+        msg.sendText.mockRejectedValueOnce(refusal('REPEAT_SUPPRESSED'));
+
+        await run();
+
+        expect(msg.sendText).toHaveBeenCalledTimes(3);
+        expect(pauses()).toEqual([]);
+        expect(completion().data.stats).toMatchObject({ sent: 2, failed: 1 });
+      });
     });
 
     it('a superseded run exits immediately without sending (run-token guard)', async () => {
@@ -599,7 +688,7 @@ describe('BroadcastService (durable execution)', () => {
       expect(vi.mocked(prisma.broadcast.updateMany)).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: 'b1', status: 'paused' },
-          data: { status: 'running' },
+          data: { status: 'running', pauseReason: null, resumeAt: null },
         }),
       );
       expect(prisma.contact.findMany).not.toHaveBeenCalled(); // no fragile re-resolve

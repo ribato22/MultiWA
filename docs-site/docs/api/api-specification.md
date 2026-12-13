@@ -285,6 +285,8 @@ A broadcast's `message` is `{ "type": "text", "text": "..." }`, or an `image`, `
 
 A broadcast's `stats` count its recipients: `total`, `pending`, `sent` and `failed` as the broadcast tried them, and `delivered` and `read` from WhatsApp's receipts for the messages it sent. A queued send that fails later counts as failed. `sent` includes the delivered ones, and `delivered` the read ones. Each recipient is sent the message at most once, even when two API servers resume a running broadcast: a restart during a send skips that recipient rather than send it again.
 
+A daily limit or the cold circuit of the send gate (`DAILY_LIMIT_REACHED`, `COLD_DAILY_LIMIT_REACHED` or `COLD_CIRCUIT_OPEN`) pauses a broadcast instead of failing the recipients it has left. It becomes `paused`, with the gate's code in `pauseReason` and, in `resumeAt`, when the gate opens again: the next 00:00 WIB after a daily limit, the circuit's `retryAt` after the cold circuit. It then goes on by itself from the recipient the gate refused, which counts as neither sent nor failed, and pauses again if the gate still refuses. `POST /broadcast/:id/resume` goes on sooner and `/cancel` ends it. A broadcast a person paused has neither field and waits for a resume.
+
 `GET /broadcast/:id/recipients` lists the recipients in the broadcast's order, 50 at a time by default and at most 500 (`limit`, `offset`). Each one has `index`, `phone`, `messageId`, `attemptedAt` and a `status`:
 
 | `status` | Meaning |

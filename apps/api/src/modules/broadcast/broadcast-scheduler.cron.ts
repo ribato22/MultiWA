@@ -41,4 +41,30 @@ export class BroadcastSchedulerCron {
       this.logger.error(`Scheduled broadcast cron error: ${err.message}`);
     }
   }
+
+  /**
+   * Every 30s, resume a broadcast the send gate paused (a daily limit, or the cold circuit) once the gate has opened
+   * again, from the recipient it stopped at. resume()'s atomic claim keeps a tick and a manual resume from both
+   * launching it; a broadcast the gate still refuses pauses again, until the gate's next opening.
+   */
+  @Cron(CronExpression.EVERY_30_SECONDS)
+  async resumeHeldBroadcasts() {
+    try {
+      const due = await prisma.broadcast.findMany({
+        where: { status: 'paused', resumeAt: { lte: new Date() } },
+        orderBy: { resumeAt: 'asc' },
+        take: 10,
+        select: { id: true },
+      });
+      for (const { id } of due) {
+        try {
+          await this.broadcastService.resume(id);
+        } catch (err: any) {
+          this.logger.error(`Failed to resume broadcast ${id}: ${err.message}`);
+        }
+      }
+    } catch (err: any) {
+      this.logger.error(`Held broadcast cron error: ${err.message}`);
+    }
+  }
 }
