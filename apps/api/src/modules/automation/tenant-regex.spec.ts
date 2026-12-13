@@ -52,9 +52,9 @@ describe('testTenantRegex', () => {
   });
 });
 
-// No repetition inside a repetition, so safe-regex2 lets it through; but a digit matches both branches, so failing on
-// n digits tries 2^n ways. Each test uses a pattern of its own: a pattern's stops are counted per process.
-const SLOW_TEXT = '1'.repeat(30) + '!';
+// No repetition inside a repetition, so safe-regex2 lets it through; but three .* in a row try every way to split the
+// text, about n³ steps: 500 characters take seconds. Each test uses a pattern of its own: stops are counted per pattern.
+const SLOW_TEXT = 'a'.repeat(500);
 
 describe('a pattern safe-regex2 lets through, but that backtracks', () => {
   let warn: ReturnType<typeof vi.spyOn>;
@@ -64,23 +64,23 @@ describe('a pattern safe-regex2 lets through, but that backtracks', () => {
   afterEach(() => warn.mockRestore());
 
   it('is saved, and stopped on a message at the timeout', () => {
-    const slow = '^(\\w|\\d)*$';
+    const slow = '.*.*.*=x';
     expect(unsafePatternReason(slow)).toBeNull();
 
     const started = Date.now();
     expect(testTenantRegex(slow, 'i', SLOW_TEXT)).toBe(false);
     expect(Date.now() - started).toBeLessThan(1_000); // run to the end, this text takes seconds
-    expect(testTenantRegex(slow, 'i', '123')).toBe(true); // stopped once: it still runs
+    expect(testTenantRegex(slow, 'i', 'a=x')).toBe(true); // stopped once: it still runs
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('ran past 50 ms and was stopped (1 of 3)'));
   });
 
   it('matches nothing once it was stopped three times, and the log says so', () => {
-    const slow = '^(\\d|\\w)*$';
+    const slow = '.*.*.*=y';
     expect(matchTenantRegex(slow, 'i', SLOW_TEXT)).toBe('timeout');
     expect(matchTenantRegex(slow, 'i', SLOW_TEXT)).toBe('timeout');
     expect(matchTenantRegex(slow, 'i', SLOW_TEXT)).toBe('timeout');
 
-    expect(matchTenantRegex(slow, 'i', '123')).toBeNull();
+    expect(matchTenantRegex(slow, 'i', 'a=y')).toBeNull();
     expect(warn).toHaveBeenLastCalledWith(expect.stringContaining('(3 of 3: it now matches nothing until a restart)'));
   });
 

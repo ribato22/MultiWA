@@ -154,9 +154,9 @@ describe('AutomationService.testRule, the other triggers', () => {
 
   it('a regex that runs past the timeout is stopped, and the answer says why', async () => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
-    rule('regex', { pattern: '^(\\w|\\d)+x' }); // safe-regex2 lets it through; 30 digits take seconds
+    rule('regex', { pattern: '.*.*.*=z' }); // safe-regex2 lets it through; 500 characters take seconds
 
-    expect(await service.testRule('a1', '1'.repeat(30))).toEqual({
+    expect(await service.testRule('a1', 'a'.repeat(500))).toEqual({
       error: 'The pattern ran longer than 50 ms on this text and was stopped: it can stall the server',
     });
     warn.mockRestore();

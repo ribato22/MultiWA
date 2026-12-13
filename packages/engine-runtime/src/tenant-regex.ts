@@ -4,8 +4,9 @@
 // same purpose, refuses a repetition inside a repetition; the API refuses such a pattern when it is saved, and a pattern
 // saved before that matches nothing. Only the start of a message is tested.
 //
-// safe-regex2 cannot find every such pattern: ^(\w|\d)*$ passes it and runs for seconds on 30 digits. So a pattern
-// also runs in a vm script, which V8 stops at TENANT_REGEX_TIMEOUT_MS, and one stopped MAX_TIMEOUTS times is off.
+// safe-regex2 cannot find every such pattern: ^(\w|\d)*$ passes it and runs for seconds on 30 digits, and .*.*.*=x on
+// 500 characters. So a pattern also runs in a vm script, which V8 stops at TENANT_REGEX_TIMEOUT_MS, and one stopped
+// MAX_TIMEOUTS times is off.
 import vm from 'node:vm';
 import { Logger } from '@nestjs/common';
 import safeRegex from 'safe-regex2';
