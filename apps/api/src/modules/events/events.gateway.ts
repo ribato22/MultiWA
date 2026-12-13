@@ -21,6 +21,7 @@ import * as crypto from 'crypto';
 import { InternalEvents } from '../../metrics/internal-events';
 import { ADMIN_ROLES } from '../auth/roles';
 import { apiKeyLacksScope } from '../auth/guards/api-key-scope.guard';
+import { extractToken } from '../auth/bearer-token';
 
 // CORS origins are driven by env so production isn't pinned to localhost.
 const WS_CORS_ORIGINS = (process.env.CORS_ORIGINS || 'http://localhost:3001,http://localhost:3000')
@@ -287,11 +288,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect, 
     client: Socket,
   ): Promise<SocketPrincipal | null> {
     const handshake: any = client.handshake || {};
-    const bearer =
-      typeof handshake.headers?.authorization === 'string'
-        ? handshake.headers.authorization.replace(/^Bearer\s+/i, '')
-        : undefined;
-    const token = handshake.auth?.token || bearer || handshake.query?.token;
+    const token = handshake.auth?.token || extractToken({ headers: handshake.headers ?? {} }) || handshake.query?.token;
     const apiKey =
       handshake.auth?.apiKey || handshake.headers?.['x-api-key'] || handshake.query?.apiKey;
 
@@ -518,30 +515,9 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect, 
     this.server.to(this.profileRoom(profileId, 'status')).emit('connection:status', payload);
   }
 
-  // Legacy emit methods for compatibility
-  emitQr(profileId: string, qrData: { qr: string; status: string }) {
-    this.emitQrUpdate(profileId, qrData.qr);
-  }
-
-  emitStatus(profileId: string, status: string, data?: any) {
-    this.emitConnectionStatus(profileId, status, data?.phoneNumber);
-  }
-
   // Emit message event
   emitMessage(profileId: string, message: any) {
     this.server.to(this.profileRoom(profileId, 'messages')).emit('message', message);
-  }
-
-  // Emit connection success with phone info
-  emitConnected(profileId: string, data: { phone: string; pushName?: string }) {
-    this.logger.log(`Profile ${profileId} connected: ${data.phone}`);
-    this.emitConnectionStatus(profileId, 'connected', data.phone);
-  }
-
-  // Emit disconnection
-  emitDisconnected(profileId: string, reason?: string) {
-    this.logger.log(`Profile ${profileId} disconnected: ${reason}`);
-    this.emitConnectionStatus(profileId, 'disconnected');
   }
 
   // Emit message acknowledgment (sent/delivered/read)
