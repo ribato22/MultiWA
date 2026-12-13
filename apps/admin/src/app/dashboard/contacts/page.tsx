@@ -109,7 +109,8 @@ export default function ContactsPage() {
   const fetchContacts = async (reset = true) => {
     if (!selectedProfile) return;
     const offset = reset ? 0 : contacts.length;
-    reset ? setLoading(true) : setLoadingMore(true);
+    if (reset) setLoading(true);
+    else setLoadingMore(true);
     try {
       const res = await api.getContacts(selectedProfile, {
         search: search.trim() || undefined,

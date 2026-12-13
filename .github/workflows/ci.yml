@@ -78,8 +78,8 @@ jobs:
       - name: Build SDK
         run: pnpm --filter @multiwa/sdk build
 
-      # Lint gate (ESLint 9 flat config). Backend TS only (admin uses Next's own
-      # eslint). Errors fail the build; stylistic/any rules are warnings for now.
+      # Lint gate (ESLint 9 flat config): the backend TS and the admin, which adds
+      # the Rules of Hooks. Errors fail the build; stylistic/any rules are warnings for now.
       - name: Lint (ESLint)
         run: pnpm run lint
 

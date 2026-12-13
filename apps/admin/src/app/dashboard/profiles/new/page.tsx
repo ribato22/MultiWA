@@ -79,8 +79,8 @@ export default function NewProfilePage() {
       setProfileId(profile.id);
       setStep('scanning');
       
-      // Start connection with accountId
-      await connectProfile(profile.id, accountId);
+      // Start the connection: the QR code arrives over the WebSocket
+      await connectProfile(profile.id);
     } catch (error: any) {
       console.error('Error:', error);
       setStatus(`Error: ${error.message}`);
@@ -89,7 +89,7 @@ export default function NewProfilePage() {
     }
   };
 
-  const connectProfile = async (id: string, accountId: string) => {
+  const connectProfile = async (id: string) => {
     try {
       const token = localStorage.getItem('accessToken');
       
