@@ -48,7 +48,8 @@ describe('the dashboard', () => {
     expect(db.profile.count.mock.calls.map(([q]) => q.where)).toEqual([ofOrg, { ...ofOrg, status: 'connected' }]);
     expect(db.message.count.mock.calls.map(([q]) => q.where)).toEqual([ofProfiles, { ...ofProfiles, timestamp: { gte: expect.any(Date) } }]);
     expect(db.contact.count.mock.calls[0][0].where).toEqual(ofProfiles);
-    expect(db.broadcast.count.mock.calls[0][0].where).toEqual(ofProfiles);
+    // Broadcasts only: a bulk batch lasts a day.
+    expect(db.broadcast.count.mock.calls[0][0].where).toEqual({ ...ofProfiles, bulkBatch: null });
   });
 
   it("an organization without a profile counts nothing, never every organization's", async () => {
@@ -142,6 +143,9 @@ describe('broadcast statistics', () => {
     expect(stats).toMatchObject({ total: 60, byStatus: { completed: 60 }, messages: { sent: 600, delivered: 480, failed: 120 }, deliveryRate: 80 });
     expect(stats.recentBroadcasts).toEqual(broadcasts.slice(0, 5));
     expect(db.broadcast.findMany.mock.calls[0][0]).not.toHaveProperty('take');
+    // Broadcasts only, not bulk batches.
+    expect(db.broadcast.findMany.mock.calls[0][0].where).toEqual({ profileId: 'p1', bulkBatch: null });
+    expect(db.broadcast.groupBy.mock.calls[0][0].where).toEqual({ profileId: 'p1', bulkBatch: null });
   });
 
   it('a profile that sent nothing has a delivery rate of 0, and a broadcast without stats counts as none', async () => {
