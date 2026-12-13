@@ -125,7 +125,7 @@ passes through a **per-profile send gate** that enforces anti-ban pacing:
 | `dailyMessageCount` | Messages sent so far in the current window (read-only). | `0` |
 | `dailyResetAt` | When the counter next resets (00:00 WIB / Asia-Jakarta). | — |
 
-Set `messageDelayMs` / `dailyMessageLimit` via `PUT /profiles/:id`.
+Set `messageDelayMs` / `dailyMessageLimit` via `PUT /profiles/:id`. Each number is a whole number up to 2147483647. `null` turns a limit off (`dailyMessageLimit`, `coldDailyLimit`, `warmupStartPerDay`, `warmupRampDays`); a setting that always has a value (`messageDelayMs`, `messageDelayJitterMs`, `serviceWindowHours`, `warmupEnabled`, `engine`) answers `null` with a `400`.
 
 When a profile reaches its `dailyMessageLimit`, further sends are rejected with
 **HTTP 429**:

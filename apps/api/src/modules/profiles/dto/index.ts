@@ -2,8 +2,12 @@
 // apps/api/src/modules/profiles/dto/index.ts
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsOptional, IsUrl, IsEnum, IsInt, IsBoolean, Min, Max, MaxLength, IsArray, ArrayMaxSize, Matches } from 'class-validator';
+import { IsString, IsOptional, IsUrl, IsEnum, IsInt, IsBoolean, Min, Max, MaxLength, IsArray, ArrayMaxSize, Matches, ValidateIf } from 'class-validator';
 import { IsWhatsAppRecipient } from '../../../common/validators/is-whatsapp-recipient.validator';
+import { INT_MAX } from '../../../common/validators/int-column';
+
+/** For a column that must have a value: a key left out leaves it as it is, and a null is refused (it was a 500). */
+const HasValue = () => ValidateIf((_dto: unknown, value: unknown) => value !== undefined);
 
 export enum EngineType {
   WHATSAPP_WEB_JS = 'whatsapp-web-js',
@@ -46,7 +50,7 @@ export class UpdateProfileDto {
   name?: string;
 
   @ApiPropertyOptional({ enum: EngineType, description: ENGINE_DESC })
-  @IsOptional()
+  @HasValue()
   @IsEnum(EngineType)
   engine?: EngineType;
 
@@ -110,9 +114,10 @@ export class UpdateProfileDto {
     example: 1500,
     description: 'Minimum delay (ms) enforced between outbound messages for this profile (anti-ban pacing).',
   })
-  @IsOptional()
+  @HasValue()
   @IsInt()
   @Min(0)
+  @Max(INT_MAX)
   messageDelayMs?: number;
 
   @ApiPropertyOptional({
@@ -122,22 +127,24 @@ export class UpdateProfileDto {
   @IsOptional()
   @IsInt()
   @Min(1)
+  @Max(INT_MAX)
   dailyMessageLimit?: number | null;
 
   @ApiPropertyOptional({
     example: 3000,
     description: 'Max extra random milliseconds added on top of messageDelayMs per send (anti-ban jitter). 0 = fixed spacing. Actual delay is always >= messageDelayMs.',
   })
-  @IsOptional()
+  @HasValue()
   @IsInt()
   @Min(0)
+  @Max(INT_MAX)
   messageDelayJitterMs?: number;
 
   @ApiPropertyOptional({
     example: true,
     description: 'Enable the warm-up ramp: the effective daily cap climbs from warmupStartPerDay to dailyMessageLimit over warmupRampDays days. Requires dailyMessageLimit to be set.',
   })
-  @IsOptional()
+  @HasValue()
   @IsBoolean()
   warmupEnabled?: boolean;
 
@@ -148,6 +155,7 @@ export class UpdateProfileDto {
   @IsOptional()
   @IsInt()
   @Min(1)
+  @Max(INT_MAX)
   warmupStartPerDay?: number | null;
 
   @ApiPropertyOptional({
@@ -157,15 +165,17 @@ export class UpdateProfileDto {
   @IsOptional()
   @IsInt()
   @Min(1)
+  @Max(INT_MAX)
   warmupRampDays?: number | null;
 
   @ApiPropertyOptional({
     example: 24,
     description: 'Customer-service window (hours). A send is a "reply" (unthrottled) if the recipient messaged within this window; otherwise it is "cold".',
   })
-  @IsOptional()
+  @HasValue()
   @IsInt()
   @Min(1)
+  @Max(INT_MAX)
   serviceWindowHours?: number;
 
   @ApiPropertyOptional({
@@ -175,5 +185,6 @@ export class UpdateProfileDto {
   @IsOptional()
   @IsInt()
   @Min(1)
+  @Max(INT_MAX)
   coldDailyLimit?: number | null;
 }
