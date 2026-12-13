@@ -41,7 +41,8 @@ export class StatisticsService {
       prisma.profile.count({ where: { ...profileWhere, status: 'connected' } }),
       prisma.message.count({ where: messageWhere }),
       prisma.contact.count({ where: messageWhere }),
-      prisma.broadcast.count({ where: messageWhere }),
+      // Broadcasts, not bulk batches: those last a day (/bulk).
+      prisma.broadcast.count({ where: { ...messageWhere, bulkBatch: null } }),
       prisma.message.count({
         where: {
           ...messageWhere,
@@ -198,7 +199,7 @@ export class StatisticsService {
     // ponytail: every broadcast of the profile, so the totals are of all of them (they were of the latest 50, and `total`
     // stopped at 50). Sum the stats in SQL if a profile ever has tens of thousands.
     const broadcasts = await prisma.broadcast.findMany({
-      where: { profileId },
+      where: { profileId, bulkBatch: null },
       select: { id: true, name: true, status: true, stats: true, createdAt: true },
       orderBy: { createdAt: 'desc' },
     });
@@ -216,7 +217,7 @@ export class StatisticsService {
 
     const byStatus = await prisma.broadcast.groupBy({
       by: ['status'],
-      where: { profileId },
+      where: { profileId, bulkBatch: null },
       _count: { status: true },
     });
 

@@ -34,8 +34,6 @@ import { prisma } from '@multiwa/database';
 import { AppEvents } from '@multiwa/core';
 import { MessagesService } from './messages.service';
 import { ScheduledMessageCron } from './scheduled-message.cron';
-import { BulkService } from '../bulk/bulk.service';
-import { BulkMessageType } from '../bulk/dto';
 
 const DTO = { profileId: 'p1', to: '628123456789', text: 'secret-body-text' };
 const REASON = 'Profile is not connected; the message was not sent';
@@ -146,10 +144,10 @@ describe('MessagesService: send through a disconnected profile (API-hosted synch
   });
 });
 
-// Internal callers that used to read the old 201 as "sent". The scheduled cron and bulk
-// keep a sent-vs-failed verdict per message, so they are pinned here against the real
-// MessagesService. The rule engine, broadcast and OTP catch the same throw (the broadcast
-// failed-recipient path is covered in broadcast.service.spec.ts).
+// Internal callers that used to read the old 201 as "sent". The scheduled cron keeps a
+// sent-vs-failed verdict per message, so it is pinned here against the real
+// MessagesService. The rule engine, broadcast (a bulk batch is one) and OTP catch the
+// same throw (the broadcast failed-recipient path is covered in broadcast.service.spec.ts).
 describe('internal callers record the failure instead of a false "sent"', () => {
   it('a scheduled message is marked failed with the reason, not sent', async () => {
     vi.mocked(prisma.scheduledMessage.findMany).mockResolvedValue([
@@ -164,23 +162,5 @@ describe('internal callers record the failure instead of a false "sent"', () => 
       where: { id: 's1' },
       data: { status: 'failed', error: REASON },
     });
-  });
-
-  it('a bulk batch counts the message as failed, not sent', async () => {
-    const { svc } = makeService();
-    // The batch starts while the profile's row still says connected (bulk's own check passes), and the engine is
-    // gone by the time the send reaches MessagesService.
-    vi.mocked(prisma.profile.findUnique).mockResolvedValue({ id: 'p1', status: 'connected' } as any);
-    const bulk = new BulkService(svc);
-
-    const { batchId } = await bulk.sendBulk({
-      profileId: 'p1',
-      messages: [{ chatId: '628123456789', type: BulkMessageType.TEXT, content: { text: 'hi' } }],
-    } as any);
-    await vi.waitFor(async () => expect((await bulk.getBatchStatus(batchId, 'p1')).status).toBe('completed'));
-
-    const batch = await bulk.getBatchStatus(batchId, 'p1');
-    expect(batch.progress).toMatchObject({ sent: 0, failed: 1 });
-    expect(batch.results?.[0]).toMatchObject({ status: 'failed', error: { message: REASON } });
   });
 });

@@ -4,10 +4,11 @@
 import { Module } from '@nestjs/common';
 import { BulkController } from './bulk.controller';
 import { BulkService } from './bulk.service';
-import { MessagesModule } from '../messages/messages.module';
+import { BroadcastModule } from '../broadcast/broadcast.module';
 
 @Module({
-  imports: [MessagesModule],
+  // A batch is a broadcast of its own, sent by the broadcast's loop.
+  imports: [BroadcastModule],
   controllers: [BulkController],
   providers: [BulkService],
   exports: [BulkService],

@@ -52,6 +52,10 @@ describe('BroadcastService (durable execution)', () => {
 
   const updateData = () =>
     vi.mocked(prisma.broadcast.update).mock.calls.map((c: any) => c[0].data);
+  // The write that completes a broadcast. It moves only a broadcast still running: a pause or a cancel made while the
+  // last recipient was sent stands.
+  const completion = () =>
+    vi.mocked(prisma.broadcast.updateMany).mock.calls.map((c: any) => c[0]).find((a: any) => a.data.status === 'completed');
 
   describe('onModuleInit (crash recovery)', () => {
     it('re-launches every broadcast left running after a restart', async () => {
@@ -355,14 +359,12 @@ describe('BroadcastService (durable execution)', () => {
       expect(msg.sendText.mock.calls[1][0].to).toBe('628222');
 
       // Each move is from the index it claims, while the broadcast runs.
-      expect(vi.mocked(prisma.broadcast.updateMany).mock.calls.map((c: any) => c[0])).toEqual([
+      const moves = vi.mocked(prisma.broadcast.updateMany).mock.calls.map((c: any) => c[0]).filter((a: any) => 'cursor' in a.data);
+      expect(moves).toEqual([
         { where: { id: 'b1', status: 'running', cursor: 0 }, data: { cursor: 1 } },
         { where: { id: 'b1', status: 'running', cursor: 1 }, data: { cursor: 2 } },
       ]);
-      const data = updateData();
-      const last = data[data.length - 1];
-      expect(last.status).toBe('completed');
-      expect(last.stats.sent).toBe(2);
+      expect(completion()).toMatchObject({ where: { id: 'b1', status: 'running' }, data: { stats: { sent: 2 } } });
     });
 
     it('resumes from the persisted cursor without re-sending earlier recipients', async () => {
@@ -380,9 +382,7 @@ describe('BroadcastService (durable execution)', () => {
 
       expect(msg.sendText).toHaveBeenCalledTimes(2);
       expect(msg.sendText.mock.calls.map((c: any) => c[0].to)).toEqual(['b', 'c']);
-      const last = updateData().pop();
-      expect(last.status).toBe('completed');
-      expect(last.stats.sent).toBe(3); // seeded 1 + 2 newly sent
+      expect(completion().data.stats.sent).toBe(3); // seeded 1 + 2 newly sent
     });
 
     it('stops, sending nothing more, when another loop has claimed the recipient (two API servers)', async () => {
@@ -395,7 +395,7 @@ describe('BroadcastService (durable execution)', () => {
       await (service as any).runExecution('b1');
 
       expect(msg.sendText.mock.calls.map((c: any) => c[0].to)).toEqual(['a']);
-      expect(updateData().some((d: any) => d.status === 'completed')).toBe(false); // the other loop completes it
+      expect(completion()).toBeUndefined(); // the other loop completes it
     });
 
     it('stops immediately when the broadcast is no longer running (paused/cancelled)', async () => {
@@ -406,7 +406,7 @@ describe('BroadcastService (durable execution)', () => {
       await (service as any).runExecution('b1');
 
       expect(msg.sendText).not.toHaveBeenCalled();
-      expect(updateData().some((d: any) => d.status === 'completed')).toBe(false);
+      expect(completion()).toBeUndefined();
     });
 
     it('does not execute a broadcast whose status is not running', async () => {
@@ -429,8 +429,7 @@ describe('BroadcastService (durable execution)', () => {
 
       await (service as any).runExecution('b1');
 
-      const last = updateData().pop();
-      expect(last.status).toBe('completed');
+      const last = completion().data;
       expect(last.stats.sent).toBe(0);
       expect(last.stats.failed).toBe(1);
     });
@@ -447,8 +446,7 @@ describe('BroadcastService (durable execution)', () => {
 
       await (service as any).runExecution('b1');
 
-      const last = updateData().pop();
-      expect(last.status).toBe('completed');
+      const last = completion().data;
       expect(last.stats.sent).toBe(0);
       expect(last.stats.failed).toBe(1);
     });
@@ -669,6 +667,20 @@ describe('BroadcastService (durable execution)', () => {
       } as any);
 
       await expect(service.resume('b1')).rejects.toThrow(/Can only resume paused/);
+    });
+  });
+
+  describe('a bulk batch, a broadcast of its own (read through /bulk)', () => {
+    it('is not listed', async () => {
+      vi.mocked(prisma.broadcast.findMany).mockResolvedValueOnce([] as any);
+      await service.findAll('p1', { status: 'running' });
+      expect(vi.mocked(prisma.broadcast.findMany).mock.calls[0][0]).toMatchObject({ where: { profileId: 'p1', bulkBatch: null, status: 'running' } });
+    });
+
+    it('is not found by id, so no broadcast route edits or reads it', async () => {
+      vi.mocked(prisma.broadcast.findUnique).mockResolvedValue({ id: 'b1', status: 'running', bulkBatch: 'daily', stats: {} } as any);
+      await expect(service.findOne('b1')).rejects.toThrow('Broadcast not found');
+      await expect(service.getRecipients('b1', {})).rejects.toThrow('Broadcast not found');
     });
   });
 

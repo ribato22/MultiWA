@@ -252,7 +252,11 @@ Every role reads batches. Sending a batch and cancelling one are for owners and 
 | `GET` | `/bulk/batch/:batchId` | Get batch status |
 | `POST` | `/bulk/batch/:batchId/cancel` | Cancel batch |
 
-A batch's `batchId` is yours to choose, or made for you. Each profile keeps its own batches, so another profile's batch of the same id is neither read nor cancelled; a batch whose id is still running gets `409`. `POST /bulk/send` answers `404` unless the profile is connected. The API keeps a batch's status in memory, so a restart loses it, and drops a finished batch after 24 hours. A message the send gate refuses fails under the gate's code (`DAILY_LIMIT_REACHED`, `COLD_DAILY_LIMIT_REACHED` or `COLD_CIRCUIT_OPEN`) and stops the batch, as `stopOnError` does after any failure. A finished batch is not cancelled (`400`).
+A batch's `batchId` is yours to choose, at most 100 characters, or made for you. Each profile keeps its own batches, so another profile's batch of the same id is neither read nor cancelled; a batch whose id is still running gets `409`. `POST /bulk/send` answers `404` unless the profile is connected.
+
+A batch is stored with the profile and sent one message after another, so a restart does not lose it: it goes on from the next message. The message a restart cut off as it was sent is not sent again, since it may have gone out, and the batch lists it as `cancelled`. A finished batch is dropped after 24 hours.
+
+A failed message carries the code of its failure, as a message's `metadata.failure` does ([why a message failed](#messages-messages)). A daily limit or the cold circuit of the send gate (`DAILY_LIMIT_REACHED`, `COLD_DAILY_LIMIT_REACHED` or `COLD_CIRCUIT_OPEN`) stops the batch, as `stopOnError` does after any failure. A finished batch is not cancelled (`400`).
 
 ### Broadcast (`/broadcast`)
 

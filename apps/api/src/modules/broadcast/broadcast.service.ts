@@ -8,6 +8,9 @@ import { CreateBroadcastDto, UpdateBroadcastDto, ScheduleBroadcastDto } from './
 import { MessagesService } from '../messages/messages.service';
 import { queryDate } from '../../common/query-date';
 
+/** The send gate's refusals that every later message of a bulk batch would meet too: the batch stops at one. */
+const STOPS_A_BATCH = new Set(['DAILY_LIMIT_REACHED', 'COLD_DAILY_LIMIT_REACHED', 'COLD_CIRCUIT_OPEN']);
+
 /** A recipient's status from its message's, once WhatsApp's receipts or a queued send have moved it on. */
 const RECIPIENT_STATUS: Record<string, string> = {
   queued: 'pending',
@@ -66,16 +69,21 @@ export class BroadcastService implements OnModuleInit {
 
   /**
    * Fire the (resumable) execution loop without blocking the caller, logging any
-   * unhandled error. Used by start(), resume(), and boot recovery.
+   * unhandled error. Used by start(), resume(), boot recovery, and a bulk batch.
    */
-  private launchExecution(broadcastId: string) {
+  launchExecution(broadcastId: string) {
     // Claim the run token synchronously (before yielding to the event loop) so a loop
     // parked in delay() observes the supersession the instant a new loop is launched.
     const run = ++this.runSeq;
     this.activeRun.set(broadcastId, run);
-    this.runExecution(broadcastId, run).catch((err) =>
-      this.logger.error(`Broadcast ${broadcastId} execution error: ${err.message}`),
-    );
+    this.runExecution(broadcastId, run).catch(async (err) => {
+      this.logger.error(`Broadcast ${broadcastId} execution error: ${err.message}`);
+      // A bulk batch has no resume: it ends failed, the messages it did not send cancelled. A broadcast stays running,
+      // for a pause and resume, or the next start, to go on from its cursor.
+      await prisma.broadcast
+        .updateMany({ where: { id: broadcastId, bulkBatch: { not: null }, status: 'running' }, data: { status: 'failed', completedAt: new Date() } })
+        .catch(() => undefined);
+    });
   }
 
   // Create broadcast
@@ -108,7 +116,8 @@ export class BroadcastService implements OnModuleInit {
 
   // List broadcasts
   async findAll(profileId: string, options: { status?: string }) {
-    const where: any = { profileId };
+    // A bulk batch is read through /bulk.
+    const where: any = { profileId, bulkBatch: null };
     if (options.status) where.status = options.status;
 
     return this.withReceipts(
@@ -122,7 +131,8 @@ export class BroadcastService implements OnModuleInit {
   // Get broadcast by ID
   async findOne(id: string) {
     const broadcast = await prisma.broadcast.findUnique({ where: { id } });
-    if (!broadcast) throw new NotFoundException('Broadcast not found');
+    // A bulk batch is read and cancelled through /bulk: its message is a list, which no broadcast route edits.
+    if (!broadcast || broadcast.bulkBatch) throw new NotFoundException('Broadcast not found');
     return (await this.withReceipts([broadcast]))[0];
   }
 
@@ -405,6 +415,8 @@ export class BroadcastService implements OnModuleInit {
     const profileId = broadcast.profileId;
     const message = broadcast.message as any;
     const settings = (broadcast.settings as any) || {};
+    // A bulk batch's messages, one for each recipient, its text as it is sent. A broadcast sends its one message to all.
+    const items: any[] | undefined = broadcast.bulkBatch ? message.messages : undefined;
 
     // Normally prepareAndLaunch writes the recipient snapshot before launching. A
     // 'running' broadcast with no snapshot was either claimed but killed before the
@@ -448,7 +460,7 @@ export class BroadcastService implements OnModuleInit {
 
     const delayMin = settings?.delayMin || 3000;
     const delayMax = settings?.delayMax || 10000;
-    const batchSize = settings?.batchSize || 50;
+    const batchSize = items ? 0 : settings?.batchSize || 50;
     const retryFailed = settings?.retryFailed ?? true;
     const retryAttempts = settings?.retryAttempts || 3;
 
@@ -498,6 +510,7 @@ export class BroadcastService implements OnModuleInit {
       }
 
       const phone = phones[i];
+      const item = items ? items[i] : message;
       let success = false;
       let attempts = 0;
       let messageId: string | undefined; // the Message row the send made
@@ -507,45 +520,45 @@ export class BroadcastService implements OnModuleInit {
         attempts++;
         try {
           // The text for this recipient, its {{name}} and {{phone}} filled in
-          const messageText = await this.textFor(message, profileId, phone);
+          const messageText = items ? item.text ?? '' : await this.textFor(message, profileId, phone);
 
           // Send based on message type
           let result: Awaited<ReturnType<MessagesService['sendText']>>;
-          switch (message.type) {
+          switch (item.type) {
             case 'image':
               result = await this.messagesService.sendImage({
                 profileId,
                 to: phone,
-                url: message.url,
+                url: item.url,
                 caption: messageText || undefined,
-                mimetype: message.mimetype,
+                mimetype: item.mimetype,
               });
               break;
             case 'video':
               result = await this.messagesService.sendVideo({
                 profileId,
                 to: phone,
-                url: message.url,
+                url: item.url,
                 caption: messageText || undefined,
-                mimetype: message.mimetype,
+                mimetype: item.mimetype,
               });
               break;
             case 'audio':
               result = await this.messagesService.sendAudio({
                 profileId,
                 to: phone,
-                url: message.url,
-                mimetype: message.mimetype,
+                url: item.url,
+                mimetype: item.mimetype,
               });
               break;
             case 'document':
               result = await this.messagesService.sendDocument({
                 profileId,
                 to: phone,
-                url: message.url,
-                filename: message.filename,
+                url: item.url,
+                filename: item.filename,
                 caption: messageText || undefined,
-                mimetype: message.mimetype,
+                mimetype: item.mimetype,
               });
               break;
             default:
@@ -604,6 +617,18 @@ export class BroadcastService implements OnModuleInit {
         },
       });
 
+      // A bulk batch stops at a failed message when it asked to, and at a daily limit or the cold circuit of the send
+      // gate, which every message after it would meet too. It ends failed, the messages it did not send cancelled; a
+      // cancel made meanwhile stands.
+      if (items && !success && (settings.stopOnError || STOPS_A_BATCH.has(failure?.code ?? ''))) {
+        await prisma.broadcast.updateMany({
+          where: { id: broadcastId, status: 'running' },
+          data: { status: 'failed', completedAt: new Date() },
+        });
+        if (this.activeRun.get(broadcastId) === run) this.activeRun.delete(broadcastId);
+        return;
+      }
+
       // Delay between messages (randomized)
       if (i < phones.length - 1) {
         const delayMs = Math.floor(Math.random() * (delayMax - delayMin) + delayMin);
@@ -618,9 +643,9 @@ export class BroadcastService implements OnModuleInit {
       }
     }
 
-    // Mark as completed
-    await prisma.broadcast.update({
-      where: { id: broadcastId },
+    // Mark as completed, unless a pause or a cancel came while the last message was sent: that one stands.
+    await prisma.broadcast.updateMany({
+      where: { id: broadcastId, status: 'running' },
       data: {
         status: 'completed',
         completedAt: new Date(),
@@ -771,7 +796,7 @@ export class BroadcastService implements OnModuleInit {
    */
   async getRecipients(id: string, options: { status?: string; limit?: number; offset?: number }) {
     const broadcast = await prisma.broadcast.findUnique({ where: { id } });
-    if (!broadcast) throw new NotFoundException('Broadcast not found');
+    if (!broadcast || broadcast.bulkBatch) throw new NotFoundException('Broadcast not found');
     const phones = Array.isArray(broadcast.resolvedRecipients)
       ? (broadcast.resolvedRecipients as string[])
       : await this.resolveRecipients(broadcast);
