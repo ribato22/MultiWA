@@ -286,6 +286,35 @@ describe('API (e2e)', () => {
     });
   });
 
+  // DELETE /accounts/:id marks the account deleted. It still answered as before: read, renamed, deleted again, and
+  // given new profiles.
+  describe('a deleted account', () => {
+    it('is not there: not listed, read, changed, deleted again or given a profile', async () => {
+      const token = await register(app, `deleted_account_${Date.now()}@test.local`);
+      const as = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: object) =>
+        app.inject({ method, url: `/api/v1/accounts${url}`, headers: { authorization: `Bearer ${token}` }, payload });
+      const created = await as('POST', '', { name: 'Old line' });
+      expect(created.statusCode, created.body).toBe(201);
+      const id: string = created.json().id;
+      const deleted = await as('DELETE', `/${id}`);
+      expect(deleted.statusCode, deleted.body).toBe(200);
+
+      const answers = [
+        await as('GET', `/${id}`),
+        await as('PUT', `/${id}`, { name: 'Back again' }),
+        await as('DELETE', `/${id}`),
+        await as('GET', `/${id}/profiles`),
+        await as('POST', `/${id}/profiles`, { name: 'Ghost line' }),
+      ];
+      expect(answers.map((res) => [res.statusCode, res.json().message])).toEqual(
+        Array(5).fill([403, 'Resource not found in your organization']),
+      );
+      expect((await as('GET', '')).json().map((account: { id: string }) => account.id)).not.toContain(id);
+      expect(await prisma.account.findUniqueOrThrow({ where: { id } })).toMatchObject({ name: 'Old line', status: 'DELETED' });
+      expect(await prisma.profile.count({ where: { accountId: id } })).toBe(0);
+    });
+  });
+
   // API-key auth is how bots/integrations authenticate (not JWT). Exercises the
   // JwtOrApiKeyGuard + api-key passport strategy end-to-end.
   describe('API-key authentication', () => {

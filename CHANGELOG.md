@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A deleted account is gone.** `DELETE /accounts/:id` marks an account deleted, and the account still answered: it could be read, renamed, deleted again and given new profiles. Its routes now answer `403`, as for an id that never was. Its profiles stay in its workspace.
 - **A broadcast fills in `{{name}}` and `{{phone}}`.** The API's description of a broadcast's `message`, and the docs' example, promised template variables, and the text went out as written, `{{name}}` and all. Each recipient now gets its contact's name (else its WhatsApp name, else the number) and its number; any other `{{variable}}` is sent as it is.
 - **A broadcast image, video or document without text has no caption.** Its caption was the message itself as JSON, and the dashboard sent every such broadcast that way.
 - **A broadcast needs its recipients, and a date to be scheduled for.** `POST /broadcast` without `recipients`, and `POST /broadcast/:id/schedule` with a `scheduledAt` that is not a date, answered `500`. Both now get `400`, and a `recipients.type` other than `tags`, `contacts` or `all` gets a `400` that names the three.

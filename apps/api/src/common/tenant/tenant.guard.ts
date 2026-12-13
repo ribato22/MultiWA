@@ -72,9 +72,10 @@ export class TenantGuard implements CanActivate {
       // --- Resources that scope to the org directly (higher in the tree) ---
       case 'workspace':
         return !!(await prisma.workspace.findFirst({ where: { id, organizationId }, select }));
+      // DELETE /accounts/:id marks the account deleted: from then on it is not there, as an id that never was.
       case 'account':
         return !!(await prisma.account.findFirst({
-          where: { id, workspace: { organizationId } },
+          where: { id, status: 'ACTIVE', workspace: { organizationId } },
           select,
         }));
 
