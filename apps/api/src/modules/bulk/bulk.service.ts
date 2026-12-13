@@ -1,26 +1,35 @@
 // MultiWA Gateway - Bulk Messaging Service
 // apps/api/src/modules/bulk/bulk.service.ts
 
-import { Injectable, Logger, NotFoundException, BadRequestException, HttpException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, BadRequestException, ConflictException, HttpException } from '@nestjs/common';
+import { prisma } from '@multiwa/database';
 import { SendBulkDto, BulkBatchStatus, BulkMessageType, BulkMessageContent } from './dto';
-import { EngineManagerService } from '../profiles/engine-manager.service';
 import { MessagesService } from '../messages/messages.service';
 import { randomUUID as uuidv4 } from 'node:crypto';
+
+/** How long a finished batch's status is kept. */
+export const FINISHED_BATCH_TTL_MS = 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class BulkService {
   private readonly logger = new Logger(BulkService.name);
 
-  // In-memory batch storage (in production, use Redis)
-  private batches: Map<string, BulkBatchStatus> = new Map();
-  private batchProfiles: Map<string, string> = new Map(); // batchId -> profileId
+  // ponytail: in memory, so a batch's status is lost on a restart and read only from the API process that runs it.
+  // Redis when the API runs as more than one process.
+  /** Each profile's batches by id. The caller may choose a batch's id, so two profiles may well use the same one. */
+  private readonly batches = new Map<string, Map<string, BulkBatchStatus>>();
 
   constructor(
-    private readonly engineManager: EngineManagerService,
     // All sends route through MessagesService so the per-profile send gate
     // (delay + daily limit) and DB/message lifecycle apply to bulk too.
     private readonly messagesService: MessagesService,
   ) {}
+
+  private batchesOf(profileId: string): Map<string, BulkBatchStatus> {
+    let batches = this.batches.get(profileId);
+    if (!batches) this.batches.set(profileId, (batches = new Map()));
+    return batches;
+  }
 
   /**
    * Substitute variables in text using {variable} syntax
@@ -63,12 +72,22 @@ export class BulkService {
     estimatedCompletionTime: Date;
     statusUrl: string;
   }> {
-    const engine = await this.engineManager.getEngine(dto.profileId);
-    if (!engine) {
+    // The status the engine keeps in the database: with ENGINE_HOST=worker this API holds no engine to ask, and
+    // MessagesService enqueues each send for the worker.
+    const profile = await prisma.profile.findUnique({ where: { id: dto.profileId }, select: { status: true } });
+    if (profile?.status !== 'connected') {
       throw new NotFoundException(`Profile ${dto.profileId} not found or not connected`);
     }
 
     const batchId = dto.batchId || `batch_${uuidv4().substring(0, 12)}`;
+    const batches = this.batchesOf(dto.profileId);
+    for (const [id, batch] of batches) {
+      if (batch.completedAt && Date.now() - batch.completedAt.getTime() > FINISHED_BATCH_TTL_MS) batches.delete(id);
+    }
+    const running = batches.get(batchId);
+    if (running && (running.status === 'queued' || running.status === 'processing')) {
+      throw new ConflictException(`Batch ${batchId} is still running`);
+    }
     const options = {
       delayBetweenMessages: dto.options?.delayBetweenMessages || 3000,
       randomizeDelay: dto.options?.randomizeDelay !== false,
@@ -97,11 +116,15 @@ export class BulkService {
       estimatedCompletionTime,
     };
 
-    this.batches.set(batchId, batchStatus);
-    this.batchProfiles.set(batchId, dto.profileId);
+    batches.set(batchId, batchStatus);
 
-    // Process messages in background
-    this.processBatch(batchId, dto.profileId, dto.messages, options);
+    // Process messages in background. A throw left unhandled there would stop the process, and every WhatsApp client
+    // in it.
+    this.processBatch(batchStatus, dto.profileId, dto.messages, options).catch((error: Error) => {
+      batchStatus.status = 'failed';
+      batchStatus.completedAt = new Date();
+      this.logger.error(`A bulk batch stopped: ${error.message}`);
+    });
 
     return {
       batchId,
@@ -116,29 +139,26 @@ export class BulkService {
    * Process batch messages asynchronously
    */
   private async processBatch(
-    batchId: string,
+    batch: BulkBatchStatus,
     profileId: string,
     messages: SendBulkDto['messages'],
     options: { delayBetweenMessages: number; randomizeDelay: boolean; stopOnError: boolean },
   ): Promise<void> {
-    const batch = this.batches.get(batchId);
-    if (!batch) return;
-
     batch.status = 'processing';
     batch.startedAt = new Date();
-
-    const engine = await this.engineManager.getEngine(profileId);
-    if (!engine) {
-      batch.status = 'failed';
-      return;
-    }
+    // Read afresh each time: cancelBatch changes it while this waits.
+    const cancelled = () => batch.status === 'cancelled';
+    const results = batch.results ?? [];
+    // Message i's outcome, out of what it was counted as: pending, or cancelled by a cancel made while it was sent.
+    const settle = (i: number, outcome: { status: 'sent' | 'failed'; messageId?: string; error?: { code: string; message: string } }) => {
+      batch.progress[results[i].status === 'cancelled' ? 'cancelled' : 'pending']--;
+      batch.progress[outcome.status]++;
+      Object.assign(results[i], outcome);
+    };
 
     for (let i = 0; i < messages.length; i++) {
-      // Check if batch was cancelled
-      const currentBatch = this.batches.get(batchId);
-      if (!currentBatch || currentBatch.status === 'cancelled') {
-        break;
-      }
+      // Cancelled meanwhile: cancelBatch has marked the rest. The batch itself, not the one stored under its id now.
+      if (cancelled()) return;
 
       const msg = messages[i];
       const processedContent = this.processContent(msg.content, msg.variables);
@@ -148,42 +168,27 @@ export class BulkService {
         if (!sendResult.success) {
           throw new Error(sendResult.error || 'SEND_FAILED');
         }
-
-        // Update batch status
-        batch.progress.sent++;
-        batch.progress.pending--;
-        if (batch.results && batch.results[i]) {
-          batch.results[i].status = 'sent';
-          batch.results[i].messageId = sendResult.waMessageId || sendResult.messageId;
-        }
+        settle(i, { status: 'sent', messageId: sendResult.waMessageId || sendResult.messageId });
       } catch (error: any) {
         this.logger.error(`Bulk send error for ${msg.chatId}: ${error.message}`);
 
         // A daily-limit 429 from the send gate means every remaining message
         // would be rejected too — stop the batch like stopOnError.
         const dailyLimitHit = error instanceof HttpException && error.getStatus() === 429;
-
-        batch.progress.failed++;
-        batch.progress.pending--;
-        if (batch.results && batch.results[i]) {
-          batch.results[i].status = 'failed';
-          batch.results[i].error = {
-            code: dailyLimitHit ? 'DAILY_LIMIT_REACHED' : 'SEND_FAILED',
-            message: error.message,
-          };
-        }
+        // The gate's own code: the cold lane's limit or its circuit as well as the daily limit.
+        const gateCode = dailyLimitHit ? (error.getResponse() as { error?: string }).error : undefined;
+        settle(i, { status: 'failed', error: { code: dailyLimitHit ? gateCode ?? 'DAILY_LIMIT_REACHED' : 'SEND_FAILED', message: error.message } });
 
         if (options.stopOnError || dailyLimitHit) {
           // Mark remaining as cancelled
-          for (let j = i + 1; j < messages.length; j++) {
+          for (const result of results.slice(i + 1)) {
+            if (result.status !== 'pending') continue;
+            result.status = 'cancelled';
             batch.progress.cancelled++;
             batch.progress.pending--;
-            if (batch.results && batch.results[j]) {
-              batch.results[j].status = 'cancelled';
-            }
           }
-          batch.status = 'failed';
-          batch.completedAt = new Date();
+          if (!cancelled()) batch.status = 'failed';
+          batch.completedAt ??= new Date();
           return;
         }
       }
@@ -198,6 +203,8 @@ export class BulkService {
       }
     }
 
+    // A cancel made while the last message was sent keeps the batch cancelled.
+    if (cancelled()) return;
     batch.status = 'completed';
     batch.completedAt = new Date();
   }
@@ -233,16 +240,10 @@ export class BulkService {
    * Get batch status
    */
   async getBatchStatus(batchId: string, profileId: string): Promise<BulkBatchStatus> {
-    const registeredProfileId = this.batchProfiles.get(batchId);
-    if (!registeredProfileId || registeredProfileId !== profileId) {
+    const batch = this.batches.get(profileId)?.get(batchId);
+    if (!batch) {
       throw new NotFoundException(`Batch ${batchId} not found for this profile`);
     }
-
-    const batch = this.batches.get(batchId);
-    if (!batch) {
-      throw new NotFoundException(`Batch ${batchId} not found`);
-    }
-
     return batch;
   }
 
@@ -250,17 +251,9 @@ export class BulkService {
    * Cancel a batch in progress
    */
   async cancelBatch(batchId: string, profileId: string): Promise<BulkBatchStatus> {
-    const registeredProfileId = this.batchProfiles.get(batchId);
-    if (!registeredProfileId || registeredProfileId !== profileId) {
-      throw new NotFoundException(`Batch ${batchId} not found for this profile`);
-    }
+    const batch = await this.getBatchStatus(batchId, profileId);
 
-    const batch = this.batches.get(batchId);
-    if (!batch) {
-      throw new NotFoundException(`Batch ${batchId} not found`);
-    }
-
-    if (batch.status === 'completed' || batch.status === 'cancelled') {
+    if (batch.status === 'completed' || batch.status === 'cancelled' || batch.status === 'failed') {
       throw new BadRequestException(`Batch ${batchId} is already ${batch.status}`);
     }
 
@@ -286,16 +279,7 @@ export class BulkService {
    * List all batches for a profile
    */
   async listBatches(profileId: string): Promise<Omit<BulkBatchStatus, 'results'>[]> {
-    const batches: Omit<BulkBatchStatus, 'results'>[] = [];
-    
-    for (const [batchId, batch] of this.batches.entries()) {
-      if (this.batchProfiles.get(batchId) === profileId) {
-        const { results: _results, ...batchSummary } = batch;
-        batches.push(batchSummary);
-      }
-    }
-
-    return batches;
+    return [...(this.batches.get(profileId)?.values() ?? [])].map(({ results: _results, ...summary }) => summary);
   }
 
   private sleep(ms: number): Promise<void> {
