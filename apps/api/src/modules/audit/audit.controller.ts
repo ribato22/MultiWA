@@ -8,6 +8,7 @@ import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { ADMIN_ROLES } from '../auth/roles';
 import { ApiAuthErrors } from '../../common/decorators/api-responses';
+import { queryDate } from '../../common/query-date';
 
 // Audit logs are scoped to the caller's organization, always derived from the
 // token — never a client-supplied organizationId — so one tenant cannot read
@@ -49,8 +50,8 @@ export class AuditController {
       action,
       resourceType,
       resourceId,
-      startDate: startDate ? new Date(startDate) : undefined,
-      endDate: endDate ? new Date(endDate) : undefined,
+      startDate: queryDate(startDate, 'startDate'),
+      endDate: queryDate(endDate, 'endDate'),
       limit,
       offset,
     });

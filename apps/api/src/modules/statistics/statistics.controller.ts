@@ -8,19 +8,17 @@ import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
 import { TenantGuard } from '../../common/tenant/tenant.guard';
 import { RequireTenant } from '../../common/tenant/require-tenant.decorator';
 import { ApiAuthErrors, ApiNotFound } from '../../common/decorators/api-responses';
+import { queryDate } from '../../common/query-date';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GRANULARITIES = ['hour', 'day', 'week'] as const;
 
-/** The dates a query asks for, or the last `days` days up to now. A date that is not one is a 400, not Prisma's 500. */
+/** The dates a query asks for, or the last `days` days up to now. */
 function rangeOf(startDate: string | undefined, endDate: string | undefined, days: number) {
-  const date = (value: string | undefined, name: string, otherwise: Date) => {
-    if (!value) return otherwise;
-    const parsed = new Date(value);
-    if (Number.isNaN(parsed.getTime())) throw new BadRequestException(`${name} must be a date, such as 2026-12-01 or 2026-12-01T09:00:00Z`);
-    return parsed;
+  return {
+    startDate: queryDate(startDate, 'startDate') ?? new Date(Date.now() - days * DAY_MS),
+    endDate: queryDate(endDate, 'endDate') ?? new Date(),
   };
-  return { startDate: date(startDate, 'startDate', new Date(Date.now() - days * DAY_MS)), endDate: date(endDate, 'endDate', new Date()) };
 }
 
 @ApiTags('Statistics')
