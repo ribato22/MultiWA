@@ -11,7 +11,7 @@
 // Prisma and the engine services are mocked, so these run without a DB or engine.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { HttpException } from '@nestjs/common';
+import { GatewayTimeoutException, type HttpException } from '@nestjs/common';
 
 vi.mock('@multiwa/database', () => ({
   prisma: {
@@ -396,6 +396,10 @@ describe('ContactsService', () => {
       expect(await syncing(false).syncFromWhatsApp('p1')).toMatchObject({ synced: 3, created: 1 });
       expect(engineCommands.contactsSync).toHaveBeenCalledWith('p1');
       expect(engine.getContacts).not.toHaveBeenCalled();
+
+      // A worker that does not answer in time stays a 504; it was a 400.
+      engineCommands.contactsSync.mockRejectedValueOnce(new GatewayTimeoutException('WhatsApp did not answer in time'));
+      expect(await failure(syncing(false).syncFromWhatsApp('p1'))).toEqual([504, 'WhatsApp did not answer in time']);
     });
 
     it('a profile that is not connected: 400; contacts WhatsApp would not give: 400 with the reason', async () => {

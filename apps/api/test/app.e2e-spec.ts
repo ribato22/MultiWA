@@ -315,6 +315,20 @@ describe('API (e2e)', () => {
     });
   });
 
+  // ENGINE_HOST=worker, as CI runs it, and no worker here: the engine command is never answered.
+  describe('a worker that does not answer', () => {
+    it.runIf(process.env.ENGINE_HOST === 'worker')("a profile's engine status is a 504, not a 500", async () => {
+      const token = await register(app, `silent_worker_${Date.now()}@test.local`);
+      const as = (method: 'GET' | 'POST', url: string, payload?: object) =>
+        app.inject({ method, url: `/api/v1${url}`, headers: { authorization: `Bearer ${token}` }, payload });
+      const [account] = (await as('GET', '/accounts')).json();
+      const profile = await as('POST', `/accounts/${account.id}/profiles`, { name: 'Quiet line' });
+      expect(profile.statusCode, profile.body).toBe(201);
+      const status = await as('GET', `/profiles/${profile.json().id}/status`);
+      expect([status.statusCode, status.json().message]).toEqual([504, 'WhatsApp did not answer in time']);
+    });
+  });
+
   // API-key auth is how bots/integrations authenticate (not JWT). Exercises the
   // JwtOrApiKeyGuard + api-key passport strategy end-to-end.
   describe('API-key authentication', () => {
