@@ -178,3 +178,162 @@ describe('ProfilesService.create', () => {
     expect(created).toMatchObject({ id: 'p1', hasWebhookSecret: true });
   });
 });
+
+describe('ProfilesService.update sending settings', () => {
+  const NUMBERS = { messageDelayMs: 2000, dailyMessageLimit: 500, messageDelayJitterMs: 300, warmupStartPerDay: 20, warmupRampDays: 14, serviceWindowHours: 48, coldDailyLimit: 100 };
+
+  it('writes the numbers given, and only those', async () => {
+    await update(NUMBERS);
+    expect(savedData()).toMatchObject(NUMBERS);
+    db.profile.update.mockClear();
+    await update({ name: 'Renamed' });
+    expect(Object.keys(savedData()).filter((key) => savedData()[key] !== undefined)).toEqual(['displayName']);
+  });
+
+  it('writes a null limit, which means none', async () => {
+    await update({ dailyMessageLimit: null, coldDailyLimit: null });
+    expect(savedData()).toMatchObject({ dailyMessageLimit: null, coldDailyLimit: null });
+  });
+
+  // The ramp starts again from warmupStartPerDay each time warm-up is turned on, not when its numbers change.
+  it('starts the warm-up ramp today when warm-up is turned on, and only then', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-13T05:00:00Z') });
+    try {
+      await update({ warmupEnabled: true });
+      expect(savedData()).toEqual(expect.objectContaining({ warmupEnabled: true, warmupStartedAt: new Date('2026-12-13T05:00:00Z') }));
+      for (const [wasOn, dto] of [[true, { warmupEnabled: true }], [false, { warmupEnabled: false }]] as const) {
+        db.profile.findUnique.mockResolvedValueOnce({ id: 'p1', warmupEnabled: wasOn, settings: {}, workspace: {} });
+        db.profile.update.mockClear();
+        await update({ ...dto, warmupStartPerDay: 30 });
+        expect(savedData()).not.toHaveProperty('warmupStartedAt');
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('warns that a new engine waits for the next connection, and says nothing when it is the same', async () => {
+    db.profile.findUnique.mockResolvedValue({ id: 'p1', engine: 'whatsapp-web-js', settings: {}, workspace: {} });
+    expect(await update({ engine: EngineType.BAILEYS })).toHaveProperty('warning', expect.stringContaining('next reconnect'));
+    expect(await update({ engine: EngineType.WHATSAPP_WEB_JS })).not.toHaveProperty('warning');
+    expect(savedData()).toMatchObject({ engine: 'baileys' });
+  });
+});
+
+// Prisma refuses a null for a column that must have a value, and a number past a 32-bit column: each was a 500.
+describe('UpdateProfileDto sending settings', () => {
+  const pipe = new ValidationPipe({ whitelist: true, transform: true, transformOptions: { enableImplicitConversion: true } });
+  const refusal = (value: object) =>
+    pipe.transform(value, { type: 'body', metatype: UpdateProfileDto, data: '' }).then(
+      () => null,
+      (error) => (error.getResponse() as { message: string[] }).message,
+    );
+
+  it('refuses a null for a setting that must have a value', async () => {
+    expect(await refusal({ messageDelayMs: null })).toContain('messageDelayMs must be an integer number');
+    expect(await refusal({ messageDelayJitterMs: null })).toContain('messageDelayJitterMs must be an integer number');
+    expect(await refusal({ serviceWindowHours: null })).toContain('serviceWindowHours must be an integer number');
+    expect(await refusal({ warmupEnabled: null })).toContain('warmupEnabled must be a boolean value');
+    expect(await refusal({ engine: null })).toContain('engine must be one of the following values: whatsapp-web-js, baileys, mock');
+  });
+
+  it('takes a null for a limit, and leaves out what is not given', async () => {
+    for (const key of ['dailyMessageLimit', 'warmupStartPerDay', 'warmupRampDays', 'coldDailyLimit', 'quietAlarmHours', 'name', 'webhookUrl']) {
+      expect(await refusal({ [key]: null })).toBeNull();
+    }
+    expect(await refusal({})).toBeNull();
+  });
+
+  it('refuses a number past a 32-bit column, and takes the largest', async () => {
+    for (const key of ['messageDelayMs', 'messageDelayJitterMs', 'dailyMessageLimit', 'warmupStartPerDay', 'warmupRampDays', 'serviceWindowHours', 'coldDailyLimit']) {
+      expect(await refusal({ [key]: 2_147_483_648 })).toEqual([`${key} must not be greater than 2147483647`]);
+      expect(await refusal({ [key]: 2_147_483_647 })).toBeNull();
+    }
+  });
+});
+
+describe('ProfilesService reads and creates', () => {
+  const service = () => new ProfilesService({} as any, {} as any, {} as any);
+
+  it('a profile that is not there is a 404', async () => {
+    db.profile.findUnique.mockResolvedValueOnce(null);
+    await expect(service().findOne('p9')).rejects.toMatchObject({ status: 404, message: 'Profile not found' });
+  });
+
+  it("lists the organization's profiles, of one of its workspaces when asked, with their stored session data read", async () => {
+    db.workspace.findMany.mockReset().mockResolvedValue([{ id: 'w1' }, { id: 'w2' }]);
+    db.profile.findMany.mockReset().mockResolvedValue([
+      { id: 'p1', displayName: 'A', phoneNumber: '628', sessionData: '{"jid":"628@c.us"}', settings: {}, _count: { messages: 2 } },
+      { id: 'p2', displayName: 'B', phoneNumber: null, sessionData: '{broken', settings: {}, _count: undefined },
+    ]);
+    const listed = await service().findAll('o1');
+    expect(listed.map((p: any) => [p.name, p.phone, p.sessionData, p.messageCount])).toEqual([
+      ['A', '628', { jid: '628@c.us' }, 2],
+      ['B', null, null, 0],
+    ]);
+    expect(db.profile.findMany.mock.calls[0][0].where).toEqual({ workspaceId: { in: ['w1', 'w2'] } });
+    await service().findAll('o1', 'w2');
+    await service().findAll('o1', 'w-of-another-org');
+    expect(db.profile.findMany.mock.calls.slice(1).map((c: any) => c[0].where)).toEqual([
+      { workspaceId: { in: ['w2'] } },
+      { workspaceId: { in: [] } },
+    ]);
+  });
+
+  it('creates a profile only in a workspace of the organization, on whatsapp-web-js unless told', async () => {
+    db.workspace.findFirst.mockReset().mockResolvedValueOnce(null);
+    await expect(service().create({ workspaceId: 'w9', name: 'Line' }, { organizationId: 'o1' })).rejects.toMatchObject({ status: 400, message: 'Workspace not found' });
+    expect(db.workspace.findFirst).toHaveBeenCalledWith({ where: { id: 'w9', organizationId: 'o1' } });
+    db.workspace.findFirst.mockResolvedValue({ id: 'w1' });
+    db.profile.create.mockReset().mockImplementation(async ({ data }: any) => ({ id: 'p1', settings: {}, ...data }));
+    await service().create({ workspaceId: 'w1', name: 'Line' }, { organizationId: 'o1' });
+    await service().create({ workspaceId: 'w1', name: 'Test', engine: EngineType.MOCK }, { organizationId: 'o1' });
+    expect(db.profile.create.mock.calls.map((c: any) => c[0].data.engine)).toEqual(['whatsapp-web-js', 'mock']);
+  });
+});
+
+describe('ProfilesService connects, disconnects and reads the status', () => {
+  const engineManager = { connectProfile: vi.fn(), disconnectProfile: vi.fn(), getEngineStatus: vi.fn() };
+  const engineCommands = { connectProfile: vi.fn(), disconnectProfile: vi.fn(), getEngineStatus: vi.fn() };
+  const service = () => new ProfilesService(engineManager as any, engineCommands as any, {} as any);
+  const PROFILE = { id: 'p1', displayName: 'Line 1', status: 'disconnected', phoneNumber: null, lastConnectedAt: null, settings: {}, workspace: {} };
+
+  beforeEach(() => {
+    vi.unstubAllEnvs();
+    db.profile.findUnique.mockReset().mockResolvedValue(PROFILE);
+    for (const side of [engineManager, engineCommands]) {
+      side.connectProfile.mockReset().mockResolvedValue({ status: 'connecting', message: 'Scan the QR', extra: 1 });
+      side.disconnectProfile.mockReset().mockResolvedValue({ status: 'disconnected', extra: 1 });
+      side.getEngineStatus.mockReset().mockReturnValue({ isConnected: false });
+    }
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('runs each on the engine in the API, or asks the worker with ENGINE_HOST=worker', async () => {
+    for (const [host, used, unused] of [['api', engineManager, engineCommands], ['worker', engineCommands, engineManager]] as const) {
+      vi.stubEnv('ENGINE_HOST', host);
+      expect(await service().connect('p1')).toEqual({ status: 'connecting', message: 'Scan the QR' });
+      expect(await service().disconnect('p1')).toEqual({ status: 'disconnected' });
+      const isConnected = host === 'worker'; // the row says disconnected; the engine may know better
+      used.getEngineStatus.mockReturnValueOnce(host === 'worker' ? Promise.resolve({ isConnected }) : { isConnected });
+      expect(await service().getStatus('p1')).toEqual({ id: 'p1', name: 'Line 1', status: 'disconnected', phone: null, lastConnectedAt: null, engineConnected: isConnected });
+      expect([used.connectProfile, used.disconnectProfile, used.getEngineStatus].map((fn) => fn.mock.calls)).toEqual([[['p1']], [['p1']], [['p1']]]);
+      expect([unused.connectProfile, unused.disconnectProfile, unused.getEngineStatus].every((fn) => fn.mock.calls.length === 0)).toBe(true);
+      for (const fn of [used.connectProfile, used.disconnectProfile, used.getEngineStatus]) fn.mockClear();
+    }
+  });
+
+  it('a profile already connected is not connected again', async () => {
+    db.profile.findUnique.mockResolvedValue({ ...PROFILE, status: 'connected', phoneNumber: '628' });
+    expect(await service().connect('p1')).toEqual({ status: 'already_connected', phone: '628' });
+    expect(engineManager.connectProfile).not.toHaveBeenCalled();
+  });
+
+  it('a profile that is not there is a 404, and no engine is asked', async () => {
+    db.profile.findUnique.mockResolvedValue(null);
+    for (const run of [() => service().connect('p9'), () => service().disconnect('p9'), () => service().getStatus('p9')]) {
+      await expect(run()).rejects.toMatchObject({ status: 404 });
+    }
+    expect([engineManager.connectProfile, engineManager.disconnectProfile, engineManager.getEngineStatus].every((fn) => fn.mock.calls.length === 0)).toBe(true);
+  });
+});

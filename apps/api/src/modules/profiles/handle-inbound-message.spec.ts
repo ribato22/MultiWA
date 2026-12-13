@@ -260,3 +260,12 @@ describe('EngineManagerService.handleInboundMessage (characterization)', () => {
     });
   });
 });
+
+describe("EngineManagerService's bindings to the API", () => {
+  it("sends an organization's notifications through NotificationsService", async () => {
+    const notifications = { createForOrg: vi.fn().mockResolvedValue(undefined) };
+    const service = new EngineManagerService({} as any, {} as any, notifications as any, { emit: vi.fn() } as any, {} as any);
+    await (service as any).notifyOrg('o1', 'disconnection', 'Line 1 disconnected', 'Scan the QR again', { profileId: PROFILE });
+    expect(notifications.createForOrg).toHaveBeenCalledWith('o1', 'disconnection', 'Line 1 disconnected', 'Scan the QR again', { profileId: PROFILE });
+  });
+});
