@@ -17,6 +17,7 @@ import { dirname, join, resolve, sep } from 'path';
 import type { Readable } from 'stream';
 import { Logger } from '@nestjs/common';
 import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { trimSlashes } from './outbound-media';
 
 export interface StoredInboundMedia {
   stream: Readable;
@@ -193,14 +194,14 @@ export function inboundMediaStoreFrom(env: NodeJS.ProcessEnv): InboundMediaStore
   if ((env.STORAGE_TYPE || 'local') !== 's3') return new LocalInboundMediaStore(env.STORAGE_PATH || './media');
   const missing = ['S3_ENDPOINT', 'S3_ACCESS_KEY', 'S3_SECRET_KEY'].filter((key) => !env[key]);
   if (missing.length) return `STORAGE_TYPE=s3 needs ${missing.join(', ')}`;
-  const endpoint = env.S3_ENDPOINT!.replace(/\/+$/, '');
+  const endpoint = trimSlashes(env.S3_ENDPOINT!);
   const client = new S3Client({
     endpoint,
     region: env.S3_REGION || 'us-east-1',
     credentials: { accessKeyId: env.S3_ACCESS_KEY!, secretAccessKey: env.S3_SECRET_KEY! },
     forcePathStyle: true, // MinIO
   });
-  const bases = [...new Set([endpoint, env.S3_PUBLIC_URL?.replace(/\/+$/, '')].filter((b): b is string => !!b))];
+  const bases = [...new Set([endpoint, env.S3_PUBLIC_URL && trimSlashes(env.S3_PUBLIC_URL)].filter((b): b is string => !!b))];
   return new S3InboundMediaStore(client, env.S3_BUCKET || 'multiwa-media', bases);
 }
 

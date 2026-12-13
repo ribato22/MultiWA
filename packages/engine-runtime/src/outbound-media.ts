@@ -51,7 +51,7 @@ export function apiBaseUrl(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 /** `base` without its trailing slashes, in one pass (a `/\/+$/` replace backtracks on a run of slashes). */
-function trimSlashes(base: string): string {
+export function trimSlashes(base: string): string {
   let end = base.length;
   while (end > 0 && base[end - 1] === '/') end--;
   return base.slice(0, end);
