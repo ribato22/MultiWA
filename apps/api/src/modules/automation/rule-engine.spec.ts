@@ -222,6 +222,12 @@ describe('the triggers', () => {
     expect(await fires('keyword', { keywords: [keyword], matchMode })).toBe(expected);
   });
 
+  it('a blank keyword matches no message', async () => {
+    expect(await fires('keyword', { keywords: [''] })).toBe(false);
+    expect(await fires('keyword', { keywords: [' '] })).toBe(false);
+    expect(await fires('keyword', { keywords: [' ', 'hello'] })).toBe(true);
+  });
+
   it('keyword compares with case when told to', async () => {
     expect(await fires('keyword', { keywords: ['Hello'], caseSensitive: true })).toBe(false);
     expect(await fires('keyword', { keywords: ['Hello'], caseSensitive: false })).toBe(true);

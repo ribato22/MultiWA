@@ -11,6 +11,10 @@ import { aiHookOf, replyWebhookOf, type AiHook } from '@multiwa/engine-runtime';
 import { mergeProfileSettings } from '../profiles/profile-settings';
 import { AiHookConfigDto, CreateAutoreplyDto, UpdateAutoreplyDto, QuickReplyDto } from './dto';
 
+/** The automation rules that are keyword autoreplies. The :id routes refuse any other rule, as the list leaves them out. */
+const AUTOREPLY = { triggerType: 'keyword', name: { startsWith: 'Autoreply:' } };
+const nameOf = (keywords: string[]) => `Autoreply: ${keywords.slice(0, 3).join(', ')}...`;
+
 @Injectable()
 export class AutoreplyService {
   // ============================================
@@ -46,7 +50,7 @@ export class AutoreplyService {
     return prisma.automation.create({
       data: {
         profileId: dto.profileId,
-        name: `Autoreply: ${dto.keywords.slice(0, 3).join(', ')}...`,
+        name: nameOf(dto.keywords),
         isActive: dto.isActive ?? true,
         priority: 0,
         triggerType: 'keyword',
@@ -63,7 +67,7 @@ export class AutoreplyService {
             messageType: 'text',
           },
         ],
-        cooldownSecs: dto.cooldownSecs || 60,
+        cooldownSecs: dto.cooldownSecs ?? 60,
         stats: { triggerCount: 0, lastTriggered: null, todayCount: 0 },
       },
     });
@@ -71,17 +75,13 @@ export class AutoreplyService {
 
   async findAll(profileId: string) {
     return prisma.automation.findMany({
-      where: {
-        profileId,
-        triggerType: 'keyword',
-        name: { startsWith: 'Autoreply:' },
-      },
+      where: { profileId, ...AUTOREPLY },
       orderBy: { createdAt: 'desc' },
     });
   }
 
   async findOne(id: string) {
-    const autoreply = await prisma.automation.findUnique({ where: { id } });
+    const autoreply = await prisma.automation.findFirst({ where: { id, ...AUTOREPLY } });
     if (!autoreply) throw new NotFoundException('Autoreply not found');
     return autoreply;
   }
@@ -91,14 +91,14 @@ export class AutoreplyService {
     
     const updates: any = {};
     
-    if (dto.keywords) {
+    if (dto.keywords || dto.matchMode) {
       updates.triggerConfig = {
         ...(autoreply.triggerConfig as any),
-        keywords: dto.keywords,
-        matchMode: dto.matchMode || (autoreply.triggerConfig as any).matchMode,
+        ...(dto.keywords ? { keywords: dto.keywords } : {}),
+        ...(dto.matchMode ? { matchMode: dto.matchMode } : {}),
       };
-      updates.name = `Autoreply: ${dto.keywords.slice(0, 3).join(', ')}...`;
     }
+    if (dto.keywords) updates.name = nameOf(dto.keywords);
     
     if (dto.response) {
       updates.actions = [

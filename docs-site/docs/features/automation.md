@@ -48,11 +48,11 @@ POST /api/v1/autoreply
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `keywords` | ✅ | Words that trigger the reply |
+| `keywords` | ✅ | Words that trigger the reply. A blank keyword is refused: it would match every message |
 | `response` | ✅ | The reply. `{{name}}`, `{{phone}}`, `{{message}}`, `{{time}}` and `{{date}}` are filled in |
 | `matchMode` | ❌ | `contains` (default), `exact` or `startsWith`. Case is ignored |
 | `privateOnly` | ❌ | Answer in private chats only, not in groups |
-| `cooldownSecs` | ❌ | Seconds after the rule answers a contact before it answers that contact again; it still answers the others. Default `60` |
+| `cooldownSecs` | ❌ | Seconds after the rule answers a contact before it answers that contact again; it still answers the others. Default `60`; `0` for none |
 | `isActive` | ❌ | Default `true` |
 
 A keyword rule is stored as an automation rule named `Autoreply: <its first keywords>…`, so `GET /automation` lists it too. For an AI answer to some keywords only, use a flow with an AI Reply action ([Visual Flow Builder](#visual-flow-builder)).
@@ -64,6 +64,8 @@ PUT    /api/v1/autoreply/:id                     # the same fields, each optiona
 DELETE /api/v1/autoreply/:id
 PUT    /api/v1/autoreply/:id/toggle              # on or off
 ```
+
+The `:id` routes answer `404` for an automation rule that is not a keyword auto-reply: edit those under `/automation`.
 
 ### Reply Webhook
 
