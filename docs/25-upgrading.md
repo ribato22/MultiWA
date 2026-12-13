@@ -6,7 +6,7 @@ This guide moves a Docker Compose install to a newer MultiWA release, checks it,
 
 - **Find the release you run.** Compose runs the release images of `MULTIWA_VERSION`, which is the release your checkout is on unless `.env` sets it: `git describe --tags`. Releases up to 2.3.0 built the images from the checkout instead, so there too the release is the tag.
 - **Read the [changelog](../CHANGELOG.md)** from that release up to the one you move to. A release that needs a step of its own says so in its entry. For example, 2.2.0 moved uploads to a volume, and asked you to copy the files uploaded so far.
-- **Pick a quiet time.** The API, the worker and the dashboard restart. WhatsApp sessions reconnect by themselves after a minute or two. The worker runs the jobs queued meanwhile once it is back.
+- **Pick a quiet time.** The API, the worker and the dashboard restart. WhatsApp sessions reconnect by themselves after a minute or two; a profile someone disconnected stays disconnected. The worker runs the jobs queued meanwhile once it is back.
 
 ## 1. Back up
 

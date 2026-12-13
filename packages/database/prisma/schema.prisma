@@ -173,6 +173,9 @@ model Profile {
   // Per-profile engine selection. whatsapp-web-js (default, production) | baileys (EXPERIMENTAL) | mock (testing).
   engine          String   @default("whatsapp-web-js")
   lastConnectedAt DateTime?
+  // When someone disconnected the profile; null once it is connected again. A restart does not bring it back:
+  // the boot reconnect and the reconnect sweep leave it alone.
+  manuallyDisconnectedAt DateTime?
   // Quiet-profile alarm: when the open alarm fired; null = none open (QuietProfileCron).
   quietAlarmAt    DateTime?
   createdAt       DateTime @default(now())
