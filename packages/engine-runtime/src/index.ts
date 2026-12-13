@@ -10,6 +10,7 @@ export * from './send-gate.service';
 export * from './webhook-safety';
 export * from './outbound-media';
 export * from './outbound-send';
+export * from './outbound-content';
 export * from './email.service';
 export * from './push.service';
 export * from './ai.service';

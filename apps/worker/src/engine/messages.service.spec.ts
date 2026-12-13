@@ -109,6 +109,27 @@ describe('WorkerMessagesService: send through a profile with no live engine', ()
   });
 });
 
+describe('WorkerMessagesService: what an automation reply stores', () => {
+  it("is the API's content for the type: a contact card, and a local number's JID", async () => {
+    const { svc } = makeService(undefined);
+
+    await svc.sendContact({ profileId: 'p1', to: ' 0812-3456-789 ', contacts: [{ name: 'Ana', phone: '+62 812-3456', email: 'ana@example.com' }] });
+
+    expect(vi.mocked(prisma.message.create).mock.calls[0][0].data).toMatchObject({
+      type: 'contact',
+      content: {
+        contacts: [{
+          displayName: 'Ana',
+          vcard: 'BEGIN:VCARD\nVERSION:3.0\nFN:Ana\nTEL;type=CELL;type=VOICE;waid=628123456:+62 812-3456\nEMAIL:ana@example.com\nEND:VCARD',
+        }],
+        name: 'Ana',
+        phone: '+62 812-3456',
+      },
+    });
+    expect(vi.mocked(prisma.conversation.findFirst).mock.calls[0][0]).toMatchObject({ where: { jid: '628123456789@s.whatsapp.net' } });
+  });
+});
+
 describe('WorkerMessagesService: an engine that answers { success: false }', () => {
   const notReady = () => ({ sendText: vi.fn().mockResolvedValue({ success: false, error: 'Client not ready' }) });
 
