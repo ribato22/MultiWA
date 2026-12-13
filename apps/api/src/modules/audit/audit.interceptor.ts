@@ -12,10 +12,11 @@ import { Observable, tap, catchError, throwError } from 'rxjs';
 import { AuditService, AuditAction } from './audit.service';
 
 // Map controller + method to audit action
-const ACTION_MAP: Record<string, AuditAction | string> = {
+export const ACTION_MAP: Record<string, AuditAction | string> = {
   // Auth
   'AuthController.login': AuditAction.LOGIN,
   'AuthController.register': 'auth.register',
+  'GdprController.exportData': AuditAction.ACCOUNT_EXPORT,
   
   // Profiles
   'ProfilesController.create': AuditAction.PROFILE_CREATE,
@@ -28,7 +29,11 @@ const ACTION_MAP: Record<string, AuditAction | string> = {
   'ProfileCallsController.deleteAnnouncement': 'profile.calls_announcement_delete',
   
   // Messages
-  'MessagesController.send': AuditAction.MESSAGE_SEND,
+  ...Object.fromEntries(
+    ['sendText', 'sendImage', 'sendVideo', 'sendAudio', 'sendDocument', 'sendLocation', 'sendContact', 'sendPoll', 'sendReply'].map(
+      (route) => [`MessagesController.${route}`, AuditAction.MESSAGE_SEND],
+    ),
+  ),
   
   // Broadcast
   'BroadcastController.create': AuditAction.BROADCAST_CREATE,
@@ -52,7 +57,7 @@ const ACTION_MAP: Record<string, AuditAction | string> = {
   
   // API Keys
   'ApiKeysController.create': AuditAction.APIKEY_CREATE,
-  'ApiKeysController.revoke': AuditAction.APIKEY_REVOKE,
+  'ApiKeysController.delete': AuditAction.APIKEY_REVOKE,
   
   // Webhooks
   'WebhooksController.create': AuditAction.WEBHOOK_CREATE,
@@ -73,22 +78,25 @@ const ACTION_MAP: Record<string, AuditAction | string> = {
   'ConversationsController.togglePin': 'conversation.pin',
   
   // Settings
-  'SettingsController.update': AuditAction.SETTINGS_UPDATE,
+  'SettingsController.updateStorageConfig': AuditAction.SETTINGS_UPDATE,
+  'SettingsController.updateSmtpConfig': AuditAction.SETTINGS_UPDATE,
   
   // Groups
   'GroupsController.create': 'group.create',
-  'GroupsController.updateName': 'group.update',
-  'GroupsController.updateDescription': 'group.update',
+  'GroupsController.update': 'group.update',
   'GroupsController.addParticipants': 'group.add_participant',
   'GroupsController.removeParticipants': 'group.remove_participant',
   'GroupsController.leave': 'group.leave',
 
   // Bulk
-  'BulkController.send': AuditAction.MESSAGE_BULK_SEND,
+  'BulkController.sendBulk': AuditAction.MESSAGE_BULK_SEND,
 };
 
+/** The reads that are audited all the same: they hand out data in bulk. */
+export const AUDITED_READS = new Set(['ContactsController.exportCsv', 'GdprController.exportData']);
+
 // Controllers/methods to skip (read-only, high-frequency, or internal)
-const SKIP_PATTERNS = [
+export const SKIP_PATTERNS = [
   /\.findAll$/,
   /\.findOne$/,
   /\.getStats$/,
@@ -117,13 +125,13 @@ export class AuditInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
     const req = context.switchToHttp().getRequest();
     const method = req.method;
-    
-    // Only audit mutating requests. Fastify answers a HEAD with the GET route's handler: a read too.
-    if (method === 'GET' || method === 'HEAD') return next.handle();
-    
     const controllerName = context.getClass().name;
     const handlerName = context.getHandler().name;
     const key = `${controllerName}.${handlerName}`;
+
+    // Only audit mutating requests, and the reads that hand out data in bulk. Fastify answers a HEAD with the GET
+    // route's handler: a read too, and one that hands out nothing.
+    if ((method === 'GET' && !AUDITED_READS.has(key)) || method === 'HEAD') return next.handle();
     
     // Skip if matches skip pattern
     if (SKIP_PATTERNS.some(p => p.test(key))) return next.handle();

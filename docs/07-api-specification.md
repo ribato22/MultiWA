@@ -621,9 +621,13 @@ Owners and admins only.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/audit/logs` | List audit log entries |
-| `GET` | `/audit/summary` | Audit summary |
+| `GET` | `/audit/logs` | List the organization's audit log entries, newest first, filtered by `userId`, `resourceType`, `resourceId`, `startDate`, `endDate`, and `action`, a prefix such as `auth` or `profile.` |
+| `GET` | `/audit/summary` | The organization's entries over the last `days` (1 to 3650, 30 by default), counted by action, by category and by day |
 | `GET` | `/audit/actions` | Audit action catalog |
+
+Every read is of the caller's organization, which comes from the token, never from the request. `startDate` and `endDate` take an ISO 8601 date or date and time; one that is not a date gets `400`. `/audit/logs` answers `limit` entries (1 to 1000, 50 by default) from `offset` (a whole number from 0).
+
+The API writes an entry for each request that changes something, and for the two exports that hand out data in bulk: `GET /contacts/export/csv` (`contact.export`) and `GET /account/export` (`auth.account_export`). Other reads write none.
 
 ### Notifications (`/notifications`)
 

@@ -36,7 +36,7 @@ export default defineConfig({
         // where a module has few. ai and plugins have none: no spec loads them yet.
         'modules/accounts/**': { lines: 71, statements: 71, functions: 27, branches: 70 },
         'modules/api-keys/**': { lines: 88, statements: 88, functions: 62, branches: 93 },
-        'modules/audit/**': { lines: 62, statements: 62, functions: 57, branches: 59 },
+        'modules/audit/**': { lines: 98, statements: 98, functions: 90, branches: 93 },
         'modules/auth/**': { lines: 82, statements: 82, functions: 68, branches: 85 },
         'modules/automation/**': { lines: 74, statements: 74, functions: 28, branches: 78 },
         // Measured again with the specs of the keyword autoreplies and the controller: 99.22, 99.22, 100 (30 of 30), 97.5.

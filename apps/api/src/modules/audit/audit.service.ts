@@ -1,7 +1,7 @@
 // MultiWA Gateway - Audit Service
 // apps/api/src/modules/audit/audit.service.ts
 
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
 import { likeLiteral } from '../../common/like-literal';
 import { pageSize } from '../../common/page-size';
@@ -16,6 +16,7 @@ export enum AuditAction {
   MFA_ENABLE = 'auth.mfa_enable',
   MFA_DISABLE = 'auth.mfa_disable',
   ACCOUNT_DELETE = 'auth.account_delete',
+  ACCOUNT_EXPORT = 'auth.account_export',
 
   // Organization
   ORG_CREATE = 'org.create',
@@ -115,6 +116,12 @@ export interface AuditLogEntry {
   userAgent?: string;
 }
 
+/** The organization a read is scoped to. Prisma reads an undefined filter as none: without it, every organization's log. */
+function organizationOf(organizationId: string | undefined): string {
+  if (!organizationId) throw new ForbiddenException('Missing organization context');
+  return organizationId;
+}
+
 @Injectable()
 export class AuditService {
   // Log an audit event
@@ -136,7 +143,7 @@ export class AuditService {
 
   // Query audit logs
   async query(options: {
-    organizationId?: string;
+    organizationId: string;
     userId?: string;
     action?: string;
     resourceType?: string;
@@ -146,9 +153,8 @@ export class AuditService {
     limit?: number;
     offset?: number;
   }) {
-    const where: any = {};
+    const where: any = { organizationId: organizationOf(options.organizationId) };
 
-    if (options.organizationId) where.organizationId = options.organizationId;
     if (options.userId) where.userId = options.userId;
     if (options.action) where.action = { startsWith: likeLiteral(options.action) };
     if (options.resourceType) where.resourceType = options.resourceType;
@@ -161,11 +167,13 @@ export class AuditService {
     }
 
     const limit = pageSize(options.limit);
+    // A whole number from 0: Prisma fails a query on a negative or fractional skip.
+    const offset = Math.max(0, Math.trunc(Number(options.offset)) || 0);
     const [logs, total] = await Promise.all([
       prisma.auditLog.findMany({
         where,
         take: limit,
-        skip: options.offset || 0,
+        skip: offset,
         orderBy: { timestamp: 'desc' },
         include: {
           user: { select: { id: true, name: true, email: true } },
@@ -178,14 +186,18 @@ export class AuditService {
       logs,
       total,
       limit,
-      offset: options.offset || 0,
+      offset,
     };
   }
 
   // Get audit summary statistics
   async getSummary(organizationId: string, days: number = 30) {
+    organizationOf(organizationId);
+    // A whole number of days from 1, at most 10 years; anything else (a query's NaN, 0) is the default 30. A date set
+    // that far back would not be one, and Prisma would fail the query on it.
+    const span = Number(days) >= 1 ? Math.min(Math.trunc(Number(days)), 3650) : 30;
     const startDate = new Date();
-    startDate.setDate(startDate.getDate() - days);
+    startDate.setDate(startDate.getDate() - span);
 
     const logs = await prisma.auditLog.groupBy({
       by: ['action'],
