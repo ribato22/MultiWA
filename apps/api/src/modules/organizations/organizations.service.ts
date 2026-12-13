@@ -6,12 +6,9 @@ import * as crypto from 'crypto';
 import { withoutLookupSecret } from '../customers/customer-settings';
 import { EventsGateway } from '../events/events.gateway';
 import { createResetToken } from '../auth/password-reset-token';
+import { ASSIGNABLE_ROLES } from '../auth/roles';
 
-// Roles that may be assigned through member-management endpoints. `owner` is
-// deliberately excluded: ownership is set when the org is created and is not
-// mintable here, so an admin can never escalate a member (or themselves) to
-// owner via addMember/updateMemberRole.
-const ASSIGNABLE_ROLES = ['admin', 'member', 'viewer'];
+const EMAIL_TAKEN = 'A user with this email already exists';
 
 /** Who asks for a team change: their id and role, from the request. */
 type Requester = { id: string; role: string };
@@ -83,7 +80,7 @@ export class OrganizationsService {
     // Check if email already used
     const existing = await prisma.user.findUnique({ where: { email: dto.email } });
     if (existing) {
-      throw new BadRequestException('A user with this email already exists');
+      throw new BadRequestException(EMAIL_TAKEN);
     }
 
     // Create member with a temporary password. Must be cryptographically random:
@@ -92,23 +89,28 @@ export class OrganizationsService {
     const tempPassword = crypto.randomBytes(12).toString('base64url');
     const passwordHash = await bcrypt.hash(tempPassword, 10);
 
-    const user = await prisma.user.create({
-      data: {
-        organizationId,
-        email: dto.email,
-        name: dto.name,
-        role: dto.role || 'member',
-        passwordHash,
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        isActive: true,
-        createdAt: true,
-      },
-    });
+    const user = await prisma.user
+      .create({
+        data: {
+          organizationId,
+          email: dto.email,
+          name: dto.name,
+          role: dto.role || 'member',
+          passwordHash,
+        },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          isActive: true,
+          createdAt: true,
+        },
+      })
+      .catch((e: unknown) => {
+        // Taken since the check, by another add or a sign-up: the same answer, not a 500.
+        throw (e as { code?: string }).code === 'P2002' ? new BadRequestException(EMAIL_TAKEN) : e;
+      });
 
     return { ...user, temporaryPassword: tempPassword };
   }

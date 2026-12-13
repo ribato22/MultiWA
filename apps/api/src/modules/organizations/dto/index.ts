@@ -5,12 +5,14 @@
 // authenticated principal in the controller, never from the body.
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEmail, IsObject, IsOptional, IsString } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsObject, IsOptional, IsString } from 'class-validator';
+import { ASSIGNABLE_ROLES } from '../../auth/roles';
 
 export class UpdateOrganizationDto {
   @ApiPropertyOptional({ example: 'Acme Corp' })
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
   name?: string;
 
   @ApiPropertyOptional({ type: Object })
@@ -26,16 +28,17 @@ export class AddMemberDto {
 
   @ApiProperty({ example: 'Budi Santoso' })
   @IsString()
+  @IsNotEmpty()
   name: string;
 
-  @ApiPropertyOptional({ example: 'agent' })
+  @ApiPropertyOptional({ enum: [...ASSIGNABLE_ROLES], default: 'member' })
   @IsOptional()
   @IsString()
   role?: string;
 }
 
 export class UpdateMemberRoleDto {
-  @ApiProperty({ example: 'admin' })
+  @ApiProperty({ enum: [...ASSIGNABLE_ROLES], example: 'admin' })
   @IsString()
   role: string;
 }
