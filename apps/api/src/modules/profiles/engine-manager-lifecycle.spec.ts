@@ -220,6 +220,57 @@ describe('the connect watchdog', () => {
   });
 });
 
+describe('connect failures and disconnect', () => {
+  // A fake engine for connectProfile, with what initialize and connect do.
+  async function connectWith(initialize: () => Promise<void>, connectEngine: () => Promise<void>) {
+    const ctx = make();
+    const engine = { initialize: vi.fn(initialize), connect: vi.fn(connectEngine), destroy: vi.fn().mockResolvedValue(undefined) };
+    vi.spyOn(EngineFactory, 'create').mockReturnValue(engine as any);
+    vi.spyOn((ctx.svc as any).watchdog, 'start').mockImplementation(() => undefined);
+    const clear = vi.spyOn((ctx.svc as any).watchdog, 'clear').mockImplementation(() => undefined);
+    db.profile.findUnique.mockResolvedValueOnce({ id: P, engine: null, displayName: 'Line 1' });
+    return { ...ctx, engine, clear, connecting: ctx.svc.connectProfile(P) };
+  }
+
+  it('an engine that fails to connect is let go: the profile is disconnected and the dashboard told', async () => {
+    const { svc, engine, clear, realtime, connecting } = await connectWith(
+      async () => undefined,
+      async () => { throw new Error('net::ERR_NAME_NOT_RESOLVED'); },
+    );
+    await expect(connecting).resolves.toEqual({ status: 'connecting', message: 'Scan QR code to connect' });
+    await vi.waitFor(() => expect(realtime.emitConnectionStatus).toHaveBeenCalledWith(P, 'error'));
+    expect(engine.destroy).toHaveBeenCalled();
+    expect(svc.hasEngine(P)).toBe(false);
+    expect(db.profile.update).toHaveBeenLastCalledWith({ where: { id: P }, data: { status: 'disconnected' } });
+    expect(clear).toHaveBeenCalledWith(P);
+  });
+
+  it('an engine that fails to start leaves the profile disconnected and the error with the caller', async () => {
+    const { svc, connecting } = await connectWith(async () => { throw new Error('Chromium did not start'); }, async () => undefined);
+    await expect(connecting).rejects.toThrow('Chromium did not start');
+    expect(svc.hasEngine(P)).toBe(false);
+    expect(db.profile.update).toHaveBeenLastCalledWith({ where: { id: P }, data: { status: 'disconnected' } });
+  });
+
+  it('a disconnect stops the engine and is kept with the profile, so neither the sweep nor a restart reconnects it', async () => {
+    const { svc, engine, realtime } = await connect();
+    await expect(svc.disconnectProfile(P)).resolves.toEqual({ status: 'disconnected' });
+    expect(engine.destroy).toHaveBeenCalled();
+    expect(svc.hasEngine(P)).toBe(false);
+    expect((svc as any).manuallyDisconnected.has(P)).toBe(true);
+    const { data } = db.profile.update.mock.calls.at(-1)[0];
+    expect(data).toMatchObject({ status: 'disconnected', sessionData: null });
+    expect(data.manuallyDisconnectedAt).toBeInstanceOf(Date);
+    expect(realtime.emitConnectionStatus).toHaveBeenLastCalledWith(P, 'disconnected');
+  });
+
+  it('a connect ends the disconnect', async () => {
+    const { svc } = await connect();
+    expect((svc as any).manuallyDisconnected.has(P)).toBe(false);
+    expect(db.profile.update).toHaveBeenCalledWith({ where: { id: P }, data: { status: 'connecting', manuallyDisconnectedAt: null } });
+  });
+});
+
 describe('getEngineStatus and hasEngine', () => {
   it('answer no_engine without an engine, and the engine and its status with one', async () => {
     const { svc, engine } = await connect();
