@@ -319,7 +319,7 @@ An API key needs `messages:read` for the reads and `messages:write` for the chan
 | `GET` | `/conversations/:id` | Get conversation |
 | `GET` | `/conversations/:id/messages` | List messages in conversation, in time order: the newest `limit` (50 by default, at most 500), with `hasMore`. `before`, the id of one of its messages, pages back from it; any other id is a `400` |
 | `PATCH` | `/conversations/:id` | Set the team-inbox status (`open`, `pending`, `snoozed`, `resolved`) or the assignee |
-| `PUT` | `/conversations/:id/read` | Mark conversation read |
+| `PUT` | `/conversations/:id/read` | Mark the chat read: its unread count goes to 0, and the messages the customer wrote become `read`. A message sent to the customer keeps its status |
 | `PUT` | `/conversations/:id/archive` | Archive |
 | `PUT` | `/conversations/:id/unarchive` | Unarchive |
 | `PUT` | `/conversations/:id/mute` | Mute |

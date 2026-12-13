@@ -47,6 +47,19 @@ async function register(app: NestFastifyApplication, email: string): Promise<str
   return token;
 }
 
+// A mock-engine profile of the token's organization, made the way the webhook test makes one.
+async function profileOf(app: NestFastifyApplication, token: string): Promise<string> {
+  const accountId: string = (await authGet(app, '/api/v1/accounts', token)).json()[0].id;
+  const res = await app.inject({
+    method: 'POST',
+    url: `/api/v1/accounts/${accountId}/profiles`,
+    headers: { authorization: `Bearer ${token}` },
+    payload: { displayName: 'e2e-profile', engine: 'mock' },
+  });
+  expect([200, 201]).toContain(res.statusCode);
+  return res.json().id;
+}
+
 const authGet = (app: NestFastifyApplication, url: string, token: string) =>
   app.inject({ method: 'GET', url, headers: { authorization: `Bearer ${token}` } });
 
@@ -710,23 +723,37 @@ describe('API (e2e)', () => {
     });
   });
 
+  // Reading a chat is the agent reading what the customer wrote. A message sent to the customer keeps the status its
+  // receipts gave it: a failed send stays failed, and a broadcast counts its delivered and read messages from it.
+  describe('reading a chat', () => {
+    it('marks the incoming messages read and leaves each outgoing one as it was', async () => {
+      const token = await register(app, `read_${Date.now()}@test.local`);
+      const profileId = await profileOf(app, token);
+      const jid = '628111000222@s.whatsapp.net';
+      const conversation = await prisma.conversation.create({ data: { profileId, jid, unreadCount: 2 } });
+      const message = (direction: string, status: string) =>
+        prisma.message.create({
+          data: { profileId, conversationId: conversation.id, messageId: `e2e-${direction}-${status}`, direction, senderJid: jid,
+            type: 'text', content: { text: status }, status, timestamp: new Date() },
+        });
+      for (const [direction, status] of [['incoming', 'received'], ['incoming', 'received'], ['outgoing', 'pending'],
+        ['outgoing', 'sent'], ['outgoing', 'delivered'], ['outgoing', 'failed']]) await message(direction, status);
+
+      const read = await app.inject({ method: 'PUT', url: `/api/v1/conversations/${conversation.id}/read`, headers: { authorization: `Bearer ${token}` } });
+      expect(read.statusCode).toBe(200);
+
+      const statuses = await prisma.message.findMany({ where: { conversationId: conversation.id }, select: { direction: true, status: true } });
+      expect(statuses.map((m) => `${m.direction}:${m.status}`).sort()).toEqual(
+        ['incoming:read', 'incoming:read', 'outgoing:delivered', 'outgoing:failed', 'outgoing:pending', 'outgoing:sent']);
+      expect((await prisma.conversation.findUnique({ where: { id: conversation.id } }))?.unreadCount).toBe(0);
+    });
+  });
+
   // Calls are recorded by the engine runtime and no endpoint creates one, so the rows are seeded through Prisma. What is
   // under test is the HTTP -> TenantGuard -> CallsService -> Prisma path that keeps a call inside its organization.
   describe('calls (profile-scoped, cross-org isolation)', () => {
     const FROM = '628111000111@s.whatsapp.net';
 
-    // A mock-engine profile of the token's organization, made the way the webhook test makes one.
-    async function profileOf(token: string): Promise<string> {
-      const accountId: string = (await authGet(app, '/api/v1/accounts', token)).json()[0].id;
-      const res = await app.inject({
-        method: 'POST',
-        url: `/api/v1/accounts/${accountId}/profiles`,
-        headers: { authorization: `Bearer ${token}` },
-        payload: { displayName: 'e2e-calls', engine: 'mock' },
-      });
-      expect([200, 201]).toContain(res.statusCode);
-      return res.json().id;
-    }
     // A missed call is recorded with an open follow-up.
     const missedCall = (profileId: string, waCallId: string, startedAt?: Date) =>
       prisma.call.create({ data: { profileId, waCallId, fromJid: FROM, outcome: 'missed', endedAt: new Date(), ...(startedAt ? { startedAt } : {}) } });
@@ -735,8 +762,8 @@ describe('API (e2e)', () => {
       const stamp = Date.now();
       const tokenA = await register(app, `calls_a_${stamp}@test.local`);
       const tokenB = await register(app, `calls_b_${stamp}@test.local`);
-      const profileA = await profileOf(tokenA);
-      const profileB = await profileOf(tokenB);
+      const profileA = await profileOf(app, tokenA);
+      const profileB = await profileOf(app, tokenB);
       const callA = await missedCall(profileA, `e2e-${stamp}-a1`);
       const callB = await missedCall(profileB, `e2e-${stamp}-b1`);
       await missedCall(profileB, `e2e-${stamp}-b2`);
@@ -783,7 +810,7 @@ describe('API (e2e)', () => {
     it('pages a filtered list past a cursor call that no longer matches the filter, skipping none', async () => {
       const stamp = Date.now();
       const token = await register(app, `calls_page_${stamp}@test.local`);
-      const profileId = await profileOf(token);
+      const profileId = await profileOf(app, token);
       // three open calls, a second apart: newest first they are c, b, a
       const [a, b, c] = await Promise.all([0, 1, 2].map((i) => missedCall(profileId, `e2e-${stamp}-p${i}`, new Date(stamp - 10_000 + i * 1_000))));
       const ids = (res: { json: () => { calls: Array<{ id: string }> } }) => res.json().calls.map((call) => call.id);
