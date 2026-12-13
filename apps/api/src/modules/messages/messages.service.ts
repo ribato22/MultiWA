@@ -44,6 +44,16 @@ import { clampMessagePage, pageOffset } from '../../common/page-size';
 import { queryDate } from '../../common/query-date';
 import { EngineCommandsService } from '../engine-commands/engine-commands.service';
 
+/** Why the scheduled-message cron could not send this content for its type, or null when it can. */
+export function scheduledContentProblem(type: string, content: unknown): string | null {
+  const fields = content !== null && typeof content === 'object' ? (content as Record<string, unknown>) : {};
+  // The cron and the engines take an empty string as nothing, as a send's own text and media do.
+  const filled = (value: unknown) => typeof value === 'string' && value !== '';
+  if (type === 'text') {
+    return filled(typeof content === 'string' ? content : fields.text) ? null : 'content must be the text, or { "text": "..." }';
+  }
+  return filled(fields.url) || filled(fields.base64) ? null : `${type} content needs its "url" or "base64"`;
+}
 
 @Injectable()
 export class MessagesService {
@@ -548,6 +558,9 @@ export class MessagesService {
     if (!scheduledDate || scheduledDate <= new Date()) {
       throw new BadRequestException('scheduledAt must be in the future');
     }
+    // Content the cron cannot send was stored and failed at its time, and a text's object without its text went out as the object.
+    const problem = scheduledContentProblem(type, content);
+    if (problem) throw new BadRequestException(problem);
 
     const scheduled = await prisma.scheduledMessage.create({
       data: {

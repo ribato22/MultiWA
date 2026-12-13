@@ -52,7 +52,9 @@ export default defineConfig({
         'modules/events/**': { lines: 87, statements: 87, functions: 84, branches: 91 },
         // Measured again after the group operations moved to engine-runtime, with their specs: 98.11, 98.11, 100 (28 of 28), 92.
         'modules/groups/**': { lines: 96, statements: 96, functions: 96, branches: 90 },
-        'modules/messages/**': { lines: 80, statements: 80, functions: 85, branches: 86 },
+        // Measured again with the specs of the OTP failover, the send consumer, the daily reset and the scheduled cron:
+        // 97.48, 97.48, 98.9 (90 of 91), 92.66.
+        'modules/messages/**': { lines: 96, statements: 96, functions: 97, branches: 91 },
         // Measured again with the specs of the shared Notifier: 100, 100, 100, 95.83 (23 of 24 branches).
         'modules/notifications/**': { lines: 98, statements: 98, functions: 94, branches: 91 },
         'modules/organizations/**': { lines: 98, statements: 98, functions: 94, branches: 98 },

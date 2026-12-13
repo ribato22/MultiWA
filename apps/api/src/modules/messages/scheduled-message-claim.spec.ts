@@ -125,3 +125,57 @@ describe('a scheduled message goes out once', () => {
     expect(table.get('s2').status).toBe('sending');
   });
 });
+
+describe('what a scheduled message sends, and how it fails', () => {
+  const ok = { success: true, status: 'sent' };
+  const sender = () => ({
+    sendText: vi.fn().mockResolvedValue(ok),
+    sendImage: vi.fn().mockResolvedValue(ok),
+    sendVideo: vi.fn().mockResolvedValue(ok),
+    sendAudio: vi.fn().mockResolvedValue(ok),
+    sendDocument: vi.fn().mockResolvedValue(ok),
+  });
+  const url = 'https://example.com/file';
+
+  it('sends each type with its fields, and marks it sent', async () => {
+    due('t1', { content: 'Plain text' });
+    due('i1', { type: 'image', content: { url, caption: 'Look', mimetype: 'image/jpeg' } });
+    due('v1', { type: 'video', content: { base64: 'AAAA', caption: 'Watch' } });
+    due('a1', { type: 'audio', content: { url, mimetype: 'audio/ogg' } });
+    due('d1', { type: 'document', content: { url, caption: 'The list' } });
+    const svc = sender();
+    await tick(svc);
+    const to = { profileId: 'p1', to: '628123' };
+    expect(svc.sendText).toHaveBeenCalledWith({ ...to, text: 'Plain text' });
+    expect(svc.sendImage).toHaveBeenCalledWith({ ...to, url, base64: undefined, caption: 'Look', mimetype: 'image/jpeg' });
+    expect(svc.sendVideo).toHaveBeenCalledWith({ ...to, url: undefined, base64: 'AAAA', caption: 'Watch', mimetype: undefined });
+    expect(svc.sendAudio).toHaveBeenCalledWith({ ...to, url, base64: undefined, mimetype: 'audio/ogg' });
+    expect(svc.sendDocument).toHaveBeenCalledWith({ ...to, url, base64: undefined, filename: 'document', caption: 'The list', mimetype: undefined });
+    for (const id of ['t1', 'i1', 'v1', 'a1', 'd1']) expect(table.get(id)).toMatchObject({ status: 'sent', sentAt: expect.any(Date) });
+  });
+
+  it('fails a send that did not go out, with its reason, and goes on to the next', async () => {
+    due('s1', { scheduledAt: new Date(Date.now() - 4 * MINUTE) });
+    due('s2', { scheduledAt: new Date(Date.now() - 3 * MINUTE) });
+    due('s3', { scheduledAt: new Date(Date.now() - 2 * MINUTE) });
+    due('s4', { type: 'sticker', scheduledAt: new Date(Date.now() - MINUTE) });
+    const svc = sender();
+    svc.sendText
+      .mockResolvedValueOnce({ success: false, status: 'failed', error: 'Recipient is not on WhatsApp' })
+      .mockResolvedValueOnce({ status: 'failed' })
+      .mockRejectedValueOnce(new Error('Profile is not connected'));
+    await tick(svc);
+    expect(['s1', 's2', 's3', 's4'].map((id) => [table.get(id).status, table.get(id).error])).toEqual([
+      ['failed', 'Recipient is not on WhatsApp'],
+      ['failed', 'Send failed'],
+      ['failed', 'Profile is not connected'],
+      ['failed', 'Unsupported message type: sticker'],
+    ]);
+  });
+
+  it('a tick that cannot read the table logs it and does not throw', async () => {
+    const { prisma } = await import('@multiwa/database');
+    vi.mocked(prisma.scheduledMessage.updateMany).mockRejectedValueOnce(new Error('connection lost'));
+    await expect(tick(sender())).resolves.toBeUndefined();
+  });
+});
