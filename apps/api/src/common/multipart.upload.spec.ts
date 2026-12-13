@@ -1,18 +1,16 @@
 // readUpload against the real @fastify/multipart, registered on a bare Fastify as app.factory.ts registers it: the
-// bodies a client can send, and the status Nest would answer each with. The other specs stub request.file().
+// bodies a client can send, and the status Nest would answer each with. multipart.spec.ts stubs request.file().
 import 'reflect-metadata';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import http from 'http';
 import type { AddressInfo } from 'net';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import multipart from '@fastify/multipart';
 import { HttpException } from '@nestjs/common';
 
-vi.mock('./calls.service', () => ({ CallsService: class {} }));
-vi.mock('./recordings/call-announcement.service', () => ({ CallAnnouncementService: class {} }));
+import { readUpload } from './multipart';
 
-import { readUpload } from './profile-calls.controller';
-import { ANNOUNCEMENT_MAX_BYTES } from './recordings/announcement-audio';
+const MAX_BYTES = 2 * 1024 * 1024; // a call announcement's limit
 
 const BOUNDARY = 'multiwa-spec-boundary';
 const MULTIPART = { 'content-type': `multipart/form-data; boundary=${BOUNDARY}` };
@@ -27,7 +25,11 @@ let app: FastifyInstance;
 beforeEach(async () => {
   app = Fastify();
   await app.register(multipart, { limits: { fileSize: 20 * 1024 * 1024 } }); // as app.factory.ts
-  app.post('/upload', (request) => readUpload(request, ANNOUNCEMENT_MAX_BYTES));
+  app.post('/upload', async (request) => (await readUpload(request, MAX_BYTES)).buffer);
+  app.post('/upload/what', async (request) => {
+    const { buffer, mimetype, filename } = await readUpload(request, MAX_BYTES);
+    return { size: buffer.length, mimetype, filename };
+  });
   // As Nest's exception filter answers: an HttpException with its status, an error with a statusCode with that one,
   // anything else 500.
   app.setErrorHandler((e: FastifyError, _request, reply) => {
@@ -36,7 +38,7 @@ beforeEach(async () => {
 });
 afterEach(() => app.close());
 
-const upload = (payload: Buffer, headers: Record<string, string> = MULTIPART) => app.inject({ method: 'POST', url: '/upload', headers, payload });
+const upload = (payload: Buffer, headers: Record<string, string> = MULTIPART, url = '/upload') => app.inject({ method: 'POST', url, headers, payload });
 
 type Post = (payload: Buffer, headers?: Record<string, string>) => Promise<{ status?: number; body: Buffer }>;
 
@@ -73,11 +75,12 @@ async function onOneConnection(requests: (post: Post) => Promise<void>): Promise
 }
 
 describe('readUpload, on the real multipart parser', () => {
-  it('one file: its bytes', async () => {
+  it('one file: its bytes, its type and its name', async () => {
     const audio = Buffer.from('ID3 an mp3, say');
     const res = await upload(form(filePart('a.mp3', audio)));
     expect(res.statusCode).toBe(200);
     expect(res.rawPayload).toEqual(audio);
+    expect((await upload(form(filePart('a.mp3', audio)), MULTIPART, '/upload/what')).json()).toEqual({ size: audio.length, mimetype: 'audio/mpeg', filename: 'a.mp3' });
   });
 
   it('two files: the first, and the rest is read, so the next request on the same kept-alive connection answers', () =>
@@ -98,7 +101,7 @@ describe('readUpload, on the real multipart parser', () => {
     }), 10_000);
 
   it('a file over the limit: 413', async () => {
-    const res = await upload(form(filePart('big.mp3', Buffer.alloc(ANNOUNCEMENT_MAX_BYTES + 1, 1))));
+    const res = await upload(form(filePart('big.mp3', Buffer.alloc(MAX_BYTES + 1, 1))));
     expect(res.statusCode).toBe(413);
     expect(res.json().message).toBe('The file must be at most 2 MB');
   });

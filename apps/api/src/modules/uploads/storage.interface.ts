@@ -20,19 +20,9 @@ export interface IStorageAdapter {
   ): Promise<UploadResult>;
 
   /**
-   * Delete a file from storage by key.
-   */
-  delete(key: string): Promise<void>;
-
-  /**
    * Get the public URL for a file key.
    */
   getUrl(key: string): string;
-
-  /**
-   * Check if a file exists in storage.
-   */
-  exists(key: string): Promise<boolean>;
 
   /**
    * A stored object as a stream, with its size in bytes, or null if it is not there.
