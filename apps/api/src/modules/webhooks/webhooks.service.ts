@@ -1,10 +1,10 @@
 // MultiWA Gateway - Webhooks Service
 // apps/api/src/modules/webhooks/webhooks.service.ts
 
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
-import { createHmac, randomBytes } from 'crypto';
-import { safeFetch } from '@multiwa/engine-runtime';
+import { randomBytes } from 'crypto';
+import { deliverWebhook } from '@multiwa/engine-runtime';
 import { CreateWebhookDto, UpdateWebhookDto } from './dto';
 
 @Injectable()
@@ -25,10 +25,11 @@ export class WebhooksService {
     });
   }
 
-  // List all webhooks (optionally filter by profileId)
-  async findAll(profileId?: string) {
+  // List a profile's webhooks. Prisma reads an undefined filter as none: without the profile, every organization's.
+  async findAll(profileId: string) {
+    if (!profileId) throw new ForbiddenException('Missing profileId');
     return prisma.webhook.findMany({
-      where: profileId ? { profileId } : undefined,
+      where: { profileId },
       include: { profile: { select: { id: true, displayName: true } } },
     });
   }
@@ -56,56 +57,6 @@ export class WebhooksService {
     return { success: true };
   }
 
-  // Send webhook with HMAC signature
-  private async sendWebhook(webhook: any, event: string, payload: any) {
-    const body = JSON.stringify({
-      event,
-      timestamp: new Date().toISOString(),
-      profileId: webhook.profileId,
-      data: payload,
-    });
-
-    const signature = createHmac('sha256', webhook.secret)
-      .update(body)
-      .digest('hex');
-
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'X-MultiWA-Signature': `sha256=${signature}`,
-      'X-MultiWA-Event': event,
-      ...((webhook.headers as Record<string, string>) || {}),
-    };
-
-    // SSRF guard: safeFetch refuses a target that resolves to an internal or metadata address, when the URL is
-    // checked and again on the address it dials. Set WEBHOOK_ALLOW_PRIVATE_TARGETS=true for self-hosted delivery to
-    // internal services. A redirect is refused, so a 3xx cannot bounce us to an internal host.
-    const response = await safeFetch(webhook.url, {
-      method: 'POST',
-      headers,
-      body,
-      redirect: 'error',
-      signal: AbortSignal.timeout(30000),
-    });
-
-    // Log delivery attempt
-    await prisma.webhookLog.create({
-      data: {
-        webhookId: webhook.id,
-        event,
-        payload: payload as any,
-        statusCode: response.status,
-        success: response.ok,
-        response: await response.text().catch(() => null),
-      },
-    });
-
-    if (!response.ok) {
-      throw new Error(`Webhook delivery failed: ${response.status}`);
-    }
-
-    return { success: true };
-  }
-
   // Test webhook delivery
   async testDelivery(id: string) {
     const webhook = await this.findOne(id);
@@ -116,11 +67,9 @@ export class WebhooksService {
       timestamp: new Date().toISOString(),
     };
 
-    try {
-      await this.sendWebhook(webhook, 'test', testPayload);
-      return { success: true, message: 'Test webhook delivered successfully' };
-    } catch (error: any) {
-      return { success: false, message: error.message };
-    }
+    // The attempt a delivery makes (signed, through the SSRF guard, logged), so a test passes when a delivery would.
+    const attempt = await deliverWebhook(webhook, 'test', testPayload);
+    if (attempt.success) return { success: true, message: 'Test webhook delivered successfully' };
+    return { success: false, message: attempt.statusCode === null ? attempt.response : `Webhook delivery failed: ${attempt.statusCode}` };
   }
 }

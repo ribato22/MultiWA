@@ -1,50 +1,25 @@
-// Unit spec for the worker's WebhookProcessor. Locks three contracts:
-//   1. X-MultiWA-Signature is a deterministic sha256 HMAC over the canonical
-//      signed body (same body+secret => same hex sig) so SDK verifiers keep working.
-//   2. The WebhookLog PII policy (policedLogPayload / WEBHOOK_LOG_PAYLOAD_MAX_BYTES):
-//      0 => {}, -1 => full payload, N => message-body fields truncated with a
-//      marker, default 512.
-//   3. Delivery goes through safeFetch (the SSRF guard), sends the HMAC header, and
-//      writes a WebhookLog row with the right statusCode on non-2xx / network failure.
+// Unit spec for the worker's WebhookProcessor. Locks what the worker adds to @multiwa/engine-runtime's deliverWebhook
+// (the signed POST through the SSRF guard and its WebhookLog row, whose spec is the API's webhook-delivery.spec.ts):
+//   1. The WebhookLog PII policy (policedLogPayload / WEBHOOK_LOG_PAYLOAD_MAX_BYTES): 0 => {}, -1 => full payload,
+//      N => message-body fields truncated with a marker, default 512. The target still gets the whole payload.
+//   2. An attempt with no answer, or not a 2xx, throws, so BullMQ retries the job; a 2xx returns its status.
+//   3. A disabled webhook throws and an event it does not subscribe to is skipped, neither delivered.
+//   4. Each attempt is counted by outcome, for /metrics.
 //
-// The processor calls `createPrismaClient()` at MODULE LOAD, so the database mock
-// is hoisted and returns a single shared instance. No DB, no network, no Nest.
-
+// The processor reads the webhook with the shared `prisma` client, mocked here. No DB, no network, no Nest.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import * as crypto from 'crypto';
 
-// One shared mock prisma instance: createPrismaClient() (called at module load by
-// the SUT) and every later call return the SAME object, so the fns we assert on
-// are the fns the processor actually invokes.
-vi.mock('@multiwa/database', () => {
-  const mockPrisma = {
-    webhook: { findUnique: vi.fn() },
-    webhookLog: { create: vi.fn() },
-  };
-  return {
-    createPrismaClient: () => mockPrisma,
-    prisma: mockPrisma,
-  };
-});
+vi.mock('@multiwa/database', () => ({ prisma: { webhook: { findUnique: vi.fn() } } }));
+vi.mock('@multiwa/engine-runtime', () => ({ deliverWebhook: vi.fn() }));
 
-// safeFetch is the SSRF guard (its own spec is safe-fetch.spec.ts in the API); here it hands the request to the
-// stubbed global fetch, so we can assert what is sent.
-vi.mock('@multiwa/engine-runtime', () => ({
-  safeFetch: vi.fn((url: string, init: RequestInit) => fetch(url, init)),
-}));
-
-import { createPrismaClient } from '@multiwa/database';
-import { safeFetch } from '@multiwa/engine-runtime';
+import { prisma } from '@multiwa/database';
+import { deliverWebhook } from '@multiwa/engine-runtime';
 import { WebhookProcessor, webhookDeliveriesTotal } from './webhook.processor';
 
-const mockPrisma = createPrismaClient() as unknown as {
-  webhook: { findUnique: ReturnType<typeof vi.fn> };
-  webhookLog: { create: ReturnType<typeof vi.fn> };
-};
-
-const fetchMock = vi.fn();
-
+const mockPrisma = prisma as unknown as { webhook: { findUnique: ReturnType<typeof vi.fn> } };
+const deliver = vi.mocked(deliverWebhook);
 const ENV_KEY = 'WEBHOOK_LOG_PAYLOAD_MAX_BYTES';
+const DELIVERED = { statusCode: 200, success: true, response: 'OK' };
 
 function makeWebhook(overrides: Record<string, any> = {}) {
   return {
@@ -59,184 +34,91 @@ function makeWebhook(overrides: Record<string, any> = {}) {
   };
 }
 
-function makeResponse(overrides: Partial<{ ok: boolean; status: number; text: string }> = {}) {
-  const { ok = true, status = 200, text = 'OK' } = overrides;
-  return { ok, status, text: vi.fn(async () => text) };
+function makeJob(dataOverrides: Record<string, any> = {}) {
+  return { data: { webhookId: 'wh-1', event: 'message.received', payload: { id: 'm1', body: 'hello' }, ...dataOverrides } } as any;
 }
 
-function makeJob(dataOverrides: Record<string, any> = {}) {
-  return {
-    data: {
-      webhookId: 'wh-1',
-      event: 'message.received',
-      payload: { id: 'm1', body: 'hello' },
-      ...dataOverrides,
-    },
-  } as any;
-}
+/** The payload the attempt logs, the 4th argument of deliverWebhook. */
+const logged = () => deliver.mock.calls[0][3] as Record<string, unknown>;
 
 describe('WebhookProcessor', () => {
   beforeEach(() => {
-    vi.mocked(mockPrisma.webhook.findUnique).mockReset();
-    vi.mocked(mockPrisma.webhookLog.create).mockReset().mockResolvedValue({} as any);
-    vi.mocked(safeFetch).mockClear();
-    fetchMock.mockReset();
-    vi.stubGlobal('fetch', fetchMock);
+    mockPrisma.webhook.findUnique.mockReset().mockResolvedValue(makeWebhook());
+    deliver.mockReset().mockResolvedValue(DELIVERED);
     delete process.env[ENV_KEY];
   });
 
-  // ---- 1. HMAC signature ------------------------------------------------------
+  // ---- 1. WebhookLog PII policy (policedLogPayload) ---------------------------
 
-  it('signs the canonical body with a deterministic sha256 HMAC (same body+secret => same sig)', async () => {
-    mockPrisma.webhook.findUnique.mockResolvedValueOnce(makeWebhook());
-    fetchMock.mockResolvedValueOnce(makeResponse());
-
-    await new WebhookProcessor().process(makeJob());
-
-    const [, init] = fetchMock.mock.calls[0];
-    const sentBody: string = init.body;
-    const header: string = init.headers['X-MultiWA-Signature'];
-
-    // Recompute independently over the EXACT body that was sent.
-    const expected = crypto.createHmac('sha256', 'top-secret').update(sentBody).digest('hex');
-    const expectedAgain = crypto.createHmac('sha256', 'top-secret').update(sentBody).digest('hex');
-
-    expect(header).toBe(`sha256=${expected}`);
-    expect(expected).toBe(expectedAgain); // deterministic
-    expect(header).toMatch(/^sha256=[0-9a-f]{64}$/); // hex sha256
-    // A different secret must NOT collide with the emitted signature.
-    const other = crypto.createHmac('sha256', 'other-secret').update(sentBody).digest('hex');
-    expect(header).not.toBe(`sha256=${other}`);
-  });
-
-  // ---- 2. WebhookLog PII policy (policedLogPayload) ---------------------------
-
-  it('policy default (env unset) truncates body/text/caption/message to 512 + marker', async () => {
-    mockPrisma.webhook.findUnique.mockResolvedValueOnce(makeWebhook());
-    fetchMock.mockResolvedValueOnce(makeResponse());
-
+  it('delivers the whole payload to the webhook, and logs it truncated to 512 + marker by default', async () => {
     const long = 'a'.repeat(600);
-    await new WebhookProcessor().process(
-      makeJob({ payload: { body: long, text: long, caption: long, message: long, id: 'keep' } }),
-    );
+    const payload = { body: long, text: long, caption: long, message: long, id: 'keep' };
+    expect(await new WebhookProcessor().process(makeJob({ payload }))).toEqual({ success: true, status: 200 });
 
-    const logged = mockPrisma.webhookLog.create.mock.calls[0][0].data.payload;
+    expect(deliver.mock.calls[0].slice(0, 3)).toEqual([makeWebhook(), 'message.received', payload]);
     for (const key of ['body', 'text', 'caption', 'message']) {
-      expect(logged[key]).toBe('a'.repeat(512) + '…[truncated]');
+      expect(logged()[key]).toBe('a'.repeat(512) + '…[truncated]');
     }
-    expect(logged.id).toBe('keep'); // non-message fields pass through untouched
+    expect(logged().id).toBe('keep'); // non-message fields pass through untouched
   });
 
-  it('policy 0 stores {} (PII-off posture)', async () => {
+  it('policy 0 logs {} (PII-off posture)', async () => {
     process.env[ENV_KEY] = '0';
-    mockPrisma.webhook.findUnique.mockResolvedValueOnce(makeWebhook());
-    fetchMock.mockResolvedValueOnce(makeResponse());
-
     await new WebhookProcessor().process(makeJob({ payload: { body: 'secret text', id: 'm1' } }));
-
-    expect(mockPrisma.webhookLog.create.mock.calls[0][0].data.payload).toEqual({});
+    expect(logged()).toEqual({});
   });
 
-  it('policy -1 stores the full payload with no redaction', async () => {
+  it('policy -1 logs the full payload with no redaction', async () => {
     process.env[ENV_KEY] = '-1';
-    mockPrisma.webhook.findUnique.mockResolvedValueOnce(makeWebhook());
-    fetchMock.mockResolvedValueOnce(makeResponse());
-
     const payload = { body: 'x'.repeat(2000), id: 'm1' };
     await new WebhookProcessor().process(makeJob({ payload }));
-
-    expect(mockPrisma.webhookLog.create.mock.calls[0][0].data.payload).toEqual(payload);
+    expect(logged()).toEqual(payload);
   });
 
   it('policy N truncates each message field to N chars + marker', async () => {
     process.env[ENV_KEY] = '10';
-    mockPrisma.webhook.findUnique.mockResolvedValueOnce(makeWebhook());
-    fetchMock.mockResolvedValueOnce(makeResponse());
-
-    await new WebhookProcessor().process(
-      makeJob({ payload: { body: 'b'.repeat(20), text: 'short' } }),
-    );
-
-    const logged = mockPrisma.webhookLog.create.mock.calls[0][0].data.payload;
-    expect(logged.body).toBe('b'.repeat(10) + '…[truncated]');
-    expect(logged.text).toBe('short'); // below N => left alone
+    await new WebhookProcessor().process(makeJob({ payload: { body: 'b'.repeat(20), text: 'short' } }));
+    expect(logged().body).toBe('b'.repeat(10) + '…[truncated]');
+    expect(logged().text).toBe('short'); // below N => left alone
   });
 
-  // ---- 3. Delivery: SSRF guard + HMAC header + status logging -----------------
+  // ---- 2. Outcomes: BullMQ retries what was not delivered ---------------------
 
-  it('delivers through safeFetch (the SSRF guard) with the HMAC header', async () => {
-    mockPrisma.webhook.findUnique.mockResolvedValueOnce(makeWebhook());
-    fetchMock.mockResolvedValueOnce(makeResponse());
-
-    await new WebhookProcessor().process(makeJob());
-
-    expect(safeFetch).toHaveBeenCalledTimes(1);
-    const [url, init] = vi.mocked(safeFetch).mock.calls[0] as [string, any];
-    expect(url).toBe('https://hook.example.com/in');
-    expect(init.method).toBe('POST');
-    expect(init.headers['X-MultiWA-Signature']).toMatch(/^sha256=[0-9a-f]{64}$/);
-    expect(init.headers['X-MultiWA-Event']).toBe('message.received');
-    expect(init.redirect).toBe('error');
-  });
-
-  it('logs statusCode from a non-2xx response and then throws', async () => {
-    mockPrisma.webhook.findUnique.mockResolvedValueOnce(makeWebhook());
-    fetchMock.mockResolvedValueOnce(makeResponse({ ok: false, status: 500, text: 'boom' }));
-
+  it('throws on an answer that is not a 2xx', async () => {
+    deliver.mockResolvedValueOnce({ statusCode: 500, success: false, response: 'boom' });
     await expect(new WebhookProcessor().process(makeJob())).rejects.toThrow('Webhook returned 500');
-
-    // One row, carrying the real status code.
-    expect(mockPrisma.webhookLog.create).toHaveBeenCalledTimes(1);
-    const first = mockPrisma.webhookLog.create.mock.calls[0][0].data;
-    expect(first.statusCode).toBe(500);
-    expect(first.success).toBe(false);
-    expect(first.response).toBe('boom');
   });
 
-  it('logs a null statusCode + error message when fetch rejects, then rethrows', async () => {
-    mockPrisma.webhook.findUnique.mockResolvedValueOnce(makeWebhook());
-    fetchMock.mockRejectedValueOnce(new Error('ECONNREFUSED'));
-
-    await expect(new WebhookProcessor().process(makeJob())).rejects.toThrow('ECONNREFUSED');
-
-    const logged = mockPrisma.webhookLog.create.mock.calls[0][0].data;
-    expect(logged.statusCode).toBeNull();
-    expect(logged.success).toBe(false);
-    expect(logged.response).toBe('ECONNREFUSED');
+  it('rethrows why no answer came', async () => {
+    const refused = new Error('ECONNREFUSED');
+    deliver.mockResolvedValueOnce({ statusCode: null, success: false, response: 'ECONNREFUSED', error: refused });
+    await expect(new WebhookProcessor().process(makeJob())).rejects.toBe(refused);
   });
 
-  // ---- guards -----------------------------------------------------------------
+  // ---- 3. Guards --------------------------------------------------------------
 
-  it('throws and never fetches when the webhook is disabled', async () => {
-    mockPrisma.webhook.findUnique.mockResolvedValueOnce(makeWebhook({ enabled: false }));
-
-    await expect(new WebhookProcessor().process(makeJob())).rejects.toThrow(
-      'Webhook not found or disabled',
-    );
-    expect(safeFetch).not.toHaveBeenCalled();
+  it('throws and never delivers when the webhook is disabled or gone', async () => {
+    mockPrisma.webhook.findUnique.mockResolvedValueOnce(makeWebhook({ enabled: false })).mockResolvedValueOnce(null);
+    for (let i = 0; i < 2; i++) await expect(new WebhookProcessor().process(makeJob())).rejects.toThrow('Webhook not found or disabled');
+    expect(deliver).not.toHaveBeenCalled();
   });
 
-  it('skips (no fetch, no log) when the event is not subscribed', async () => {
-    mockPrisma.webhook.findUnique.mockResolvedValueOnce(
-      makeWebhook({ events: ['message.sent'] }),
-    );
-
-    const result = await new WebhookProcessor().process(makeJob());
-
-    expect(result).toEqual({ skipped: true, reason: 'Event not subscribed' });
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(mockPrisma.webhookLog.create).not.toHaveBeenCalled();
+  it('skips, delivering nothing, when the event is not subscribed', async () => {
+    mockPrisma.webhook.findUnique.mockResolvedValueOnce(makeWebhook({ events: ['message.sent'] }));
+    expect(await new WebhookProcessor().process(makeJob())).toEqual({ skipped: true, reason: 'Event not subscribed' });
+    expect(deliver).not.toHaveBeenCalled();
   });
+
+  // ---- 4. Metrics -------------------------------------------------------------
 
   it('counts each attempt by outcome, for /metrics', async () => {
     const counts = async () =>
       Object.fromEntries((await webhookDeliveriesTotal.get()).values.map((v) => [v.labels.outcome, v.value]));
     const before = await counts();
-    mockPrisma.webhook.findUnique.mockResolvedValue(makeWebhook());
-    fetchMock
-      .mockResolvedValueOnce(makeResponse())
-      .mockResolvedValueOnce(makeResponse({ ok: false, status: 500 }))
-      .mockRejectedValueOnce(new Error('ECONNREFUSED'));
+    deliver
+      .mockResolvedValueOnce(DELIVERED)
+      .mockResolvedValueOnce({ statusCode: 500, success: false, response: '' })
+      .mockResolvedValueOnce({ statusCode: null, success: false, response: 'ECONNREFUSED', error: new Error('ECONNREFUSED') });
 
     await new WebhookProcessor().process(makeJob());
     await expect(new WebhookProcessor().process(makeJob())).rejects.toThrow();

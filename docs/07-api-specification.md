@@ -511,12 +511,14 @@ Owner and admin only, reads included (they carry the signing secret). A key with
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `POST` | `/webhooks` | Create webhook |
-| `GET` | `/webhooks` | List webhooks |
+| `POST` | `/webhooks` | Create webhook: `profileId`, `url`, `events` (at least one) and `headers` |
+| `GET` | `/webhooks` | List a profile's webhooks (`?profileId=`, required) |
 | `GET` | `/webhooks/:id` | Get webhook |
-| `PUT` | `/webhooks/:id` | Update webhook |
+| `PUT` | `/webhooks/:id` | Update webhook: `url`, `events` (at least one), `headers`, `enabled` |
 | `DELETE` | `/webhooks/:id` | Delete webhook |
-| `POST` | `/webhooks/:id/test` | Send a test event |
+| `POST` | `/webhooks/:id/test` | Send a test event, as a delivery is sent: signed, through the same checks, and logged. Answers `{ success, message }` |
+
+`headers` maps header names to values a request can carry: a name of letters, digits and `-`, `_`, `.` and the like, and a value on one line in Latin-1 (no line breaks, no characters beyond `ÿ`). Anything else gets `400`, since every delivery with it would fail. A delivery logs the first 64 KB of the target's answer and reads no further.
 
 > **Removed:** the legacy global `/hooks` registry has been retired. Use the
 > organization-scoped `/webhooks` endpoints above — they sign every delivery with

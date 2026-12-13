@@ -154,4 +154,17 @@ describe('Queues on a real Redis (e2e, mock engine)', () => {
       });
     }
   });
+
+  it("a test from the dashboard is posted as a delivery is: signed with the webhook's secret, and logged", async () => {
+    const webhook = await prisma.webhook.findFirstOrThrow({ where: { profile: { workspace: { organizationId } } } });
+    received.length = 0;
+    const tested = await send('POST', `/webhooks/${webhook.id}/test`);
+    expect(tested.statusCode, tested.body).toBe(201);
+    expect(tested.json()).toEqual({ success: true, message: 'Test webhook delivered successfully' });
+    expect(received).toHaveLength(1);
+    expect(received[0].headers['x-multiwa-event']).toBe('test');
+    expect(received[0].headers['x-multiwa-signature']).toBe(`sha256=${createHmac('sha256', webhook.secret).update(received[0].body).digest('hex')}`);
+    const log = await prisma.webhookLog.findFirstOrThrow({ where: { webhookId: webhook.id, event: 'test' } });
+    expect([log.statusCode, log.success]).toEqual([200, true]);
+  });
 });

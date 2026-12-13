@@ -1,35 +1,38 @@
-// Webhooks: each gets a signing secret of its own when created. POST /webhooks/:id/test posts a test event, signed as
-// the worker signs a delivery, through the SSRF guard, logs the attempt, and says whether the target took it.
+// Webhooks: each gets a signing secret of its own when created, and a list is of one profile's. POST /webhooks/:id/test
+// makes the attempt a delivery makes (deliverWebhook, whose spec is webhook-delivery.spec.ts) and says whether the
+// target took it. A webhook's headers and events are ones a delivery can use.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createHmac } from 'node:crypto';
-import { NotFoundException } from '@nestjs/common';
+import { NotFoundException, type HttpException } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 
 vi.mock('@multiwa/database', () => ({
   prisma: {
-    webhook: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn(), delete: vi.fn() },
-    webhookLog: { create: vi.fn() },
+    webhook: { create: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn(), delete: vi.fn() },
   },
 }));
 vi.mock('@multiwa/engine-runtime', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@multiwa/engine-runtime')>()),
-  safeFetch: vi.fn(),
+  deliverWebhook: vi.fn(),
 }));
 
 import { prisma } from '@multiwa/database';
-import { safeFetch } from '@multiwa/engine-runtime';
+import { deliverWebhook } from '@multiwa/engine-runtime';
 import { WebhooksService } from './webhooks.service';
+import { CreateWebhookDto, UpdateWebhookDto, isHeaderMap } from './dto';
 
 const db = prisma as any;
-const fetchMock = vi.mocked(safeFetch);
+const deliver = vi.mocked(deliverWebhook);
 const svc = new WebhooksService();
 const WEBHOOK = { id: 'w1', profileId: 'p1', url: 'https://hooks.example.com/in', secret: 's3cret', headers: { 'X-Team': 'ops' }, enabled: true };
+const failure = (call: Promise<unknown>) => call.then(() => 'no failure', (e: HttpException) => [e.getStatus(), e.message]);
 
 beforeEach(() => {
-  for (const model of [db.webhook, db.webhookLog]) for (const fn of Object.values(model)) (fn as ReturnType<typeof vi.fn>).mockReset();
+  for (const fn of Object.values(db.webhook)) (fn as ReturnType<typeof vi.fn>).mockReset();
   db.webhook.findUnique.mockImplementation(({ where }: any) => Promise.resolve(where.id === 'w1' ? WEBHOOK : null));
   db.webhook.create.mockImplementation(({ data }: any) => Promise.resolve({ id: 'w2', ...data }));
-  db.webhookLog.create.mockResolvedValue({});
-  fetchMock.mockReset().mockResolvedValue(new Response('ok', { status: 200 }));
+  db.webhook.findMany.mockResolvedValue([]);
+  deliver.mockReset().mockResolvedValue({ statusCode: 200, success: true, response: 'ok' });
 });
 
 describe('WebhooksService', () => {
@@ -40,36 +43,51 @@ describe('WebhooksService', () => {
     expect(b.secret).not.toBe(a.secret);
   });
 
+  it("lists one profile's webhooks, and without a profile none: 403, not every organization's", async () => {
+    await svc.findAll('p1');
+    expect(db.webhook.findMany.mock.calls[0][0].where).toEqual({ profileId: 'p1' });
+    expect(await failure(svc.findAll(''))).toEqual([403, 'Missing profileId']);
+    expect(db.webhook.findMany).toHaveBeenCalledTimes(1);
+  });
+
   it('answers 404 for a webhook that does not exist, and changes nothing', async () => {
     await expect(svc.update('w9', { enabled: false } as any)).rejects.toThrow(NotFoundException);
     await expect(svc.delete('w9')).rejects.toThrow(NotFoundException);
     await expect(svc.testDelivery('w9')).rejects.toThrow(NotFoundException);
     expect(db.webhook.update).not.toHaveBeenCalled();
     expect(db.webhook.delete).not.toHaveBeenCalled();
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(deliver).not.toHaveBeenCalled();
   });
 
-  it('posts a test event signed with the secret, through the SSRF guard, refusing a redirect, and logs it', async () => {
+  it('tests a webhook with the attempt a delivery makes, of a test event', async () => {
     expect(await svc.testDelivery('w1')).toEqual({ success: true, message: 'Test webhook delivered successfully' });
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    const headers = init.headers as Record<string, string>;
-    const body = String(init.body);
-    expect(url).toBe(WEBHOOK.url);
-    expect(init).toMatchObject({ method: 'POST', redirect: 'error' });
-    expect(headers).toMatchObject({ 'Content-Type': 'application/json', 'X-MultiWA-Event': 'test', 'X-Team': 'ops' });
-    expect(headers['X-MultiWA-Signature']).toBe(`sha256=${createHmac('sha256', 's3cret').update(body).digest('hex')}`);
-    expect(JSON.parse(body)).toMatchObject({ event: 'test', profileId: 'p1', data: { test: true } });
-    expect(db.webhookLog.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ webhookId: 'w1', event: 'test', statusCode: 200, success: true, response: 'ok' }),
-    });
+    expect(deliver).toHaveBeenCalledWith(WEBHOOK, 'test', expect.objectContaining({ test: true }));
   });
 
-  it('says why a test was not taken: an answer that is not a 2xx, or a target refused', async () => {
-    fetchMock.mockResolvedValueOnce(new Response('nope', { status: 500 }));
+  it('says why a test was not taken: an answer that is not a 2xx, or no answer', async () => {
+    deliver.mockResolvedValueOnce({ statusCode: 500, success: false, response: 'nope' });
     expect(await svc.testDelivery('w1')).toEqual({ success: false, message: 'Webhook delivery failed: 500' });
-    expect(db.webhookLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({ statusCode: 500, success: false, response: 'nope' }) });
-
-    fetchMock.mockRejectedValueOnce(new Error('Webhook target address is not allowed'));
+    deliver.mockResolvedValueOnce({ statusCode: null, success: false, response: 'Webhook target address is not allowed', error: new Error() });
     expect(await svc.testDelivery('w1')).toEqual({ success: false, message: 'Webhook target address is not allowed' });
+  });
+});
+
+describe('a webhook as it is given', () => {
+  const errorsOf = async (cls: new () => object, body: object) => (await validate(plainToInstance(cls, body))).map((e) => e.property);
+  const NEW = { profileId: 'p1', url: 'https://hooks.example.com/in', events: ['message.received'] };
+
+  it('takes headers a delivery can send: a name, and text on one line', async () => {
+    expect(await errorsOf(CreateWebhookDto, { ...NEW, headers: { Authorization: 'Bearer abc', 'X-Team': 'ops é' } })).toEqual([]);
+    for (const headers of [{ 'Bad Name': 'x' }, { 'X-A': 'one\r\nX-B: two' }, { 'X-A': 42 }, { 'X-A': { nested: 'x' } }, { 'X-A': '日本' }, ['X-A']]) {
+      expect(await errorsOf(CreateWebhookDto, { ...NEW, headers })).toEqual(['headers']);
+      expect(await errorsOf(UpdateWebhookDto, { headers })).toEqual(['headers']);
+    }
+    expect(isHeaderMap(null)).toBe(false);
+  });
+
+  it('subscribes to at least one event, when the events are changed too', async () => {
+    expect(await errorsOf(UpdateWebhookDto, { events: [] })).toEqual(['events']);
+    expect(await errorsOf(UpdateWebhookDto, { enabled: false })).toEqual([]);
+    expect(await errorsOf(CreateWebhookDto, { ...NEW, events: [] })).toEqual(['events']);
   });
 });

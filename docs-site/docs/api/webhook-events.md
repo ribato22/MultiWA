@@ -266,6 +266,9 @@ exponential backoff (`delay: 30s`):
 Retry delays are approximate BullMQ exponential-backoff values. After 5 failed
 attempts the job enters the BullMQ failed state. Every attempt (success or failure)
 writes a `WebhookLog` row, so the rows for a webhook give the full delivery history.
+A row keeps the first 64 KB of the target's answer, and the attempt reads no more of it.
+A test from the dashboard (`POST /webhooks/:id/test`) is signed, sent and logged as a
+delivery is, as event `test`.
 
 > Payload logging: the worker honours `WEBHOOK_LOG_PAYLOAD_MAX_BYTES` (default 512;
 > `0` omits the payload; `-1` keeps it in full) to control how much of each event
