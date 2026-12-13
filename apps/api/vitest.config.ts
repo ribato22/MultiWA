@@ -38,7 +38,7 @@ export default defineConfig({
         'modules/api-keys/**': { lines: 88, statements: 88, functions: 62, branches: 93 },
         'modules/audit/**': { lines: 98, statements: 98, functions: 90, branches: 93 },
         'modules/auth/**': { lines: 82, statements: 82, functions: 68, branches: 85 },
-        'modules/automation/**': { lines: 74, statements: 74, functions: 28, branches: 78 },
+        'modules/automation/**': { lines: 98, statements: 98, functions: 95, branches: 94 },
         // Measured again with the specs of the keyword autoreplies and the controller: 99.22, 99.22, 100 (30 of 30), 97.5.
         'modules/autoreply/**': { lines: 97, statements: 97, functions: 96, branches: 96 },
         'modules/broadcast/**': { lines: 98, statements: 98, functions: 97, branches: 92 },
@@ -46,7 +46,7 @@ export default defineConfig({
         'modules/calls/**': { lines: 96, statements: 96, functions: 94, branches: 93 },
         // Measured again with the specs of the contact book and the controller: 99.3, 99.3, 100 (38 of 38), 91.3.
         'modules/contacts/**': { lines: 97, statements: 97, functions: 97, branches: 89 },
-        'modules/conversations/**': { lines: 76, statements: 76, functions: 32, branches: 88 },
+        'modules/conversations/**': { lines: 97, statements: 97, functions: 96, branches: 89 },
         'modules/customers/**': { lines: 98, statements: 98, functions: 97, branches: 95 },
         'modules/engine-commands/**': { lines: 78, statements: 78, functions: 56, branches: 93 },
         'modules/events/**': { lines: 87, statements: 87, functions: 84, branches: 91 },

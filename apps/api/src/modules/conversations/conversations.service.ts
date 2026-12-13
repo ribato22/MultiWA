@@ -375,9 +375,8 @@ export class ConversationsService {
     return { success: true };
   }
 
-  // Delete conversation and messages
+  // Delete a conversation: its messages go with it (ON DELETE CASCADE), in the same statement.
   async delete(id: string) {
-    await prisma.message.deleteMany({ where: { conversationId: id } });
     await prisma.conversation.delete({ where: { id } });
     return { success: true };
   }
@@ -387,13 +386,13 @@ export class ConversationsService {
     const where: any = { conversationId: id };
     
     if (options.before) {
-      const beforeMsg = await prisma.message.findUnique({
-        where: { id: options.before },
+      // A cursor that is not one of this chat's messages answered the newest page, as if there were none.
+      const beforeMsg = await prisma.message.findFirst({
+        where: { id: options.before, conversationId: id },
         select: { timestamp: true },
       });
-      if (beforeMsg) {
-        where.timestamp = { lt: beforeMsg.timestamp };
-      }
+      if (!beforeMsg) throw new BadRequestException('before must be the id of a message of this conversation');
+      where.timestamp = { lt: beforeMsg.timestamp };
     }
 
     const messages = await prisma.message.findMany({
@@ -406,33 +405,5 @@ export class ConversationsService {
     messages.reverse();
 
     return { messages, hasMore: messages.length === clampMessagePage(options.limit) };
-  }
-
-  // Get or create conversation
-  async getOrCreate(profileId: string, jid: string, name?: string) {
-    let conversation = await prisma.conversation.findFirst({
-      where: { profileId, jid },
-    });
-
-    if (!conversation) {
-      conversation = await prisma.conversation.create({
-        data: {
-          profileId,
-          jid,
-          name: name || jid.split('@')[0],
-          type: jid.includes('@g.us') ? 'group' : 'user',
-        },
-      });
-    }
-
-    return conversation;
-  }
-
-  // Increment unread count
-  async incrementUnread(id: string) {
-    await prisma.conversation.update({
-      where: { id },
-      data: { unreadCount: { increment: 1 }, lastMessageAt: new Date() },
-    });
   }
 }
