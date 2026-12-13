@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A conversation's messages page back from one of its own.** `GET /conversations/:id/messages?before=` took any message's id: the time of a message of another chat cut the page, and an id that was no message answered the newest page, as if there were no cursor. An id that is not one of the conversation's messages is now a `400`.
 - **A deleted account is gone.** `DELETE /accounts/:id` marks an account deleted, and the account still answered: it could be read, renamed, deleted again and given new profiles. Its routes now answer `403`, as for an id that never was. Its profiles stay in its workspace.
 - **A broadcast fills in `{{name}}` and `{{phone}}`.** The API's description of a broadcast's `message`, and the docs' example, promised template variables, and the text went out as written, `{{name}}` and all. Each recipient now gets its contact's name (else its WhatsApp name, else the number) and its number; any other `{{variable}}` is sent as it is.
 - **A broadcast image, video or document without text has no caption.** Its caption was the message itself as JSON, and the dashboard sent every such broadcast that way.

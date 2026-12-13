@@ -167,6 +167,25 @@ describe('Send path (e2e, mock engine)', () => {
     expect(await prisma.broadcast.findUniqueOrThrow({ where: { id: draft.json().id } })).toMatchObject({ status: 'draft', scheduledAt: null });
   });
 
+  // A cursor that was not one of the chat's messages was taken as one: its time cut the page.
+  it("a chat's messages page back from one of its own, and a message of another chat is a 400", async () => {
+    const chat = await prisma.conversation.findFirstOrThrow({ where: { profileId, jid: '6281234567000@s.whatsapp.net' } });
+    const elsewhere = await prisma.message.findFirstOrThrow({ where: { profileId, conversationId: { not: chat.id } } });
+    expect((await send('POST', '/messages/text', { profileId, to: '6281234567000', text: 'Pesan kedua' })).statusCode).toBe(201);
+    const page = await until(
+      () => send('GET', `/conversations/${chat.id}/messages`).then((res) => res.json()),
+      (p) => p.messages?.length === 2,
+    );
+    const [older, newer] = page.messages;
+    expect(newer.content).toEqual({ text: 'Pesan kedua' });
+    expect((await send('GET', `/conversations/${chat.id}/messages?before=${newer.id}`)).json()).toMatchObject({
+      messages: [{ id: older.id }],
+      hasMore: false,
+    });
+    const refused = await send('GET', `/conversations/${chat.id}/messages?before=${elsewhere.id}`);
+    expect([refused.statusCode, refused.json().message]).toEqual([400, 'before must be the id of a message of this conversation']);
+  });
+
   it('once the profile is disconnected, a send answers 409 and its row is failed', async () => {
     const disconnect = await send('POST', `/profiles/${profileId}/disconnect`);
     expect(disconnect.statusCode, disconnect.body).toBe(201);
