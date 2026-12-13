@@ -2,7 +2,7 @@
 // apps/api/src/modules/broadcast/dto/index.ts
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsNotEmpty, IsOptional, IsArray, IsEnum, ValidateNested, IsNumber } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsArray, IsIn, ValidateNested, IsNumber, IsDefined } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class BroadcastRecipients {
@@ -11,7 +11,8 @@ export class BroadcastRecipients {
     enum: ['tags', 'contacts', 'all'],
     description: 'How to select recipients'
   })
-  @IsEnum(['tags', 'contacts', 'all'])
+  // IsIn, not IsEnum: IsEnum reads its values from an enum object's names, and named none of a list's.
+  @IsIn(['tags', 'contacts', 'all'])
   type: 'tags' | 'contacts' | 'all';
 
   @ApiProperty({ 
@@ -60,14 +61,18 @@ export class CreateBroadcastDto {
   @IsNotEmpty()
   name: string;
 
-  @ApiProperty({ 
-    example: { type: 'text', text: 'Hello {{name}}! Check our promo: {{link}}' },
-    description: 'Message content (supports template variables)'
+  @ApiProperty({
+    example: { type: 'text', text: 'Hello {{name}}! Our promo ends on Friday.' },
+    description:
+      'The message: `{ "type": "text", "text": "..." }`, or an `image`, `video`, `audio` or `document` `type` with its `url`, a `text` ' +
+      "caption and a document's `filename`. `{{name}}` and `{{phone}}` in the text are filled in for each recipient: the contact's " +
+      'name (else its WhatsApp name, else the number) and the number. Any other `{{variable}}` is sent as it is.',
   })
   @IsNotEmpty()
   message: any;
 
   @ApiProperty({ type: BroadcastRecipients })
+  @IsDefined()
   @ValidateNested()
   @Type(() => BroadcastRecipients)
   recipients: BroadcastRecipients;
