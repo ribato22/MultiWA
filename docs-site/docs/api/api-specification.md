@@ -6,7 +6,7 @@ custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/07-api-speci
 
 # API Specification
 
-> The tables below follow the controllers in `apps/api/src/**/*.controller.ts`: `pnpm check:api-contract` fails when a route is missing from them. For interactive exploration, use Swagger UI at `<API base host>:<API port>/api/docs`.
+> The tables below follow the controllers in `apps/api/src/**/*.controller.ts`: `pnpm check:api-contract` fails when a route is missing from them. For interactive exploration, use Swagger UI at `<API base host>:<API port>/api/docs`. The same OpenAPI 3 document, for code generators and API tools, is published at [ribato22.github.io/MultiWA/docs/openapi.json](https://ribato22.github.io/MultiWA/docs/openapi.json): change its server to yours.
 
 ## 7.1 Overview
 
@@ -15,6 +15,7 @@ custom_edit_url: https://github.com/ribato22/MultiWA/edit/main/docs/07-api-speci
 | Base URL (Docker) | `http://localhost:3333/api/v1` |
 | Base URL (local dev) | `http://localhost:3000/api/v1` |
 | Swagger UI | `<API host>:<port>/api/docs` |
+| OpenAPI document | `<API host>:<port>/api/docs-json`, or [the published copy](https://ribato22.github.io/MultiWA/docs/openapi.json) of the latest `main` |
 | Global prefix | `api/v1` (from `app.setGlobalPrefix('api/v1')` in `apps/api/src/main.ts`) |
 | Format | JSON |
 | Auth | Bearer Token or `x-api-key` header |
