@@ -2,8 +2,34 @@
 // request/reply (waitUntilFinished) and fire-and-forget commands just enqueue.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { ServiceUnavailableException } from '@nestjs/common';
+import { GatewayTimeoutException, ServiceUnavailableException } from '@nestjs/common';
 import { AGENT_REJECT_TIMEOUT_MS } from '@multiwa/engine-runtime';
+
+const { clients, connections } = vi.hoisted(() => ({ clients: [] as any[], connections: [] as any[] }));
+vi.mock('bullmq', () => ({
+  QueueEvents: class {
+    waitUntilReady = vi.fn(async () => undefined);
+    close = vi.fn(async () => undefined);
+    constructor(
+      public name: string,
+      public opts: any,
+    ) {
+      clients.push(this);
+    }
+  },
+}));
+vi.mock('ioredis', () => ({
+  default: class {
+    quit = vi.fn(async () => 'OK');
+    constructor(
+      public url: string,
+      public opts: any,
+    ) {
+      connections.push(this);
+    }
+  },
+}));
+
 import { EngineCommandsService } from './engine-commands.service';
 
 function makeService(opts: { ready?: boolean; result?: any } = {}) {
@@ -52,6 +78,74 @@ describe('EngineCommandsService', () => {
       expect.objectContaining({ removeOnComplete: true }),
     );
     expect(s.waitUntilFinished).not.toHaveBeenCalled();
+  });
+
+  // BullMQ's words when the wait runs out, as the API reads them from QueueEvents.
+  const WAIT_RAN_OUT = 'Job wait get-status timed out before finishing, no finish notification arrived after 5000ms (id=get-status-p1-1)';
+
+  it('a command the worker does not finish in time is a 504, and the failure of one it ran is handed on as it is', async () => {
+    s.waitUntilFinished.mockRejectedValueOnce(new Error(WAIT_RAN_OUT));
+    const late = await s.svc.getEngineStatus('p1').catch((error: unknown) => error);
+    expect(late).toBeInstanceOf(GatewayTimeoutException);
+    expect((late as Error).message).toBe('WhatsApp did not answer in time');
+    const failure = new Error('Profile p1 not connected');
+    s.waitUntilFinished.mockRejectedValueOnce(failure);
+    await expect(s.svc.contactsSync('p1')).rejects.toBe(failure);
+  });
+
+  it('waits for each command as long as its operation may take', async () => {
+    await s.svc.connectProfile('p1');
+    await s.svc.disconnectProfile('p1');
+    await s.svc.getEngineStatus('p1');
+    await s.svc.groupOp('p1', 'getAll', {});
+    await s.svc.contactsSync('p1');
+    expect(s.queue.add.mock.calls.map((c) => c[0])).toEqual(['connect-profile', 'disconnect-profile', 'get-status', 'group-op', 'contacts-sync']);
+    expect(s.waitUntilFinished.mock.calls.map((c) => c[1])).toEqual([60_000, 15_000, 5_000, 45_000, 60_000]);
+  });
+
+  it('marking read and deleting for everyone are fire-and-forget too', async () => {
+    await s.svc.markRead('p1', '628@c.us', ['m1']);
+    await s.svc.deleteForEveryone('p1', '628@c.us', 'wa1');
+    expect(s.queue.add.mock.calls.map((c) => [c[0], c[1]])).toEqual([
+      ['mark-read', { profileId: 'p1', chatId: '628@c.us', messageIds: ['m1'] }],
+      ['delete-for-everyone', { profileId: 'p1', chatId: '628@c.us', messageId: 'wa1' }],
+    ]);
+    expect(s.waitUntilFinished).not.toHaveBeenCalled();
+  });
+
+  it('opens its client only when the worker hosts the engine, on REDIS_URL, and closes it on shutdown', async () => {
+    const before = process.env.ENGINE_HOST;
+    clients.length = 0;
+    connections.length = 0;
+    try {
+      process.env.ENGINE_HOST = 'api';
+      const inApi = new EngineCommandsService({} as any, { get: () => undefined } as any);
+      await inApi.onModuleInit();
+      await inApi.onModuleDestroy();
+      expect([clients.length, connections.length]).toEqual([0, 0]);
+      await expect(inApi.getEngineStatus('p1')).rejects.toBeInstanceOf(ServiceUnavailableException);
+
+      process.env.ENGINE_HOST = 'worker';
+      for (const url of ['redis://cache.example.com:6380', undefined]) {
+        await new EngineCommandsService({} as any, { get: (key: string) => (key === 'REDIS_URL' ? url : undefined) } as any).onModuleInit();
+      }
+      expect(connections.map((c) => [c.url, c.opts])).toEqual([
+        ['redis://cache.example.com:6380', { maxRetriesPerRequest: null }],
+        ['redis://localhost:6379', { maxRetriesPerRequest: null }],
+      ]);
+      expect(clients.map((c, i) => [c.name, c.opts.connection === connections[i], c.waitUntilReady.mock.calls.length])).toEqual([
+        ['engine-commands', true, 1],
+        ['engine-commands', true, 1],
+      ]);
+      const worker = new EngineCommandsService({} as any, { get: () => undefined } as any);
+      await worker.onModuleInit();
+      await worker.onModuleDestroy();
+      const [client, connection] = [clients[2], connections[2]];
+      expect([client.close.mock.calls.length, connection.quit.mock.calls.length]).toEqual([1, 1]);
+    } finally {
+      if (before === undefined) delete process.env.ENGINE_HOST;
+      else process.env.ENGINE_HOST = before;
+    }
   });
 
   it('throws ServiceUnavailable for result commands when the client is not ready', async () => {

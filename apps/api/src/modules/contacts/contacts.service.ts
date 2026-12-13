@@ -1,7 +1,7 @@
 // MultiWA Gateway - Contacts Service (Enhanced)
 // apps/api/src/modules/contacts/contacts.service.ts
 
-import { Injectable, NotFoundException, BadRequestException, ConflictException, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException, HttpException, Inject, forwardRef } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
 import { CreateContactDto, UpdateContactDto, ImportContactsDto, ImportCsvDto } from './dto';
 import { EngineManagerService } from '../profiles/engine-manager.service';
@@ -193,6 +193,7 @@ export class ContactsService {
         ...results,
       };
     } catch (error: any) {
+      if (error instanceof HttpException) throw error; // a worker that did not answer in time is a 504, not a 400
       throw new BadRequestException(`Failed to sync contacts: ${error.message}`);
     }
   }

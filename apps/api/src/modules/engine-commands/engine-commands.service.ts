@@ -8,6 +8,7 @@
 // See architecture/engine-worker-migration-sop.md.
 
 import {
+  GatewayTimeoutException,
   Inject,
   Injectable,
   Logger,
@@ -108,7 +109,15 @@ export class EngineCommandsService implements OnModuleInit, OnModuleDestroy {
       removeOnComplete: { age: 120, count: 1000 },
       removeOnFail: { age: 600, count: 1000 },
     });
-    return job.waitUntilFinished(this.queueEvents, timeoutMs) as Promise<T>;
+    try {
+      return (await job.waitUntilFinished(this.queueEvents, timeoutMs)) as T;
+    } catch (error) {
+      // BullMQ stopped waiting: the worker did not finish the command in time. Left as it was, it was a 500, or a 400.
+      if (String((error as Error)?.message).includes('timed out before finishing')) {
+        throw new GatewayTimeoutException('WhatsApp did not answer in time');
+      }
+      throw error; // the worker's own failure, which the caller maps
+    }
   }
 
   /**

@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A worker that does not answer is a `504`.** With `ENGINE_HOST=worker`, connecting a profile, disconnecting it, reading its status, and syncing its contacts answered a `500` when the worker did not answer in time, and the sync a `400` with BullMQ's message. They now answer `504`, as groups and calls already did.
 - **A scheduled message's content is one its type can send.** `POST /messages/schedule` stored any `content`: a text without its text, or an image, video, audio or document without its `url` or `base64`, failed when it fell due, and a text's object without its text went out as the object. Such content is now a `400`, and nothing is stored. The automation guide's scheduling example sent `text`, which is a `400`; it now sends `type` and `content`.
 - **An automation rule's trigger is one that runs.** `POST` and `PUT /automation` took any `triggerType`, and the API's own description offered `schedule` and `webhook`: rules that nothing would ever run. A trigger other than `keyword`, `regex`, `new_contact`, `message_type` or `all` (or `all`'s two older names) is now a `400`.
 - **An automation rule's numbers fit their columns.** `cooldownSecs`, `maxTriggersPerDay` and `priority` took any number. A fraction was cut to the whole number below without a word, one past 2147483647 was a `500`, and a negative daily cap kept the rule from ever running. Each must now be a whole number from `0`; anything else is a `400`.
