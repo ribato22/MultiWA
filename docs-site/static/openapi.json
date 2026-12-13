@@ -21483,7 +21483,8 @@
           "batchId": {
             "type": "string",
             "example": "batch_custom_123",
-            "description": "Custom batch ID (auto-generated if not provided)"
+            "description": "Custom batch ID (auto-generated if not provided)",
+            "maxLength": 100
           },
           "messages": {
             "description": "Array of messages to send (max 100 per request)",

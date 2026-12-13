@@ -478,12 +478,16 @@ model Broadcast {
   // an already-attempted recipient (prefers a missed send over a duplicate → anti-ban safe).
   resolvedRecipients Json?   // string[] snapshot of resolved phone numbers, set at start
   cursor      Int      @default(0) // next recipient index to send
+  // A batch of POST /bulk/send: its batch id, the caller's, one per profile. Its message is { messages: [...] }, one
+  // for each recipient. Null for a broadcast.
+  bulkBatch   String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   profile          Profile              @relation(fields: [profileId], references: [id], onDelete: Cascade)
   recipientResults BroadcastRecipient[]
 
+  @@unique([profileId, bulkBatch])
   @@map("broadcasts")
 }
 

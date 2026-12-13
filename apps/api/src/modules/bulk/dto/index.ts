@@ -15,7 +15,8 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   Min,
-  Max
+  Max,
+  MaxLength,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -112,9 +113,11 @@ export class SendBulkDto {
 
   @ApiPropertyOptional({ 
     example: 'batch_custom_123',
-    description: 'Custom batch ID (auto-generated if not provided)'
+    description: 'Custom batch ID (auto-generated if not provided)',
+    maxLength: 100,
   })
   @IsString()
+  @MaxLength(100)
   @IsOptional()
   batchId?: string;
 
