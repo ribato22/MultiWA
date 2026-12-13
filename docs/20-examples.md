@@ -258,7 +258,7 @@ Any condition takes `negate: true`: it must then not hold. The Flow Builder save
 | `send_contact` | `contactName`, `contactPhone` |
 | `add_tag`, `remove_tag` | `tags` |
 | `webhook` | `url`, `method` (default `POST`). The JSON body's `message` is the incoming message, as the [reply webhook](./12-automation.md#reply-webhook) gets it. The URL passes the webhooks' address check |
-| `assign_agent` | `assignedUserId` |
+| `assign_agent` | `assignedUserId`: an active owner, admin or member of the profile's organization. Anyone else fails the action and leaves the chat as it is. |
 | `ai_reply` | `systemPrompt`; `model`, an OpenAI model instead of the server's default |
 | `delay` | `seconds` |
 | `stop_processing` | none: the rules after this one do not run |

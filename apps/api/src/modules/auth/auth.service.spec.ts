@@ -10,7 +10,12 @@ import { createHash, pbkdf2Sync } from 'node:crypto';
 // The cost the service asks for is checked in changePassword below.
 vi.mock('bcrypt', async (importOriginal) => {
   const actual = await importOriginal<typeof import('bcrypt')>();
-  return { ...actual, hash: vi.fn((data: string, rounds: number) => actual.hash(data, Math.min(rounds, 4))) };
+  return {
+    ...actual,
+    hash: vi.fn((data: string, rounds: number) => actual.hash(data, Math.min(rounds, 4))),
+    // The cost-12 hash a sign-in with an unknown email is checked against: false at once, not after a real compare.
+    compare: vi.fn((data: string, hash: string) => (hash.startsWith('$2b$12$') ? Promise.resolve(false) : actual.compare(data, hash))),
+  };
 });
 
 // Mock Prisma — factory creates fresh mock functions
@@ -241,6 +246,18 @@ describe('AuthService', () => {
       await expect(
         authService.login({ email: 'wrong@test.com', password: 'password123' }),
       ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('checks the password of an unknown email at the cost of a real one, so its answer is no quicker', async () => {
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(null);
+      vi.mocked(bcrypt.compare).mockClear();
+
+      await expect(authService.login({ email: 'nobody@test.com', password: 'password123' })).rejects.toThrow('Invalid credentials');
+
+      expect(bcrypt.compare).toHaveBeenCalledTimes(1);
+      const [password, hash] = vi.mocked(bcrypt.compare).mock.calls[0] as unknown as [string, string];
+      expect(password).toBe('password123');
+      expect(bcrypt.getRounds(hash)).toBe(12); // hashPassword's cost
     });
 
     it('should throw UnauthorizedException for wrong password', async () => {

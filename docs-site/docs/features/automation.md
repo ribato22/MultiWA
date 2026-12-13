@@ -96,7 +96,7 @@ MultiWA posts each message no rule answered to the URL:
 }
 ```
 
-Answer `200` with `{ "reply": "Open until 9." }` to send that text to the contact. With no `reply`, or an empty one, the message goes on to the AI hook. The answer must come within 10 seconds. The URL passes the webhooks' address check (no private or cloud metadata address unless [`WEBHOOK_ALLOW_PRIVATE_TARGETS`](<../operations/configuration-reference.md#webhook_allow_private_targets>) is `true`), and a redirect is refused.
+Answer `200` with `{ "reply": "Open until 9." }` to send that text to the contact. With no `reply`, or an empty one, the message goes on to the AI hook. The answer must come within 10 seconds and be no larger than 1 MB. The URL passes the webhooks' address check (no private or cloud metadata address unless [`WEBHOOK_ALLOW_PRIVATE_TARGETS`](<../operations/configuration-reference.md#webhook_allow_private_targets>) is `true`), and a redirect is refused.
 
 The request is not signed. For your endpoint to know a request comes from MultiWA, put a secret in the URL's query string: only owners and admins read the URL back.
 
