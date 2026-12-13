@@ -216,7 +216,7 @@ Makes the API read-only, for a public demo. With `true` (in any case), every `PO
 ### `PLUGINS_DIR`
 **Optional** | Path | Default: `plugins` in the API's working directory (`/app/apps/api/plugins` in the Docker image, not on a volume)
 
-Where the API loads plugins from when it starts. Each subdirectory with an entry file (the `main` of its `package.json`, else `index.ts`, `index.js` or `index.mjs`) is imported into the API process; a plugin that exports no `name` or no `events` list is skipped. A missing directory is created. A plugin runs inside the API with all of its access, so load only code you trust. `plugins/example-logger` in the repository is an example.
+Where the API loads plugins from when it starts. Each subdirectory with an entry file (the `main` of its `package.json`, else `index.ts`, `index.js` or `index.mjs`) is imported into the API process; a plugin is skipped when it exports no `name`, when its `events` is not a list of event names, or when a plugin loaded before it has the same `name`. A missing directory is created. A plugin runs inside the API with all of its access, so load only code you trust. `plugins/example-logger` in the repository is an example.
 
 ---
 
