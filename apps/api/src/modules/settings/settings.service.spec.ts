@@ -119,6 +119,23 @@ describe('SettingsService, the forms', () => {
     expect((await service.getStorageConfig()).s3AccessKey).toBe('AKSAVED');
   });
 
+  it('take what the saved SMTP config leaves out from the environment', async () => {
+    vi.stubEnv('SMTP_HOST', 'smtp.env.example.com');
+    vi.stubEnv('SMTP_PASS', 'pass-env');
+    SAVED_SMTP = { port: 2525, userEnc: SAVED_SMTP.userEnc };
+    expect(await service.getSmtpConfig()).toMatchObject({ host: 'smtp.env.example.com', port: 2525, user: 'bot@example.com', pass: 'pass-env' });
+
+    vi.stubEnv('SMTP_PASS', '');
+    expect((await service.getSmtpConfigMasked()).pass).toBeUndefined();
+  });
+
+  it('keep the saved SMTP user and password when a save leaves them out', async () => {
+    await service.updateSmtpConfig({ host: 'smtp.example.com', port: 2525 });
+    expect(stored('smtp')).toEqual({
+      host: 'smtp.example.com', port: 2525, from: undefined, secure: false, userEnc: SAVED_SMTP.userEnc, passEnc: SAVED_SMTP.passEnc,
+    });
+  });
+
   describe('the S3 test', () => {
     it("tests the form's endpoint and bucket, with the saved keys where the form left them masked", async () => {
       const result = await service.testStorageConnection({
@@ -198,6 +215,14 @@ describe('SettingsService, the forms', () => {
         success: true, message: 'SMTP connected and test email sent to owner@example.com',
       });
       expect(smtp.sendMail).toHaveBeenCalledWith(expect.objectContaining({ from: 'bot@example.com', to: 'owner@example.com', subject: '✅ MultiWA SMTP Test' }));
+    });
+
+    it('sends from the user when no from address is saved', async () => {
+      vi.stubEnv('SMTP_FROM', '');
+      vi.stubEnv('SMTP_USER', '');
+      SAVED_SMTP = { ...SAVED_SMTP, from: undefined };
+      await service.testSmtpConnection(undefined, { sendTestTo: 'owner@example.com' });
+      expect(smtp.sendMail).toHaveBeenCalledWith(expect.objectContaining({ from: 'bot@example.com' }));
     });
 
     it('a config with no password fails without a call; a server that refuses: the reason', async () => {

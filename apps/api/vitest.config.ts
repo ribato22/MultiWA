@@ -70,8 +70,9 @@ export default defineConfig({
         // Measured again with the specs of the controller, connect/disconnect/status in both engine hosts and the sending
         // settings: 99.41, 99.41, 100 (33 of 33), 98.39.
         'modules/profiles/**': { lines: 97, statements: 97, functions: 96, branches: 96 },
-        // Measured again with the specs of the S3 and SMTP forms and the controller: 97.66, 97.66, 100 (21 of 21), 82.47.
-        'modules/settings/**': { lines: 96, statements: 96, functions: 95, branches: 80 },
+        // Measured again with the specs of the S3 and SMTP forms, the controller and what the saved SMTP config takes from
+        // the environment: 98.33, 98.33, 100 (21 of 21), 88.35.
+        'modules/settings/**': { lines: 96, statements: 96, functions: 95, branches: 86 },
         'modules/statistics/**': { lines: 98, statements: 98, functions: 95, branches: 97 },
         'modules/templates/**': { lines: 98, statements: 98, functions: 95, branches: 97 },
         'modules/uploads/**': { lines: 96, statements: 96, functions: 93, branches: 93 },
