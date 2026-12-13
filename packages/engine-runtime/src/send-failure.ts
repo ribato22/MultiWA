@@ -9,7 +9,8 @@ export interface SendFailure {
   /**
    * A send-gate code (SEND_GATE_REJECTIONS: DAILY_LIMIT_REACHED, COLD_DAILY_LIMIT_REACHED, COLD_CIRCUIT_OPEN,
    * REPEAT_SUPPRESSED, SEND_TIMEOUT), MEDIA_URL_REFUSED or MEDIA_URL_UNAVAILABLE, PROFILE_DISCONNECTED, ACK_ERROR
-   * (WhatsApp failed it after the send), INVALID_REQUEST, or ENGINE_ERROR (the engine refused or threw).
+   * (WhatsApp failed it after the send), INVALID_REQUEST, ENGINE_ERROR (the engine refused or threw), or SEND_INTERRUPTED
+   * (a queued send whose server stopped during the send).
    */
   code: string;
   /** What happened, in words; at most 500 characters. */
@@ -25,6 +26,7 @@ const REASONS: Record<string, string> = {
   PROFILE_DISCONNECTED: 'The profile is not connected',
   ACK_ERROR: 'WhatsApp reported that the message failed',
   ENGINE_ERROR: 'The WhatsApp engine did not send it',
+  SEND_INTERRUPTED: 'The server stopped during the send; it may have gone out, so it was not sent again',
 };
 
 const MAX_REASON = 500;

@@ -7,7 +7,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { HttpException, HttpStatus } from '@nestjs/common';
 
 vi.mock('@multiwa/database', () => ({
-  prisma: { message: { update: vi.fn(), findUnique: vi.fn() }, $executeRaw: vi.fn() },
+  // updateMany: the claim, queued to pending, before the engine call
+  prisma: { message: { update: vi.fn(), updateMany: vi.fn().mockResolvedValue({ count: 1 }), findUnique: vi.fn() }, $executeRaw: vi.fn() },
 }));
 
 // Stub the engine-manager module so importing MessagesService does not pull in
