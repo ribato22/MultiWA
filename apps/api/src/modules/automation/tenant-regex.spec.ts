@@ -1,7 +1,7 @@
 // A tenant's pattern runs on every inbound message, in the process that hosts every WhatsApp session: one that
 // backtracks for very long (ReDoS) is refused when it is saved, and matches nothing when it was saved before.
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { BadRequestException } from '@nestjs/common';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { BadRequestException, Logger } from '@nestjs/common';
 
 vi.mock('@multiwa/database', () => ({
   prisma: {
@@ -13,7 +13,7 @@ vi.mock('../profiles/engine-manager.service', () => ({ EngineManagerService: cla
 vi.mock('../messages/messages.service', () => ({ MessagesService: class {} }));
 
 import { prisma } from '@multiwa/database';
-import { MAX_TENANT_PATTERN, MAX_TENANT_REGEX_INPUT, testTenantRegex, unsafePatternReason } from '@multiwa/engine-runtime';
+import { MAX_TENANT_PATTERN, MAX_TENANT_REGEX_INPUT, matchTenantRegex, testTenantRegex, unsafePatternReason } from '@multiwa/engine-runtime';
 import { AutomationService } from './automation.service';
 import { BulkService } from '../bulk/bulk.service';
 
@@ -49,6 +49,43 @@ describe('testTenantRegex', () => {
     expect(testTenantRegex('promo', 'gi', 'PROMO today')).toBe(true);
     expect(testTenantRegex('promo', 'gi', 'PROMO today')).toBe(true);
     expect(testTenantRegex('x$', 'i', 'a'.repeat(MAX_TENANT_REGEX_INPUT) + 'x')).toBe(false);
+  });
+});
+
+// No repetition inside a repetition, so safe-regex2 lets it through; but a digit matches both branches, so failing on
+// n digits tries 2^n ways. Each test uses a pattern of its own: a pattern's stops are counted per process.
+const SLOW_TEXT = '1'.repeat(30) + '!';
+
+describe('a pattern safe-regex2 lets through, but that backtracks', () => {
+  let warn: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => warn.mockRestore());
+
+  it('is saved, and stopped on a message at the timeout', () => {
+    const slow = '^(\\w|\\d)*$';
+    expect(unsafePatternReason(slow)).toBeNull();
+
+    const started = Date.now();
+    expect(testTenantRegex(slow, 'i', SLOW_TEXT)).toBe(false);
+    expect(Date.now() - started).toBeLessThan(1_000); // run to the end, this text takes seconds
+    expect(testTenantRegex(slow, 'i', '123')).toBe(true); // stopped once: it still runs
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('ran past 50 ms and was stopped (1 of 3)'));
+  });
+
+  it('matches nothing once it was stopped three times, and the log says so', () => {
+    const slow = '^(\\d|\\w)*$';
+    expect(matchTenantRegex(slow, 'i', SLOW_TEXT)).toBe('timeout');
+    expect(matchTenantRegex(slow, 'i', SLOW_TEXT)).toBe('timeout');
+    expect(matchTenantRegex(slow, 'i', SLOW_TEXT)).toBe('timeout');
+
+    expect(matchTenantRegex(slow, 'i', '123')).toBeNull();
+    expect(warn).toHaveBeenLastCalledWith(expect.stringContaining('(3 of 3: it now matches nothing until a restart)'));
+  });
+
+  it('gives its match and groups when it does not run long', () => {
+    expect(matchTenantRegex('^order (?<item>\\w+)', 'i', 'Order rice')).toMatchObject({ 0: 'Order rice', groups: { item: 'rice' } });
   });
 });
 

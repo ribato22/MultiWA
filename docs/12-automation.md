@@ -143,7 +143,7 @@ Saving turns the drawing into automation rules. The Action and Delay nodes that 
 
 Saving again updates the rules an earlier save made, keeps whether each is on, and deletes the ones the drawing no longer has. The drawing, and which rules it saved, are kept in your browser only, for each number. Rules saved by an earlier version of the Flow Builder are not tracked, so a save adds new rules next to them: delete the old ones on the Automation page.
 
-A **regex** trigger (`triggerType: "regex"`, `triggerConfig: { "pattern": "…", "flags": "i" }`) runs on every incoming message. So that one pattern cannot stall every WhatsApp session of the server, the API refuses one that is longer than 200 characters or repeats a repetition, such as `(a+)+` or `(\w+\s?)+`, with `400` and the reason. Only the first 4,096 characters of a message are tested, and the `g` and `y` flags are ignored. A pattern saved before this check matches nothing until it is changed.
+A **regex** trigger (`triggerType: "regex"`, `triggerConfig: { "pattern": "…", "flags": "i" }`) runs on every incoming message. So that one pattern cannot stall every WhatsApp session of the server, the API refuses one that is longer than 200 characters or repeats a repetition, such as `(a+)+` or `(\w+\s?)+`, with `400` and the reason. Only the first 4,096 characters of a message are tested, and the `g` and `y` flags are ignored. A pattern saved before this check matches nothing until it is changed. The check cannot find every slow pattern: `^(\w|\d)*$` passes it, and backtracks for minutes on 30 digits. So a pattern also runs for at most 50 ms on a message. One that runs longer is stopped and logged, and after three stops it matches nothing until the server restarts.
 
 ### Example Flow
 
@@ -197,7 +197,7 @@ POST   /api/v1/automation/reorder
 { "profileId": "profile-123", "order": ["rule-id-1", "rule-id-2"] }
 ```
 
-The test answers `matches`, `matchDetails` and the actions that would run. It checks no condition and sends nothing. The triggers, conditions and actions, with their fields, are listed in [20 - Examples](./20-examples.md#triggers-conditions-and-actions).
+The test answers `matches`, `matchDetails` and the actions that would run. It checks no condition and sends nothing. A regex that runs past 50 ms on the text answers an `error` instead. The triggers, conditions and actions, with their fields, are listed in [20 - Examples](./20-examples.md#triggers-conditions-and-actions).
 
 ---
 
