@@ -44,12 +44,14 @@ function settings(s: Record<string, unknown>, assignedUserId: string | null = nu
 }
 const both = { replyWebhook: { url: HOOK, enabled: true }, aiHook: { enabled: true, prompt: 'Be brief.', model: 'gpt-4o' } };
 const run = (message: BotMessage = MESSAGE) => botReply(message, { sendText, aiReply });
+/** The webhook's answer: an object as JSON, a string as it is. */
+const answer = (body: unknown, status = 200) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
 
 beforeEach(() => {
   delete process.env.WEBHOOK_ALLOW_PRIVATE_TARGETS;
   vi.mocked(prisma.profile.findUnique).mockReset();
   vi.mocked(prisma.conversation.findUnique).mockReset();
-  fetchMock.mockReset().mockResolvedValue({ ok: true, status: 200, json: async () => ({ reply: 'Open until 9.' }) });
+  fetchMock.mockReset().mockImplementation(async () => answer({ reply: 'Open until 9.' }));
   vi.stubGlobal('fetch', fetchMock);
   sendText.mockReset().mockResolvedValue({ success: true, status: 'sent' });
   aiReply.mockReset().mockResolvedValue(AI_SENT);
@@ -72,9 +74,12 @@ describe("the profile's bot", () => {
     expect(answered(results)).toBe(true);
   });
 
-  it('leaves a message the webhook had no reply for to the AI hook, with its prompt and model', async () => {
+  it.each([
+    ['an empty reply', { reply: '  ' }],
+    ['an answer that is not JSON', 'Thanks!'],
+  ])('leaves a message the webhook had %s for to the AI hook, with its prompt and model', async (_label, body) => {
     settings(both);
-    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ reply: '  ' }) });
+    fetchMock.mockImplementation(async () => answer(body));
 
     expect(await run()).toEqual(AI_SENT);
     expect(sendText).not.toHaveBeenCalled();
@@ -82,7 +87,7 @@ describe("the profile's bot", () => {
   });
 
   it.each([
-    ['answers 500', () => fetchMock.mockResolvedValue({ ok: false, status: 500, json: async () => ({ reply: 'x' }) }), 'The reply webhook answered 500'],
+    ['answers 500', () => fetchMock.mockImplementation(async () => answer({ reply: 'x' }, 500)), 'The reply webhook answered 500'],
     ['times out', () => fetchMock.mockRejectedValue(new Error('The operation was aborted due to timeout')), 'The operation was aborted due to timeout'],
     ['reply is not sent', () => sendText.mockResolvedValue({ success: false, error: 'Client not ready' }), 'Client not ready'],
     ['reply send throws', () => sendText.mockRejectedValue(new Error('Profile is not connected')), 'Profile is not connected'],
@@ -91,6 +96,26 @@ describe("the profile's bot", () => {
     arrange();
 
     expect(await run()).toEqual([{ action: 'webhook_reply', success: false, error }, ...AI_SENT]);
+  });
+
+  it('stops reading an answer past 1 MB, and leaves the message to the AI hook', async () => {
+    settings(both);
+    const encode = (text: string) => new TextEncoder().encode(text);
+    const chunk = encode('x'.repeat(64 * 1024));
+    let pulled = 0; // 64 KB chunks the webhook was asked for: 32 make 2 MB
+    const body = new ReadableStream<Uint8Array>({
+      start: (c) => c.enqueue(encode('{"reply":"')),
+      pull: (c) => {
+        if (++pulled <= 32) return c.enqueue(chunk);
+        c.enqueue(encode('"}'));
+        c.close();
+      },
+    });
+    fetchMock.mockImplementation(async () => new Response(body, { status: 200 }));
+
+    expect(await run()).toEqual([{ action: 'webhook_reply', success: false, error: 'The reply webhook answered more than 1 MB' }, ...AI_SENT]);
+    expect(sendText).not.toHaveBeenCalled();
+    expect(pulled).toBeLessThanOrEqual(18);
   });
 
   it('never fetches a webhook on a blocked address', async () => {

@@ -396,9 +396,22 @@ export class RuleEngine {
 
       case 'assign_agent': {
         if (!action.assignedUserId) return { action: 'assign_agent', success: false, error: 'No assignedUserId provided' };
+        // Who may hold the chat, as apps/api's assignableUser checks a person's assignment: an active owner, admin or
+        // member of the profile's organization. The rule keeps the id it was saved with, which may be anyone's.
+        const agent = await prisma.user.findFirst({
+          where: {
+            id: action.assignedUserId,
+            isActive: true,
+            role: { in: ['owner', 'admin', 'member'] },
+            organization: { workspaces: { some: { profiles: { some: { id: message.profileId } } } } },
+          },
+          select: { name: true },
+        });
+        if (!agent) {
+          return { action: 'assign_agent', success: false, error: 'assignedUserId is not an active owner, admin or member of this organization' };
+        }
         await prisma.conversation.update({ where: { id: message.conversationId }, data: { assignedUserId: action.assignedUserId } });
-        const agent = await prisma.user.findUnique({ where: { id: action.assignedUserId }, select: { name: true } });
-        return { action: 'assign_agent', success: true, data: { assignedUserId: action.assignedUserId, agentName: agent?.name || 'Unknown' } };
+        return { action: 'assign_agent', success: true, data: { assignedUserId: action.assignedUserId, agentName: agent.name } };
       }
 
       case 'ai_reply': {

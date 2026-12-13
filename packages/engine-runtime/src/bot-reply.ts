@@ -6,6 +6,7 @@
 // an assignee: there a person answers. The AI hook answers text only, with the server's OpenAI key; a profile sets
 // its prompt and model. Both rule engines (apps/api and apps/worker) call botReply after their rules.
 import { prisma } from '@multiwa/database';
+import { readCapped } from './outbound-media';
 import { safeFetch } from './webhook-safety';
 import type { IncomingMessage, InboundAutomationResult } from './inbound-message';
 
@@ -30,6 +31,9 @@ export const REPLY_WEBHOOK_TIMEOUT_MS = 10_000;
 
 /** WhatsApp's longest text message. */
 const MAX_TEXT = 65_536;
+
+/** The most of the webhook's answer that is read: a reply of MAX_TEXT characters fits in any encoding. */
+const MAX_ANSWER_BYTES = 1024 * 1024;
 
 const field = (settings: unknown, key: string): Record<string, unknown> | null => {
   const value = settings && typeof settings === 'object' ? (settings as Record<string, unknown>)[key] : null;
@@ -107,8 +111,18 @@ async function webhookReply(
       redirect: 'error',
       signal: AbortSignal.timeout(REPLY_WEBHOOK_TIMEOUT_MS),
     });
-    if (!res.ok) return failed(`The reply webhook answered ${res.status}`);
-    const body: unknown = await res.json().catch(() => null);
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => undefined);
+      return failed(`The reply webhook answered ${res.status}`);
+    }
+    const raw = await readCapped(res, MAX_ANSWER_BYTES);
+    if (!raw) return failed('The reply webhook answered more than 1 MB');
+    let body: unknown = null;
+    try {
+      body = JSON.parse(raw.toString('utf8'));
+    } catch {
+      // Not JSON: no reply.
+    }
     const reply = body && typeof body === 'object' ? (body as { reply?: unknown }).reply : undefined;
     if (typeof reply !== 'string' || !reply.trim()) return null;
     const text = reply.slice(0, MAX_TEXT);

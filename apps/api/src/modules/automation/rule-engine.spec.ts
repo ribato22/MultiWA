@@ -20,7 +20,7 @@ vi.mock('@multiwa/database', () => ({
     message: { findMany: vi.fn() },
     profile: { findUnique: vi.fn() },
     conversation: { findUnique: vi.fn(), update: vi.fn() },
-    user: { findUnique: vi.fn() },
+    user: { findFirst: vi.fn() },
   },
 }));
 
@@ -73,7 +73,7 @@ beforeEach(() => {
   sendPresenceUpdate.mockReset().mockResolvedValue(undefined);
   vi.mocked(prisma.contact.update).mockReset().mockResolvedValue({} as any);
   vi.mocked(prisma.conversation.update).mockReset().mockResolvedValue({} as any);
-  vi.mocked(prisma.user.findUnique).mockReset().mockResolvedValue({ name: 'Rina' } as any);
+  vi.mocked(prisma.user.findFirst).mockReset().mockResolvedValue({ name: 'Rina' } as any);
   vi.mocked(prisma.message.findMany).mockReset().mockResolvedValue([]);
   fetchMock.mockReset().mockResolvedValue({ ok: true, status: 200, body: null });
   vi.stubGlobal('fetch', fetchMock);
@@ -358,6 +358,24 @@ describe('the actions', () => {
     });
     expect(prisma.conversation.update).toHaveBeenCalledWith({ where: { id: 'c1' }, data: { assignedUserId: 'u1' } });
     expect(await run({ type: 'assign_agent' })).toMatchObject({ success: false });
+  });
+
+  it("assigns the chat only to an active owner, admin or member of the profile's organization", async () => {
+    vi.mocked(prisma.user.findFirst).mockResolvedValue(null); // another organization's user, a viewer, or deactivated
+
+    expect(await run({ type: 'assign_agent', assignedUserId: 'u-other-org' })).toEqual({
+      action: 'assign_agent', success: false, error: 'assignedUserId is not an active owner, admin or member of this organization',
+    });
+    expect(prisma.conversation.update).not.toHaveBeenCalled();
+    expect(prisma.user.findFirst).toHaveBeenCalledWith({
+      where: {
+        id: 'u-other-org',
+        isActive: true,
+        role: { in: ['owner', 'admin', 'member'] },
+        organization: { workspaces: { some: { profiles: { some: { id: 'p1' } } } } },
+      },
+      select: { name: true },
+    });
   });
 
   it("ai_reply answers with the conversation so far and the contact's name, and fails without a key or an answer", async () => {
