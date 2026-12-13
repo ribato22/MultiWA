@@ -24,6 +24,13 @@ export interface SmtpConfig {
   secure?: boolean;
 }
 
+/** A secret the form left as the GET shows it (masked), or empty: the saved one. */
+const typedOr = (typed: string | undefined, saved: string | undefined) => (typed && !typed.includes('••••') ? typed : saved);
+
+/** The fields a form sent; a field it left out keeps the saved value. */
+const sent = <T extends object>(form: T): Partial<T> =>
+  Object.fromEntries(Object.entries(form).filter(([, value]) => value !== undefined)) as Partial<T>;
+
 @Injectable()
 export class SettingsService {
   private readonly logger = new Logger(SettingsService.name);
@@ -138,14 +145,18 @@ export class SettingsService {
   }
 
   /**
-   * Test S3 connection with given or saved config.
+   * Test S3 connection with the form's config, or the saved one. A secret the form left masked is the saved one, and a
+   * field it left out too, so the test is of what saving the form would store.
    * Optionally auto-creates the bucket if it does not exist.
    */
   async testStorageConnection(
-    config?: StorageConfig,
+    form?: StorageConfig,
     options?: { createBucketIfMissing?: boolean },
   ): Promise<{ success: boolean; message: string; bucketMissing?: boolean; bucketCreated?: boolean }> {
-    const testConfig = config || await this.getStorageConfig();
+    const saved = await this.getStorageConfig();
+    const testConfig: StorageConfig = form
+      ? { ...saved, ...sent(form), s3AccessKey: typedOr(form.s3AccessKey, saved.s3AccessKey), s3SecretKey: typedOr(form.s3SecretKey, saved.s3SecretKey) }
+      : saved;
 
     if (testConfig.type !== 's3') {
       return { success: true, message: 'Local storage is always available' };
@@ -280,14 +291,18 @@ export class SettingsService {
   }
 
   /**
-   * Test SMTP connection with given or saved config.
+   * Test SMTP connection with the form's config, or the saved one. A password the form left masked is the saved one,
+   * and a field it left out too, so the test is of what saving the form would store.
    * Optionally sends a test email.
    */
   async testSmtpConnection(
-    config?: SmtpConfig,
+    form?: SmtpConfig,
     options?: { sendTestTo?: string },
   ): Promise<{ success: boolean; message: string }> {
-    const testConfig = config || await this.getSmtpConfig();
+    const saved = await this.getSmtpConfig();
+    const testConfig: SmtpConfig = form
+      ? { ...saved, ...sent(form), user: typedOr(form.user, saved.user), pass: typedOr(form.pass, saved.pass) }
+      : saved;
 
     if (!testConfig.host || !testConfig.user || !testConfig.pass) {
       return { success: false, message: 'Missing required SMTP configuration (host, user, password)' };
