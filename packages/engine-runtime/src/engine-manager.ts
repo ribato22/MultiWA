@@ -27,6 +27,9 @@ import { sessionsDir } from './sessions-dir';
 import { NotificationType } from './notification-type';
 import { InternalEngineEvents, type CallEngineSignalPayload, type EngineLostPayload } from './internal-engine-events';
 
+/** A QR to scan as a PNG data URL, for an <img>. */
+const qrImage = (qr: string) => QRCode.toDataURL(qr, { width: 256, margin: 2, color: { dark: '#000000', light: '#ffffff' } });
+
 interface EngineInstance {
   engine: IWhatsAppEngine;
   profileId: string;
@@ -813,11 +816,7 @@ export abstract class EngineManager {
         
         try {
           // Convert QR string to data URL for frontend <img> display
-          const qrDataUrl = await QRCode.toDataURL(qr, {
-            width: 256,
-            margin: 2,
-            color: { dark: '#000000', light: '#ffffff' },
-          });
+          const qrDataUrl = await qrImage(qr);
           
           // Emit QR data URL to WebSocket clients
           this.realtime.emitQrUpdate(profileId, qrDataUrl);
@@ -1258,6 +1257,17 @@ export abstract class EngineManager {
       rejectCall: (waCallId) => withTimeout(engine.rejectCall(waCallId), AGENT_REJECT_TIMEOUT_MS, 'ENGINE_TIMEOUT: reject'),
     });
     return toCallPayload(row);
+  }
+
+  /**
+   * The QR a profile's engine waits to have scanned, as a PNG data URL (the qr:update event's), or null: no engine, one
+   * already connected, or no QR yet.
+   */
+  async getQrImage(profileId: string): Promise<string | null> {
+    const instance = this.engines.get(profileId);
+    if (!instance || instance.status === 'connected') return null;
+    const qr = await instance.engine.getQRCode();
+    return qr ? qrImage(qr) : null;
   }
 
   /**

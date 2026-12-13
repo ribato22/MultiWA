@@ -60,6 +60,12 @@ describe('EngineCommandsService', () => {
     expect(result).toEqual({ status: 'connecting' });
   });
 
+  it('getQrImage asks the worker for the QR (get-qr), as briefly as the status', async () => {
+    await s.svc.getQrImage('p1');
+    expect(s.queue.add).toHaveBeenCalledWith('get-qr', { profileId: 'p1' }, expect.objectContaining({ attempts: 1 }));
+    expect(s.waitUntilFinished).toHaveBeenCalledWith(expect.anything(), 5_000);
+  });
+
   it('groupOp passes op + params and awaits result', async () => {
     await s.svc.groupOp('p1', 'create', { name: 'G', participants: ['628'] });
     expect(s.queue.add).toHaveBeenCalledWith(

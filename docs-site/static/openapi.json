@@ -2575,6 +2575,7 @@
     },
     "/api/v1/accounts/{accountId}/profiles/{profileId}/qr": {
       "get": {
+        "description": "`qr` is the QR to scan while the profile waits for one (after Connect), as a PNG data URL; `null` before it comes, once the profile is connected, and when no connection is running. `status` is the profile's. The QR also arrives over the WebSocket as `qr:update`, as each new one is issued.",
         "operationId": "AccountsController_getQr",
         "parameters": [
           {

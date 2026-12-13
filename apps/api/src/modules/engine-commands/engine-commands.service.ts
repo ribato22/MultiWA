@@ -73,6 +73,9 @@ export class EngineCommandsService implements OnModuleInit, OnModuleDestroy {
   getEngineStatus(profileId: string) {
     return this.request('get-status', { profileId }, TIMEOUTS.status);
   }
+  getQrImage(profileId: string) {
+    return this.request<string | null>('get-qr', { profileId }, TIMEOUTS.status);
+  }
   groupOp(profileId: string, op: string, params: any) {
     return this.request('group-op', { profileId, op, params }, TIMEOUTS.group);
   }

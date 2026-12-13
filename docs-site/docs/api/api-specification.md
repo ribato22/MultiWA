@@ -167,7 +167,7 @@ Every role reads, except the QR route, which is for owners and admins and also n
 | `DELETE` | `/accounts/:accountId/profiles/:profileId` | Delete profile (account-scoped) |
 | `POST` | `/accounts/:accountId/profiles/:profileId/connect` | Start WhatsApp connection |
 | `POST` | `/accounts/:accountId/profiles/:profileId/disconnect` | Disconnect |
-| `GET` | `/accounts/:accountId/profiles/:profileId/qr` | A placeholder: answers `{ "qr": null, "status": "pending" }` whatever the profile's state. The QR arrives over the WebSocket as `qr:update`, to owners and admins ([WebSocket API](<websocket-api.md>)), and the dashboard shows it on the profile's page |
+| `GET` | `/accounts/:accountId/profiles/:profileId/qr` | The QR to scan after Connect: `{ "qr": "data:image/png;base64,…", "status": "connecting" }`. `qr` is `null` until the engine has one, once the profile is connected, and when no connection is running. WhatsApp replaces the QR about every 20 seconds, so read it again or follow `qr:update` on the WebSocket ([WebSocket API](<websocket-api.md>)). The dashboard shows it on the profile's page |
 
 ### Profiles (`/profiles`) — flat alternative to the account-scoped routes
 
