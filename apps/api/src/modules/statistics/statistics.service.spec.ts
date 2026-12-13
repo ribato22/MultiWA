@@ -60,6 +60,17 @@ describe('the dashboard', () => {
     }
   });
 
+  it("one profile when asked for, and only one of the organization's", async () => {
+    db.profile.findMany.mockResolvedValue([{ id: 'p2' }]);
+    await service.getDashboard('org-1', 'p2');
+    const ofProfile = { workspace: { organizationId: 'org-1' }, id: 'p2' };
+    expect(db.profile.findMany.mock.calls[0][0].where).toEqual(ofProfile);
+    expect(db.profile.count.mock.calls.map(([q]) => q.where)).toEqual([ofProfile, { ...ofProfile, status: 'connected' }]);
+    for (const count of [db.message.count, db.contact.count, db.broadcast.count]) {
+      for (const [query] of count.mock.calls) expect(query.where).toMatchObject({ profileId: { in: ['p2'] } });
+    }
+  });
+
   it('without an organization: 403, and nothing is read', async () => {
     expect(await failure(service.getDashboard(undefined as unknown as string))).toEqual([403, 'Missing organization context']);
     expect(db.profile.findMany).not.toHaveBeenCalled();

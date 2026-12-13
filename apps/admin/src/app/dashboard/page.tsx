@@ -59,7 +59,7 @@ export default function DashboardPage() {
         const parsedUser = JSON.parse(userData);
         setUser(parsedUser);
         const [statsRes, profilesRes] = await Promise.all([
-          api.getDashboardStats(parsedUser.organizationId),
+          api.getDashboardStats(),
           api.getProfiles(),
         ]);
         if (statsRes.data) setStats(statsRes.data);
