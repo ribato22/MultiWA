@@ -467,8 +467,9 @@ class ApiClient {
   }
 
   // Dashboard
-  async getDashboardStats(organizationId: string) {
-    return this.request<DashboardStats>(`/statistics/dashboard?organizationId=${organizationId}`);
+  /** The organization's counts, or one profile's. The organization is the signed-in user's, never one the page names. */
+  async getDashboardStats(profileId?: string) {
+    return this.request<DashboardStats>(profileId ? `/statistics/dashboard?profileId=${encodeURIComponent(profileId)}` : '/statistics/dashboard');
   }
 
   // Statistics

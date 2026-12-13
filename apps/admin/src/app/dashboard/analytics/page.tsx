@@ -124,7 +124,7 @@ export default function AnalyticsPage() {
     try {
       const [profilesRes, statsRes] = await Promise.all([
         api.getProfiles(),
-        api.getDashboardStats(selectedProfile !== 'all' ? selectedProfile : ''),
+        api.getDashboardStats(selectedProfile !== 'all' ? selectedProfile : undefined),
       ]);
       if (profilesRes.data) setProfiles(profilesRes.data);
       if (statsRes.data) setStats(statsRes.data);
@@ -256,7 +256,7 @@ export default function AnalyticsPage() {
             </div>
           </div>
           <p className="text-xs text-muted-foreground tabular-nums">
-            Across {stats?.profiles?.total || 0} profiles
+            Across {stats?.profiles?.total || 0} {stats?.profiles?.total === 1 ? 'profile' : 'profiles'}
           </p>
         </div>
 

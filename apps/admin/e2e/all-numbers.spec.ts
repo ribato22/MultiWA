@@ -1,4 +1,5 @@
-// With more than one number, the broadcast list and the analytics page cover every number, not just the first.
+// With more than one number, the broadcast list and the analytics page cover every number, not just the first, and the
+// analytics page one number when it is picked.
 import { test, expect, get, on, PROFILE } from './support/fixtures';
 
 const LINE_2 = { ...PROFILE, id: 'p-2', name: 'Line 2', displayName: 'Line 2', phoneNumber: '628120000002' };
@@ -41,3 +42,23 @@ test('analytics for all numbers adds up the messages, the new contacts and the a
   await expect(page.getByText('5 new contacts')).toBeVisible();
   await expect(page.getByText('Automations', { exact: true }).locator('xpath=following-sibling::p')).toHaveText('2');
 });
+
+test('analytics for one number counts that number only, in its cards too', async ({ page, backend }) => {
+  backend.route(get('/profiles', [PROFILE, LINE_2]));
+  backend.route(on('GET', '/statistics/dashboard', (req) => ({
+    json: req.query.get('profileId') === 'p-2'
+      ? { profiles: { total: 1, connected: 1 }, messages: { total: 7, today: 1 }, contacts: { total: 20 }, broadcasts: { total: 1 } }
+      : { profiles: { total: 2, connected: 1 }, messages: { total: 30, today: 4 }, contacts: { total: 30 }, broadcasts: { total: 3 } },
+  })));
+  await page.goto('/dashboard/analytics');
+  await expect(page.getByText('Across 2 profiles')).toBeVisible();
+
+  await page.getByRole('combobox').first().click();
+  await page.getByRole('option', { name: 'Line 2' }).click();
+  await expect(page.getByText('Across 1 profile', { exact: true })).toBeVisible();
+  // Before the pick the page asks for no profile (twice under `next dev`'s strict mode), then for the one picked.
+  const asked = backend.requests.filter((r) => r.path === '/statistics/dashboard').map((r) => r.query.get('profileId'));
+  expect(asked[0]).toBeNull();
+  expect(asked.filter((id) => id !== null)).toEqual(['p-2']);
+});
+

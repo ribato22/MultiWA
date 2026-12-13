@@ -1,6 +1,6 @@
 // The statistics that Postgres computes in raw SQL (the trend, the hourly spread, contact growth, top tags and response
-// times), and the dashboard's scope, through the real app against seeded messages: the unit specs mock Prisma, so only
-// this runs the SQL itself.
+// times), and the dashboard's scope (an organization, or one of its profiles), through the real app against seeded
+// messages: the unit specs mock Prisma, so only this runs the SQL itself.
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { Test } from '@nestjs/testing';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -116,5 +116,24 @@ describe('Statistics computed in SQL (e2e)', () => {
     });
     const res = await app.inject({ method: 'GET', url: '/api/v1/statistics/dashboard', headers: { authorization: `Bearer ${other.json().accessToken}` } });
     expect(res.json()).toEqual({ profiles: { total: 0, connected: 0 }, messages: { total: 0, today: 0 }, contacts: { total: 0 }, broadcasts: { total: 0 } });
+  });
+
+  it("the dashboard of one profile counts that profile's own, and another organization's profile is a 403", async () => {
+    const { workspaceId } = await prisma.profile.findUniqueOrThrow({ where: { id: profileId } });
+    const quiet = await prisma.profile.create({ data: { workspaceId, displayName: `${tag} quiet` } });
+    expect(await get('/statistics/dashboard')).toMatchObject({ profiles: { total: 2 }, messages: { total: 12 }, contacts: { total: 2 } });
+    expect(await get(`/statistics/dashboard?profileId=${profileId}`)).toMatchObject({ profiles: { total: 1 }, messages: { total: 12 }, contacts: { total: 2 } });
+    expect(await get(`/statistics/dashboard?profileId=${quiet.id}`)).toEqual({
+      profiles: { total: 1, connected: 0 }, messages: { total: 0, today: 0 }, contacts: { total: 0 }, broadcasts: { total: 0 },
+    });
+
+    const other = await app.inject({
+      method: 'POST', url: '/api/v1/auth/register', remoteAddress: '10.78.0.3',
+      payload: { email: `${tag}-third@test.local`, password: 'password1234!', name: 'Third', organizationName: `${tag}-third` },
+    });
+    const res = await app.inject({
+      method: 'GET', url: `/api/v1/statistics/dashboard?profileId=${profileId}`, headers: { authorization: `Bearer ${other.json().accessToken}` },
+    });
+    expect(res.statusCode).toBe(403);
   });
 });

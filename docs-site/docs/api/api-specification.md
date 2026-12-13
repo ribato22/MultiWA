@@ -611,7 +611,7 @@ The server's owner only (the owner of the oldest organization).
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/statistics/dashboard` | Dashboard summary |
+| `GET` | `/statistics/dashboard` | Dashboard summary: the organization's profiles (`total`, `connected`), messages (`total`, `today`), contacts and broadcasts; with `profileId`, those of that profile only |
 | `GET` | `/statistics/messages` | Message totals |
 | `GET` | `/statistics/messages/trend` | Message volume trend |
 | `GET` | `/statistics/contacts` | Contact stats |
@@ -619,7 +619,7 @@ The server's owner only (the owner of the oldest organization).
 | `GET` | `/statistics/automations` | Automation stats |
 | `GET` | `/statistics/response-time` | How long customers wait for an answer, in seconds: `averageResponseTime`, `medianResponseTime`, `percentile95`, and `byHour` (hours in UTC). A customer's turn starts with their message after one of yours, in a chat that is not a group, and your next message that did not fail answers it. `answered` counts the turns timed, `unanswered` those still waiting. Each figure is `null` when there is nothing to time |
 
-`startDate` and `endDate` take an ISO 8601 date or date and time; one that is not a date gets `400`, as does a `granularity` other than `hour`, `day` or `week`. The dashboard counts the profiles of the caller's organization and their messages, contacts and broadcasts.
+`startDate` and `endDate` take an ISO 8601 date or date and time; one that is not a date gets `400`, as does a `granularity` other than `hour`, `day` or `week`. The dashboard counts the profiles of the caller's organization and their messages, contacts and broadcasts; a `profileId` of another organization gets `403`.
 
 ### Audit (`/audit`)
 

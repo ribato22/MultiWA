@@ -32,10 +32,12 @@ afterEach(() => {
 });
 
 describe('StatisticsController', () => {
-  it("the dashboard is of the signed-in user's organization", async () => {
+  it("the dashboard is of the signed-in user's organization, or of the profile asked for", async () => {
     const { service, controller } = setup();
     expect(await controller.getDashboard({ user: { organizationId: 'org-1' } })).toBe('dashboard');
-    expect(service.getDashboard).toHaveBeenCalledWith('org-1');
+    expect(service.getDashboard).toHaveBeenLastCalledWith('org-1', undefined);
+    await controller.getDashboard({ user: { organizationId: 'org-1' } }, 'p1');
+    expect(service.getDashboard).toHaveBeenLastCalledWith('org-1', 'p1');
   });
 
   it('a range is the dates asked for, or the last 30 days (7 for response times) up to now', async () => {
