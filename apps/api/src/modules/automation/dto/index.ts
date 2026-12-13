@@ -5,12 +5,10 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsString, IsOptional, IsNotEmpty, IsBoolean, IsArray, IsObject, IsNumber, ValidateNested, ArrayMaxSize, IsIn, IsInt, Min, Max } from 'class-validator';
 import { ACTION_TYPES, CONDITION_TYPES, TRIGGER_TYPES } from '@multiwa/engine-runtime';
 import { Type } from 'class-transformer';
+import { INT_MAX } from '../../../common/validators/int-column';
 
 /** The triggers the rule engine runs, and two older names of all. A rule with any other would never run. */
 const TRIGGERS = [...TRIGGER_TYPES, 'all_messages', 'message.received'];
-
-/** The columns are 32-bit integers: a larger number was a 500, and a fraction was cut to the whole number below. */
-const INT_MAX = 2_147_483_647;
 
 // Trigger configuration types
 export class KeywordTriggerConfig {

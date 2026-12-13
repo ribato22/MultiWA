@@ -323,6 +323,27 @@ describe('Roles (e2e)', () => {
     expect(await prisma.scheduledMessage.count({ where: { profileId } })).toBe(0);
   });
 
+  // Prisma refuses a null for a column that must have a value, and a number past a 32-bit column: each was a 500.
+  it('a profile update with null for a setting that must have a value, or a number past its column, is a 400', async () => {
+    const before = await prisma.profile.findUniqueOrThrow({ where: { id: profileId } });
+    const bodies = [
+      { messageDelayMs: null },
+      { messageDelayJitterMs: null },
+      { serviceWindowHours: null },
+      { warmupEnabled: null },
+      { engine: null },
+      { messageDelayMs: 2_147_483_648 },
+      { dailyMessageLimit: 2_147_483_648 },
+      { coldDailyLimit: 1e12 },
+    ];
+    const answers = [];
+    for (const body of bodies) answers.push([Object.keys(body)[0], (await send('PUT', `/profiles/${profileId}`, owner, body)).statusCode]);
+    expect(answers).toEqual(bodies.map((body) => [Object.keys(body)[0], 400]));
+    expect(await prisma.profile.findUniqueOrThrow({ where: { id: profileId } })).toEqual(before);
+    // A limit's null still means none.
+    expect((await send('PUT', `/profiles/${profileId}`, owner, { dailyMessageLimit: null })).statusCode).toBe(200);
+  });
+
   it('a member erases their account only with their password, and the audit log keeps their trail', async () => {
     const email = `${tag}-leaver@test.local`;
     const added = await send('POST', '/organizations/members', owner, { email, name: 'leaver', role: 'member' });
