@@ -55,7 +55,7 @@ export default defineConfig({
         'modules/messages/**': { lines: 59, statements: 59, functions: 45, branches: 74 },
         // Measured again with the specs of the shared Notifier: 100, 100, 100, 95.83 (23 of 24 branches).
         'modules/notifications/**': { lines: 98, statements: 98, functions: 94, branches: 91 },
-        'modules/organizations/**': { lines: 57, statements: 57, functions: 80, branches: 94 },
+        'modules/organizations/**': { lines: 98, statements: 98, functions: 94, branches: 98 },
         'modules/profiles/**': { lines: 80, statements: 80, functions: 57, branches: 84 },
         // Measured again with the specs of the S3 and SMTP forms and the controller: 97.66, 97.66, 100 (21 of 21), 82.47.
         'modules/settings/**': { lines: 96, statements: 96, functions: 95, branches: 80 },

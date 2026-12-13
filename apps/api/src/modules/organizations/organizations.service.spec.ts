@@ -118,6 +118,18 @@ describe('OrganizationsService — member-management invariants', () => {
       expect(createArg.data).not.toHaveProperty('temporaryPassword');
     });
 
+    it('answers a duplicate added since the check (another add, a sign-up) as it answers one found by it', async () => {
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(null);
+      vi.mocked(prisma.user.create).mockRejectedValueOnce(Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }));
+      await expect(service.addMember('org-1', OWNER, { email: 'taken@x.io', name: 'Dup' })).rejects.toThrow(
+        new BadRequestException('A user with this email already exists'),
+      );
+      const down = new Error('db down');
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(null);
+      vi.mocked(prisma.user.create).mockRejectedValueOnce(down);
+      await expect(service.addMember('org-1', OWNER, { email: 'new@x.io', name: 'New' })).rejects.toBe(down);
+    });
+
     it('mints a fresh random temp password each call (not a predictable constant)', async () => {
       vi.mocked(prisma.user.findUnique).mockResolvedValue(null);
       vi.mocked(prisma.user.create).mockResolvedValue({ id: 'x' } as any);
@@ -252,6 +264,12 @@ describe('OrganizationsService — the customer lookup settings in settings.cust
     expect(db.organization.update).not.toHaveBeenCalled();
   });
 
+  it('an update of an organization without them writes the settings it is sent, less any of them', async () => {
+    db.organization.findUnique.mockResolvedValue({ id: 'org-1', name: 'Org', settings: { theme: 'dark' } });
+    await newService().update('org-1', { settings: { theme: 'light', customers: { lookupUrl: 'https://elsewhere.example.com/' } } });
+    expect(db.organization.update).toHaveBeenCalledWith({ where: { id: 'org-1' }, data: { name: undefined, settings: { theme: 'light' } } });
+  });
+
   it('an update without settings leaves them alone and reads nothing', async () => {
     await newService().update('org-1', { name: 'Renamed' });
     expect(db.organization.update).toHaveBeenCalledWith({ where: { id: 'org-1' }, data: { name: 'Renamed', settings: undefined } });
@@ -264,5 +282,23 @@ describe('OrganizationsService — the customer lookup settings in settings.cust
       expect(JSON.stringify(org)).not.toContain('aa:bb:cc');
       expect((org.settings as any).customers).toEqual({ lookupUrl: 'https://crm.example.com/lookup', timeoutMs: 5000 });
     }
+  });
+});
+
+describe('OrganizationsService — reads', () => {
+  const db = prisma as any;
+
+  it('an organization that is not there: 404', async () => {
+    db.organization.findUnique.mockReset().mockResolvedValue(null);
+    await expect(newService().findById('org-x')).rejects.toThrow(new NotFoundException('Organization not found'));
+  });
+
+  it("lists the organization's members, oldest first, without a password hash or a 2FA secret", async () => {
+    db.user.findMany.mockReset().mockResolvedValue([{ id: 'u1' }]);
+    expect(await newService().listMembers('org-1')).toEqual([{ id: 'u1' }]);
+    const [query] = db.user.findMany.mock.calls[0];
+    expect(query.where).toEqual({ organizationId: 'org-1' });
+    expect(query.orderBy).toEqual({ createdAt: 'asc' });
+    expect(Object.keys(query.select).sort()).toEqual(['createdAt', 'email', 'id', 'isActive', 'lastLoginAt', 'name', 'role']);
   });
 });
