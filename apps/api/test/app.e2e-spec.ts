@@ -7,9 +7,10 @@
 // The WhatsApp engine is stubbed so no Chromium/puppeteer or reconnect timer starts.
 
 import { randomUUID } from 'crypto';
-import { mkdirSync, rmSync, writeFileSync } from 'fs';
-import { resolve } from 'path';
-import { beforeAll, afterAll, describe, expect, it } from 'vitest';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join, resolve } from 'path';
+import { beforeAll, afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Test } from '@nestjs/testing';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { prisma } from '@multiwa/database';
@@ -20,11 +21,17 @@ import { EngineManagerService } from '../src/modules/profiles/engine-manager.ser
 import { NotificationsService } from '../src/modules/notifications/notifications.service';
 import { EmailService, PushService } from '@multiwa/engine-runtime';
 
+/** The profiles whose session the API stopped (with ENGINE_HOST=api, the stub below). */
+const stopped: string[] = [];
 const engineStub = {
   onModuleInit: () => undefined,
   onModuleDestroy: () => undefined,
   getEngine: () => null,
   getStatus: () => 'DISCONNECTED',
+  disconnectProfile: async (profileId: string) => {
+    stopped.push(profileId);
+    return { status: 'disconnected' };
+  },
 };
 
 // register() creates a fresh org + default workspace + "Default Account" + owner user.
@@ -838,6 +845,62 @@ describe('API (e2e)', () => {
       const third = await authGet(app, `${open}&cursor=${b.id}`, token);
       expect(ids(third)).toEqual([a.id]);
       expect(third.json().nextCursor).toBeNull();
+    });
+  });
+
+  // A workspace's or an organization's profiles are deleted as one profile is: the cascade from the workspace or the
+  // organization only dropped rows, and left the sessions running and their files on disk.
+  describe('deleting a workspace or an owner account', () => {
+    const before = { host: process.env.ENGINE_HOST, sessions: process.env.SESSIONS_DIR };
+    let sessions: string;
+    beforeEach(() => {
+      sessions = mkdtempSync(join(tmpdir(), 'e2e-sessions-'));
+      process.env.SESSIONS_DIR = sessions;
+      process.env.ENGINE_HOST = 'api'; // the stub stops the session; a worker would be waited for
+      stopped.length = 0;
+    });
+    afterEach(() => {
+      for (const [key, value] of [['ENGINE_HOST', before.host], ['SESSIONS_DIR', before.sessions]] as const) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      rmSync(sessions, { recursive: true, force: true });
+    });
+    const withSession = async (token: string) => {
+      const profileId = await profileOf(app, token);
+      mkdirSync(join(sessions, profileId, 'session'), { recursive: true });
+      writeFileSync(join(sessions, profileId, 'session', 'creds.json'), '{}');
+      return profileId;
+    };
+
+    it("stops a workspace's sessions and removes their files", async () => {
+      const token = await register(app, `workspace_delete_${Date.now()}@test.local`);
+      const profileId = await withSession(token);
+      const workspaceId: string = (await authGet(app, '/api/v1/workspaces', token)).json()[0].id;
+
+      const res = await app.inject({ method: 'DELETE', url: `/api/v1/workspaces/${workspaceId}`, headers: { authorization: `Bearer ${token}` } });
+
+      expect(res.statusCode, res.body).toBe(200);
+      expect(stopped).toEqual([profileId]);
+      expect(existsSync(join(sessions, profileId))).toBe(false);
+      expect(await prisma.profile.findUnique({ where: { id: profileId } })).toBeNull();
+    });
+
+    it("stops the sessions of an owner's organization and removes their files", async () => {
+      const token = await register(app, `owner_delete_${Date.now()}@test.local`);
+      const profileId = await withSession(token);
+
+      const res = await app.inject({
+        method: 'DELETE',
+        url: '/api/v1/auth/account',
+        headers: { authorization: `Bearer ${token}` },
+        remoteAddress: '10.6.0.1', // its own address: the route takes 5 a minute from one
+        payload: { password: 'password1234!' },
+      });
+
+      expect(res.statusCode, res.body).toBe(200);
+      expect(stopped).toEqual([profileId]);
+      expect(existsSync(join(sessions, profileId))).toBe(false);
     });
   });
 });

@@ -130,7 +130,7 @@ The tables below mirror the `@Controller(...)` decorators in `apps/api/src/`. Us
 | `POST` | `/auth/change-password` | Change the current user's password. Every other session is signed out, refresh tokens included |
 | `POST` | `/auth/forgot-password` | Email a password reset link: `{ "email" }` (public). It answers `{ "email": true }` whether or not the address has an account, and sends an account one email a minute at most. `{ "email": false }`: the server sends no email (no SMTP) |
 | `POST` | `/auth/reset-password` | Set a new password with a reset link: `{ "token", "password" }`, the token after `#token=` in the link and at least 12 characters (public). The link works once, for an hour, and every session of the user is signed out, refresh tokens included. A used, expired or unknown token answers `400` |
-| `DELETE` | `/auth/account` | Delete the current user account (an owner's deletes their organization; the server's owner gets `403` while other organizations use the server) |
+| `DELETE` | `/auth/account` | Delete the current user account (an owner's deletes their organization, and its profiles as `DELETE /profiles/:id` does: their sessions stop and their session files go; the server's owner gets `403` while other organizations use the server) |
 | `POST` | `/auth/2fa/setup` | Begin 2FA enrollment |
 | `POST` | `/auth/2fa/enable` | Confirm and enable 2FA |
 | `POST` | `/auth/2fa/disable` | Disable 2FA: `{ "password" }`, the user's current password |
@@ -683,7 +683,7 @@ Every role reads. Owners and admins create, change and delete workspaces.
 | `POST` | `/workspaces` | Create workspace: `name`, and a `slug`, made from the name when omitted (`409` when the organization uses it) |
 | `GET` | `/workspaces/:id` | Get workspace |
 | `PUT` | `/workspaces/:id` | Update workspace: `name`, `slug` (`409` when the organization uses it) and `description`, each when given; an empty `name` or `slug` gets `400` |
-| `DELETE` | `/workspaces/:id` | Delete workspace |
+| `DELETE` | `/workspaces/:id` | Delete workspace, and its profiles as `DELETE /profiles/:id` does: their sessions stop and their session files go |
 
 ### GDPR (`/account`)
 

@@ -178,6 +178,19 @@ export class ProfilesService {
     return profile;
   }
 
+  /**
+   * Deletes, each as remove() does, the profiles of a workspace or an organization about to be deleted. Their cascade
+   * only drops rows: it left the sessions running and their files on disk.
+   */
+  async removeAllOf(scope: { workspaceId: string } | { organizationId: string }) {
+    const where =
+      'workspaceId' in scope
+        ? { OR: [{ workspaceId: scope.workspaceId }, { account: { workspaceId: scope.workspaceId } }] }
+        : { OR: [{ workspace: { organizationId: scope.organizationId } }, { account: { workspace: { organizationId: scope.organizationId } } }] };
+    const profiles = await prisma.profile.findMany({ where, select: { id: true } });
+    for (const { id } of profiles) await this.remove(id);
+  }
+
   async connect(id: string) {
     const profile = await this.findOne(id);
 

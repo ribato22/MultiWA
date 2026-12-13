@@ -11,6 +11,7 @@ import { SessionsService } from './sessions.service';
 import { assertServerOwnerMayLeave, isServerOwner } from './server-owner';
 import { withoutLookupSecret } from '../customers/customer-settings';
 import { FailedSignIns } from './failed-sign-ins';
+import { ProfilesService } from '../profiles/profiles.service';
 import * as crypto from 'crypto';
 import * as bcrypt from 'bcrypt';
 
@@ -40,6 +41,7 @@ export class AuthService {
     private readonly twoFactorService: TwoFactorService,
     private readonly sessionsService: SessionsService,
     private readonly config: ConfigService,
+    private readonly profiles: ProfilesService,
   ) {}
 
   // Refresh tokens are signed/verified with a SEPARATE secret from access tokens
@@ -365,6 +367,7 @@ export class AuthService {
 
     // If user is org owner, delete the entire organization (cascades)
     if (user.role === 'owner') {
+      await this.profiles.removeAllOf({ organizationId: user.organizationId });
       await prisma.organization.delete({ where: { id: user.organizationId } });
     } else {
       await prisma.user.delete({ where: { id: userId } });
