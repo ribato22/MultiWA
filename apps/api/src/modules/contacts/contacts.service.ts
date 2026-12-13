@@ -8,7 +8,7 @@ import { EngineManagerService } from '../profiles/engine-manager.service';
 import { EngineCommandsService } from '../engine-commands/engine-commands.service';
 import { isWorkerEngine } from '../../common/engine-host';
 import { likeLiteral } from '../../common/like-literal';
-import { pageSize } from '../../common/page-size';
+import { pageOffset, pageSize } from '../../common/page-size';
 import { normalizePhone } from '../../common/phone';
 
 /** A number as contacts store it (common/phone.ts). One with no digits at all is refused. */
@@ -82,7 +82,7 @@ export class ContactsService {
       prisma.contact.findMany({
         where,
         take: pageSize(options.limit),
-        skip: options.offset || 0,
+        skip: pageOffset(options.offset),
         orderBy: { updatedAt: 'desc' },
       }),
       prisma.contact.count({ where }),

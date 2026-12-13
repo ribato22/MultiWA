@@ -10,7 +10,7 @@ import { EventsGateway } from '../events/events.gateway';
 import { NotificationsService } from '../notifications/notifications.service';
 import { assignableUser } from '../auth/assignable-user';
 import { CONVERSATION_STATUSES, UpdateConversationDto } from './dto';
-import { clampMessagePage, pageSize } from '../../common/page-size';
+import { clampMessagePage, pageOffset, pageSize } from '../../common/page-size';
 import { likeLiteral } from '../../common/like-literal';
 
 /** A conversation's team-inbox fields: the answer of PATCH /conversations/:id and the conversation:update event. */
@@ -103,7 +103,7 @@ export class ConversationsService {
       prisma.conversation.findMany({
         where,
         take: Math.min(pageSize(options.limit), 100),
-        skip: options.offset || 0,
+        skip: pageOffset(options.offset),
         orderBy: { lastMessageAt: 'desc' },
         include: {
           _count: { select: { messages: true } },

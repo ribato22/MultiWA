@@ -5,7 +5,7 @@
 import { Injectable } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
 import { Notifier, NotificationType } from '@multiwa/engine-runtime';
-import { pageSize } from '../../common/page-size';
+import { pageOffset, pageSize } from '../../common/page-size';
 
 export { NotificationType };
 
@@ -27,7 +27,7 @@ export class NotificationsService extends Notifier {
         where,
         orderBy: { createdAt: 'desc' },
         take: pageSize(limit),
-        skip: offset,
+        skip: pageOffset(offset),
       }),
       prisma.notification.count({ where }),
     ]);

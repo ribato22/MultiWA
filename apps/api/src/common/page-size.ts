@@ -13,6 +13,15 @@ export function pageSize(limit: number | undefined, fallback = 50): number {
   return Number.isFinite(asked) && asked >= 1 ? Math.min(Math.floor(asked), MAX_PAGE_SIZE) : fallback;
 }
 
+/**
+ * The rows a list skips: the caller's `offset` (a number or its query string), a whole number from 0. Prisma fails a
+ * query on a negative, fractional or endless skip, which Nest answers with a 500.
+ */
+export function pageOffset(offset?: number | string | null): number {
+  const n = Math.trunc(Number(offset));
+  return n > 0 ? Math.min(n, Number.MAX_SAFE_INTEGER) : 0;
+}
+
 /** The largest page of message rows any route loads: a row can hold its media inline (one has been 39 MB). */
 export const MAX_MESSAGE_PAGE = 500;
 const DEFAULT_MESSAGE_PAGE = 50;

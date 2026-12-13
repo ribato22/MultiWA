@@ -291,6 +291,22 @@ describe('Roles (e2e)', () => {
     expect(await rows()).toEqual([{ organizationId: admin.user.organizationId }]);
   });
 
+  // Prisma fails a query on a skip that is negative, fractional or endless, and Nest answered each with a 500.
+  it('every list reads its offset as a whole number from 0', async () => {
+    const lists = [`/messages/profile/${profileId}`, `/conversations?profileId=${profileId}`, `/contacts?profileId=${profileId}`, '/notifications', '/audit/logs'];
+    const answers = [];
+    for (const offset of ['-1', '1.5', '1e400', 'abc']) {
+      for (const list of lists) answers.push([list, offset, (await send('GET', `${list}${list.includes('?') ? '&' : '?'}offset=${offset}`, owner)).statusCode]);
+    }
+    expect(answers.filter(([, , status]) => status !== 200)).toEqual([]);
+  });
+
+  it('a message scheduled for a time that is not one is a 400', async () => {
+    const res = await send('POST', '/messages/schedule', owner, { profileId, to: '628111000301', type: 'text', content: 'hi', scheduledAt: 'next week' });
+    expect([res.statusCode, res.json().message]).toEqual([400, 'scheduledAt must be a date, such as 2026-12-01 or 2026-12-01T09:00:00Z']);
+    expect(await prisma.scheduledMessage.count({ where: { profileId } })).toBe(0);
+  });
+
   it('a member erases their account only with their password, and the audit log keeps their trail', async () => {
     const email = `${tag}-leaver@test.local`;
     const added = await send('POST', '/organizations/members', owner, { email, name: 'leaver', role: 'member' });
