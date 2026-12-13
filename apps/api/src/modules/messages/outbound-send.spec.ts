@@ -1,17 +1,25 @@
-// The queued send (@multiwa/engine-runtime's deliverQueuedSend), which the API runs with DURABLE_SEND=true and the
-// worker with ENGINE_HOST=worker. A send that went out is marked sent; what a retry cannot mend (an engine failure, a
-// daily limit, a media URL refused, a timeout) fails it at once; anything else throws, so BullMQ tries again, until the
-// last attempt fails it.
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { HttpException, HttpStatus } from '@nestjs/common';
+// The send of an outgoing message (@multiwa/engine-runtime's outbound-send.ts), which the API and the worker share.
+// - storeOutgoingMessage stores it as pending, in its conversation and lane.
+// - sendNow sends it at once: the API without DURABLE_SEND, the worker's automation replies. A message it does not send
+//   is failed, in its row and by message.failed, and its reason is logged: a send that leaves no trace has happened
+//   before (2026-09-20, ~7 % of sends failed with no log line at all).
+// - deliverQueuedSend delivers it from the queue: the API with DURABLE_SEND=true, the worker with ENGINE_HOST=worker. A
+//   send that went out is marked sent; what a retry cannot mend (an engine failure, a daily limit, a media URL refused,
+//   a timeout) fails it at once; anything else throws, so BullMQ tries again, until the last attempt fails it.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { HttpException, HttpStatus, Logger } from '@nestjs/common';
 
 vi.mock('@multiwa/database', () => ({
-  prisma: { message: { findUnique: vi.fn(), update: vi.fn() }, $executeRaw: vi.fn() },
+  prisma: {
+    conversation: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+    message: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
+    $executeRaw: vi.fn(),
+  },
 }));
 
 import { prisma } from '@multiwa/database';
 import { AppEvents } from '@multiwa/core';
-import { deliverQueuedSend, type OutboundSendJob } from '@multiwa/engine-runtime';
+import { deliverQueuedSend, sendNow, storeOutgoingMessage, type OutboundSendJob, type StoredSend } from '@multiwa/engine-runtime';
 
 const JOB: OutboundSendJob = { messageDbId: 'm1', profileId: 'p1', to: '628123@s.whatsapp.net', type: 'text', content: { text: 'Hi' } };
 
@@ -76,3 +84,131 @@ describe('deliverQueuedSend', () => {
     expect(d.sendGate.executeWithGate).not.toHaveBeenCalled();
   });
 });
+
+describe('storeOutgoingMessage', () => {
+  beforeEach(() => {
+    vi.mocked(prisma.conversation.findFirst).mockReset().mockResolvedValue({ id: 'c1' } as any);
+    vi.mocked(prisma.conversation.create).mockReset().mockResolvedValue({ id: 'c2' } as any);
+    vi.mocked(prisma.conversation.update).mockReset().mockResolvedValue({} as any);
+    vi.mocked(prisma.message.create).mockReset().mockResolvedValue({ id: 'm1' } as any);
+  });
+
+  it("stores it as pending, in its lane, in the chat's conversation, and moves the conversation up", async () => {
+    await expect(
+      storeOutgoingMessage({ id: 'p1', phoneNumber: '628999' }, JOB.to, '628123', 'text', { text: 'Hi' }, true, 'wa-quoted'),
+    ).resolves.toEqual({ conversation: { id: 'c1' }, message: { id: 'm1' } });
+
+    expect(prisma.conversation.create).not.toHaveBeenCalled();
+    expect(prisma.message.create).toHaveBeenCalledWith({
+      data: {
+        profileId: 'p1',
+        conversationId: 'c1',
+        messageId: expect.stringMatching(/^pending_/),
+        direction: 'outgoing',
+        senderJid: '628999',
+        type: 'text',
+        content: { text: 'Hi' },
+        status: 'pending',
+        lane: 'cold',
+        timestamp: expect.any(Date),
+        quotedMessageId: 'wa-quoted',
+      },
+    });
+    expect(prisma.conversation.update).toHaveBeenCalledWith({ where: { id: 'c1' }, data: { lastMessageAt: expect.any(Date) } });
+  });
+
+  it('makes the conversation on the first send to a chat: a group for a group JID', async () => {
+    vi.mocked(prisma.conversation.findFirst).mockResolvedValue(null);
+
+    await storeOutgoingMessage({ id: 'p1', phoneNumber: null }, '120363012345678901@g.us', 'Support team', 'text', { text: 'Hi' }, false);
+
+    expect(prisma.conversation.create).toHaveBeenCalledWith({
+      data: { profileId: 'p1', jid: '120363012345678901@g.us', name: 'Support team', type: 'group' },
+    });
+    expect(prisma.message.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ conversationId: 'c2', senderJid: 'unknown', lane: 'service' }),
+    });
+  });
+});
+
+describe('sendNow', () => {
+  const SEND: StoredSend = { messageDbId: 'm1', profileId: 'p1', conversationId: 'c1', jid: JOB.to, type: 'text', content: { text: 'Hi' }, isCold: false };
+  let warn: ReturnType<typeof vi.spyOn>;
+  let error: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('sends through the gate in its lane, marks the row sent and emits message.sent with the conversation', async () => {
+    const d = deps();
+
+    await expect(sendNow(d, SEND)).resolves.toEqual({ sent: true, waMessageId: 'wa-1' });
+
+    expect(d.sendGate.executeWithGate).toHaveBeenCalledWith('p1', expect.any(Function), JOB.to, false, 'Hi');
+    expect(prisma.message.update).toHaveBeenCalledWith({ where: { id: 'm1' }, data: { messageId: 'wa-1', status: 'sent' } });
+    expect(d.events.emit).toHaveBeenCalledWith(AppEvents.MESSAGE.SENT, {
+      profileId: 'p1', messageId: 'm1', waMessageId: 'wa-1', to: JOB.to, type: 'text', conversationId: 'c1',
+    });
+  });
+
+  it('marks a send sent when the engine names no message id, as the queued send does', async () => {
+    const d = deps({ sendText: vi.fn().mockResolvedValue({ success: true }) });
+
+    await expect(sendNow(d, SEND)).resolves.toEqual({ sent: true, waMessageId: undefined });
+
+    expect(prisma.message.update).toHaveBeenCalledWith({ where: { id: 'm1' }, data: { status: 'sent' } });
+  });
+
+  it('fails a send through a disconnected profile before the gate, logging ids only', async () => {
+    const d = deps(null);
+
+    await expect(sendNow(d, SEND)).resolves.toEqual({ sent: false, code: 'PROFILE_DISCONNECTED', error: 'Profile not connected' });
+
+    expect(d.sendGate.executeWithGate).not.toHaveBeenCalled();
+    expect(failureWritten()).toMatchObject({ code: 'PROFILE_DISCONNECTED' });
+    expect(failedEvent(d)).toEqual({
+      profileId: 'p1', messageId: 'm1', to: JOB.to, type: 'text', conversationId: 'c1', error: 'Profile not connected', code: 'PROFILE_DISCONNECTED',
+    });
+    expect(warn).toHaveBeenCalledWith('Profile p1 is not connected; message m1 marked failed');
+  });
+
+  it('fails a send the engine refuses, and logs why', async () => {
+    const d = deps({ sendText: vi.fn().mockResolvedValue({ success: false, error: 'Client not ready' }) });
+
+    await expect(sendNow(d, SEND)).resolves.toEqual({ sent: false, code: 'ENGINE_ERROR', error: 'Client not ready' });
+
+    expect(failureWritten()).toMatchObject({ code: 'ENGINE_ERROR', reason: 'Client not ready' });
+    expect(d.events.emit).not.toHaveBeenCalledWith(AppEvents.MESSAGE.SENT, expect.anything());
+    expect(warn).toHaveBeenCalledWith('Engine reported send failure for m1: Client not ready');
+  });
+
+  // Once, the API rethrew a send-gate rejection before its log line, and the one failure operators most need to see
+  // left no trace. The caller rethrows the rejection sendNow hands back, after sendNow has logged it.
+  it('logs a send-gate rejection with its whole body, fails the row, and hands the rejection back', async () => {
+    const d = deps();
+    const rejection = new HttpException({ error: 'DAILY_LIMIT_REACHED', limit: 100, count: 100 }, HttpStatus.TOO_MANY_REQUESTS);
+    d.sendGate.executeWithGate.mockRejectedValue(rejection);
+
+    const outcome = await sendNow(d, SEND);
+
+    expect(outcome).toMatchObject({ sent: false, code: 'DAILY_LIMIT_REACHED' });
+    expect(outcome).toHaveProperty('thrown', rejection);
+    expect(failureWritten()).toMatchObject({ code: 'DAILY_LIMIT_REACHED' });
+    expect(failedEvent(d)).toMatchObject({ conversationId: 'c1', code: 'DAILY_LIMIT_REACHED' });
+    expect(warn).toHaveBeenCalledWith('Send gate rejected message m1: {"error":"DAILY_LIMIT_REACHED","limit":100,"count":100}');
+  });
+
+  it('logs an error the engine throws, and fails the row', async () => {
+    const d = deps();
+    d.sendGate.executeWithGate.mockRejectedValue(new Error('Protocol error (Runtime.callFunctionOn): Target closed.'));
+
+    await expect(sendNow(d, SEND)).resolves.toMatchObject({ sent: false, code: 'ENGINE_ERROR', error: 'Protocol error (Runtime.callFunctionOn): Target closed.' });
+
+    expect(failureWritten()).toMatchObject({ code: 'ENGINE_ERROR' });
+    expect(error).toHaveBeenCalledWith('Failed to send message m1: Protocol error (Runtime.callFunctionOn): Target closed.');
+  });
+});
+

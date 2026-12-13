@@ -1,5 +1,7 @@
-// The queued send (the `outbound-send` queue), for the process that hosts the engines: the API with DURABLE_SEND=true,
-// or the worker with ENGINE_HOST=worker. Each binds it to its own engine manager, send gate and event bus.
+// The send of an outgoing message, for the process that hosts the engines. A message is stored first
+// (storeOutgoingMessage), then sent at once (sendNow: the API without DURABLE_SEND, the worker's automation replies) or
+// queued and delivered from the `outbound-send` queue (deliverQueuedSend: the API with DURABLE_SEND=true, the worker
+// with ENGINE_HOST=worker). Each process binds them to its own engine manager, send gate and event bus.
 
 import { HttpException, HttpStatus, Logger } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
@@ -56,7 +58,10 @@ export async function dispatchToEngine(engine: any, type: string, jid: string, c
   }
 }
 
-/** Fails a send: the row keeps the failure, and message.failed carries the error it always did, and its code. */
+/**
+ * Fails a send: the row keeps the failure, and message.failed carries the error it always did, and its code, and the
+ * conversation where the caller knows it.
+ */
 export async function failSend(
   events: EventBus,
   messageId: string,
@@ -65,9 +70,143 @@ export async function failSend(
   type: string,
   failure: SendFailure,
   errorMsg?: string,
+  conversationId?: string,
 ): Promise<void> {
   await markSendFailed(messageId, failure);
-  events.emit(AppEvents.MESSAGE.FAILED, { profileId, messageId, to, type, error: errorMsg, code: failure.code });
+  events.emit(AppEvents.MESSAGE.FAILED, {
+    profileId,
+    messageId,
+    to,
+    type,
+    ...(conversationId ? { conversationId } : {}),
+    error: errorMsg,
+    code: failure.code,
+  });
+}
+
+/**
+ * Stores an outgoing message as pending, in its conversation (made on the first send to the chat) and in its lane: a
+ * reply in the service window, or a cold send (classifyColdSend). The lane is classified once, by the caller, so the
+ * gate, the pre-enqueue check and the cold circuit's health accounting agree.
+ */
+export async function storeOutgoingMessage(
+  profile: { id: string; phoneNumber?: string | null },
+  jid: string,
+  name: string,
+  type: string,
+  content: any,
+  isCold: boolean,
+  quotedMessageId?: string,
+) {
+  let conversation = await prisma.conversation.findFirst({ where: { profileId: profile.id, jid } });
+  if (!conversation) {
+    conversation = await prisma.conversation.create({
+      data: { profileId: profile.id, jid, name, type: jid.includes('@g.us') ? 'group' : 'user' },
+    });
+  }
+
+  const message = await prisma.message.create({
+    data: {
+      profileId: profile.id,
+      conversationId: conversation.id,
+      messageId: `pending_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+      direction: 'outgoing',
+      senderJid: profile.phoneNumber || 'unknown',
+      type,
+      content,
+      status: 'pending',
+      lane: isCold ? 'cold' : 'service',
+      timestamp: new Date(),
+      quotedMessageId,
+    },
+  });
+  await prisma.conversation.update({ where: { id: conversation.id }, data: { lastMessageAt: new Date() } });
+
+  return { conversation, message };
+}
+
+/** A stored message, ready to send. */
+export interface StoredSend {
+  messageDbId: string;
+  profileId: string;
+  conversationId: string;
+  jid: string;
+  type: string;
+  content: any;
+  quotedMessageId?: string;
+  isCold: boolean;
+}
+
+/**
+ * What a send came to. A message that was not sent is already failed, in its row and by message.failed, with its
+ * reason logged; the caller only answers: the API with its HTTP error where there is one (`thrown`), the worker with
+ * { success: false }.
+ */
+export type SendNowOutcome =
+  | { sent: true; waMessageId?: string }
+  | { sent: false; code: string; error?: string; thrown?: unknown };
+
+/** Sends a stored message now, through the send gate. */
+export async function sendNow(
+  deps: { engines: { getEngine(profileId: string): unknown }; sendGate: SendGateService; events: EventBus },
+  m: StoredSend,
+): Promise<SendNowOutcome> {
+  const fail = (failure: SendFailure, errorMsg?: string) =>
+    failSend(deps.events, m.messageDbId, m.profileId, m.jid, m.type, failure, errorMsg, m.conversationId);
+
+  // No live engine means the profile is disconnected. Nothing ever resends a pending row, so it fails visibly. Only
+  // DB-generated ids reach the log; the recipient and the body never do (CodeQL js/log-injection).
+  const engine = deps.engines.getEngine(m.profileId);
+  if (!engine) {
+    await fail(sendFailure('PROFILE_DISCONNECTED'), 'Profile not connected');
+    logger.warn(`Profile ${m.profileId} is not connected; message ${m.messageDbId} marked failed`);
+    return { sent: false, code: 'PROFILE_DISCONNECTED', error: 'Profile not connected' };
+  }
+
+  let result: any;
+  try {
+    result = await deps.sendGate.executeWithGate(
+      m.profileId,
+      () => dispatchToEngine(engine, m.type, m.jid, m.content, m.quotedMessageId),
+      m.jid,
+      m.isCold,
+      repeatDedupeText(m.type, m.content),
+    );
+  } catch (error: any) {
+    const failure = failureOf(error);
+    await fail(failure, error?.message);
+    // The row keeps the code in metadata.failure; the log keeps the whole send-gate body (DAILY_LIMIT_REACHED,
+    // COLD_DAILY_LIMIT_REACHED, COLD_CIRCUIT_OPEN, REPEAT_SUPPRESSED, SEND_TIMEOUT, with its limit, count or retry
+    // time), which is our own object.
+    if (error instanceof HttpException) {
+      logger.warn(`Send gate rejected message ${m.messageDbId}: ${JSON.stringify(error.getResponse())}`);
+    } else {
+      logger.error(`Failed to send message ${m.messageDbId}: ${error?.message}`);
+    }
+    return { sent: false, code: failure.code, error: error?.message, thrown: error };
+  }
+
+  // The engine reports most failures by returning { success: false, error } (a client not ready, a stale group id),
+  // not by throwing. Without this, the message would count as sent.
+  if (result?.success === false) {
+    await fail(sendFailure('ENGINE_ERROR', result.error), result.error);
+    logger.warn(`Engine reported send failure for ${m.messageDbId}: ${result.error}`);
+    return { sent: false, code: 'ENGINE_ERROR', error: result.error || 'Engine send failed' };
+  }
+
+  await prisma.message.update({
+    where: { id: m.messageDbId },
+    data: { ...(result?.messageId ? { messageId: result.messageId } : {}), status: 'sent' },
+  });
+  deps.events.emit(AppEvents.MESSAGE.SENT, {
+    profileId: m.profileId,
+    messageId: m.messageDbId,
+    waMessageId: result?.messageId,
+    to: m.jid,
+    type: m.type,
+    conversationId: m.conversationId,
+  });
+  return { sent: true, waMessageId: result?.messageId };
 }
 
 /**

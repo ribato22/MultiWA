@@ -20,12 +20,15 @@
 //    error fell through to `'unknown'`: neither sent nor failed, invisible to
 //    any alert keyed on either.
 //
-// These are source-level assertions on purpose. Reaching the catch block
-// through `sendMessage` means mocking the profile, conversation, lane
-// classification and queue; that test would assert the mocks more than the
-// behaviour. The repo already uses this style — see fastify-single-copy.spec.ts
-// and patched-deps-pinned.spec.ts. Each assertion below was negative-control
-// checked: deleting the log line, or the `-1` entry, fails it.
+// Cause 1 is tested by behaviour now: both send paths run @multiwa/engine-runtime's
+// sendNow, and outbound-send.spec.ts checks that it logs a send-gate rejection
+// with its whole body, an engine error, a refusal and a disconnected profile,
+// before the caller answers.
+//
+// Cause 2 is a source-level assertion on purpose: the ack map is a private
+// detail of the whatsapp-web.js adapter. The repo already uses this style (see
+// fastify-single-copy.spec.ts and patched-deps-pinned.spec.ts). Deleting the
+// `-1` entry fails it.
 
 import { readFileSync } from 'fs';
 import path from 'path';
@@ -36,35 +39,6 @@ const REPO_ROOT = path.join(__dirname, '..', '..', '..', '..', '..');
 function read(rel: string): string {
   return readFileSync(path.join(REPO_ROOT, rel), 'utf8');
 }
-
-describe('a failed send always leaves a reason behind', () => {
-  it('logs the gate rejection BEFORE rethrowing it (api)', () => {
-    const src = read('apps/api/src/modules/messages/messages.service.ts');
-
-    const branch = src.match(/if \(error instanceof HttpException\) \{[\s\S]*?\n {6}\}/);
-    expect(branch, 'the HttpException rethrow branch should still exist').not.toBeNull();
-    expect(
-      branch![0],
-      'a send-gate 429 marks the message failed and rethrows; without a log inside this branch the failure leaves no trace anywhere',
-    ).toMatch(/this\.logger\.(warn|error)\(/);
-  });
-
-  it('logs in the worker catch that marks a message failed', () => {
-    const src = read('apps/worker/src/engine/messages.service.ts');
-
-    // The catch that writes status:'failed' — currently latent because wagw runs
-    // ENGINE_HOST=api, but this fork drifts from the api copy and has bitten
-    // before, so hold both to the same rule.
-    const idx = src.indexOf('await failSend(this.eventEmitter, message.id, profileId, jid, type, failureOf(error)');
-    expect(idx, "the worker's failed-marking catch should still exist").toBeGreaterThan(-1);
-
-    const window = src.slice(idx, idx + 900);
-    expect(
-      window,
-      'the worker marks the row failed and returns; without a log the reason is lost',
-    ).toMatch(/this\.logger\.(warn|error)\(/);
-  });
-});
 
 describe('whatsapp-web.js ack map', () => {
   const src = read('packages/engines/src/adapters/whatsapp-webjs.adapter.ts');

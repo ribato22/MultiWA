@@ -87,6 +87,7 @@ describe('WorkerMessagesService: send through a profile with no live engine', ()
       messageId: 'm1',
       to: '628123456789@s.whatsapp.net',
       type: 'text',
+      conversationId: 'c1', // as the API's message.failed carries it
       error: 'Profile not connected',
       code: 'PROFILE_DISCONNECTED',
     });
@@ -135,6 +136,7 @@ describe('WorkerMessagesService: an engine that answers { success: false }', () 
       messageId: 'm1',
       to: '628123456789@s.whatsapp.net',
       type: 'text',
+      conversationId: 'c1', // as the API's message.failed carries it
       error: 'Client not ready',
       code: 'ENGINE_ERROR',
     });

@@ -2,31 +2,25 @@
 // apps/worker/src/engine/messages.service.ts
 //
 // Worker-local message sender: in-process send* (for automation replies) and
-// deliverQueued (for the outbound-send queue). Persist + per-profile send gate +
-// engine dispatch + message.sent/failed bus events. The queued send, the engine
-// dispatch and the failing of a send are engine-runtime's, shared with the API.
+// deliverQueued (for the outbound-send queue). Storing, sending through the send
+// gate and failing a message are engine-runtime's, shared with the API.
 
-import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, Inject, forwardRef } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { prisma } from '@multiwa/database';
 import {
   SendGateService,
   classifyColdSend,
   deliverQueuedSend,
-  dispatchToEngine,
-  failSend,
-  failureOf,
-  repeatDedupeText,
-  sendFailure,
+  sendNow,
+  storeOutgoingMessage,
   type OutboundSendJob,
 } from '@multiwa/engine-runtime';
-import { AppEvents, isWhatsAppRecipient, normalizePhone } from '@multiwa/core';
+import { isWhatsAppRecipient, normalizePhone } from '@multiwa/core';
 import { EngineManagerService } from './engine-manager.service';
 
 @Injectable()
 export class WorkerMessagesService {
-  private readonly logger = new Logger(WorkerMessagesService.name);
-
   constructor(
     @Inject(forwardRef(() => EngineManagerService))
     private readonly engineManager: EngineManagerService,
@@ -63,78 +57,20 @@ export class WorkerMessagesService {
     }
 
     const jid = this.normalizeJid(to);
-
-    let conversation = await prisma.conversation.findFirst({ where: { profileId, jid } });
-    if (!conversation) {
-      conversation = await prisma.conversation.create({
-        data: { profileId, jid, name: to, type: jid.includes('@g.us') ? 'group' : 'user' },
-      });
-    }
-
-    // Classify the send lane once (service reply vs cold) and persist it.
+    // The lane, classified once and stored with the pending row.
     const isCold = await classifyColdSend(profileId, jid, (profile as any).serviceWindowHours ?? 24);
+    const { conversation, message } = await storeOutgoingMessage(profile, jid, to, type, content, isCold, quotedMessageId);
 
-    const message = await prisma.message.create({
-      data: {
-        profileId,
-        conversationId: conversation.id,
-        messageId: `pending_${Date.now()}_${Math.random().toString(36).slice(2)}`,
-        direction: 'outgoing',
-        senderJid: profile.phoneNumber || 'unknown',
-        type,
-        content,
-        status: 'pending',
-        lane: isCold ? 'cold' : 'service',
-        timestamp: new Date(),
-        quotedMessageId,
-      },
-    });
-    await prisma.conversation.update({ where: { id: conversation.id }, data: { lastMessageAt: new Date() } });
-
-    const engine = this.engineManager.getEngine(profileId);
-    if (!engine) {
-      // No live engine means the profile is disconnected. Nothing ever resends a
-      // `pending` row, so answering success here lost the message while the rule engine
-      // believed it was sent. Fail it visibly: row, event, log and the soft failure
-      // (the worker has no HTTP layer). Only DB-generated ids reach the log; the
-      // recipient and the body never do (CodeQL js/log-injection).
-      await failSend(this.eventEmitter, message.id, profileId, jid, type, sendFailure('PROFILE_DISCONNECTED'), 'Profile not connected');
-      this.logger.warn(`Profile ${profile.id} is not connected; message ${message.id} marked failed`);
-      return { success: false, messageId: message.id, conversationId: conversation.id, status: 'failed', error: 'Profile not connected' };
+    // @multiwa/engine-runtime's sendNow, which the API runs too. A message it did not send is already failed and
+    // logged; the worker has no HTTP layer, so it answers { success: false }.
+    const outcome = await sendNow(
+      { engines: this.engineManager, sendGate: this.sendGate, events: this.eventEmitter },
+      { messageDbId: message.id, profileId, conversationId: conversation.id, jid, type, content, quotedMessageId, isCold },
+    );
+    if (outcome.sent) {
+      return { success: true, messageId: message.id, conversationId: conversation.id, waMessageId: outcome.waMessageId, status: 'sent' };
     }
-
-    try {
-      const result = await this.sendGate.executeWithGate(
-        profileId,
-        () => dispatchToEngine(engine, type, jid, content, quotedMessageId),
-        jid,
-        isCold,
-        repeatDedupeText(type, content),
-      );
-      // Engine sends report a failure by RETURNING { success: false, error } (client not
-      // ready, a stale group id), they do not throw. Without this guard the row stayed
-      // as it was and the caller got success: true plus a message.sent event for a
-      // message that never went out. Same guard as the api copy.
-      if (result && result.success === false) {
-        await failSend(this.eventEmitter, message.id, profileId, jid, type, sendFailure('ENGINE_ERROR', result.error), result.error);
-        this.logger.warn(`Engine reported send failure for ${message.id}: ${result.error}`);
-        return { success: false, messageId: message.id, conversationId: conversation.id, status: 'failed', error: result.error || 'Engine send failed' };
-      }
-      if (result?.messageId) {
-        await prisma.message.update({ where: { id: message.id }, data: { messageId: result.messageId, status: 'sent' } });
-      }
-      this.eventEmitter.emit(AppEvents.MESSAGE.SENT, { profileId, messageId: message.id, waMessageId: result?.messageId, to: jid, type, conversationId: conversation.id });
-      return { success: true, messageId: message.id, conversationId: conversation.id, waMessageId: result?.messageId, status: 'sent' };
-    } catch (error: any) {
-      await failSend(this.eventEmitter, message.id, profileId, jid, type, failureOf(error), error?.message);
-      // The row keeps the code in metadata.failure; the log line keeps the whole
-      // send-gate body (DAILY_LIMIT_REACHED, COLD_DAILY_LIMIT_REACHED,
-      // COLD_CIRCUIT_OPEN, REPEAT_SUPPRESSED, SEND_TIMEOUT, with its limit, count or
-      // retry time). message.id is a generated uuid, so there is no untrusted text to sanitise.
-      const reason = typeof error?.getResponse === 'function' ? JSON.stringify(error.getResponse()) : error?.message;
-      this.logger.warn(`Send failed for message ${message.id}: ${reason}`);
-      return { success: false, messageId: message.id, conversationId: conversation.id, status: 'failed', error: error?.message };
-    }
+    return { success: false, messageId: message.id, conversationId: conversation.id, status: 'failed', error: outcome.error };
   }
 
   // A queued send (the outbound-send worker): @multiwa/engine-runtime's deliverQueuedSend, which the API runs too.

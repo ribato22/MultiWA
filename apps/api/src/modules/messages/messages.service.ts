@@ -26,14 +26,13 @@ import {
   isColdCircuitBlocking,
   COLD_CIRCUIT_COOLDOWN_MS,
   isSystemMessageType,
-  repeatDedupeText,
-  failureOf,
   markSendFailed,
   sendFailure,
-  dispatchToEngine,
   deliverQueuedSend,
+  sendNow,
+  storeOutgoingMessage,
 } from '@multiwa/engine-runtime';
-import { AppEvents, isWhatsAppRecipient, normalizePhone } from '@multiwa/core';
+import { isWhatsAppRecipient, normalizePhone } from '@multiwa/core';
 import {
   OUTBOUND_SEND_QUEUE,
   OUTBOUND_SEND_MAX_ATTEMPTS,
@@ -205,48 +204,10 @@ export class MessagesService {
     const jid = this.normalizeJid(to);
     this.logger.debug(`Normalized JID: output="${jid}"`);
 
-    // Get or create conversation
-    let conversation = await prisma.conversation.findFirst({
-      where: { profileId, jid },
-    });
-
-    if (!conversation) {
-      conversation = await prisma.conversation.create({
-        data: {
-          profileId,
-          jid,
-          name: to,
-          type: jid.includes('@g.us') ? 'group' : 'user',
-        },
-      });
-    }
-
-    // Classify the send lane ONCE (service reply vs cold) and persist it, so the
-    // gate, the pre-enqueue check, and the cold-circuit health eval all agree.
+    // Classify the send lane ONCE (service reply vs cold) and store it with the pending row, so the gate, the
+    // pre-enqueue check, and the cold-circuit health eval all agree.
     const isCold = await classifyColdSend(profileId, jid, (profile as any).serviceWindowHours ?? 24);
-
-    // Create message record
-    const message = await prisma.message.create({
-      data: {
-        profileId,
-        conversationId: conversation.id,
-        messageId: `pending_${Date.now()}_${Math.random().toString(36).slice(2)}`,
-        direction: 'outgoing',
-        senderJid: profile.phoneNumber || 'unknown',
-        type,
-        content,
-        status: 'pending',
-        lane: isCold ? 'cold' : 'service',
-        timestamp: new Date(),
-        quotedMessageId,
-      },
-    });
-
-    // Update conversation
-    await prisma.conversation.update({
-      where: { id: conversation.id },
-      data: { lastMessageAt: new Date() },
-    });
+    const { conversation, message } = await storeOutgoingMessage(profile, jid, to, type, content, isCold, quotedMessageId);
 
     // Worker-hosted engine OR durable mode: enqueue and return 202 immediately.
     // The consumer (in the worker when ENGINE_HOST=worker; in-API when
@@ -308,27 +269,17 @@ export class MessagesService {
       };
     }
 
-    // API-hosted synchronous send (ENGINE_HOST=api, DURABLE_SEND off).
-    const engine = this.engineManager.getEngine(profileId);
-    if (!engine) {
-      // No live engine means the profile is disconnected. Nothing ever resends a
-      // `pending` row, so answering success here lost the message while the caller
-      // believed it was queued. Fail it visibly instead: row, event, log and a 409.
-      // (The queued paths above retry a bounded number of times, then do the same.)
-      const failure = sendFailure('PROFILE_DISCONNECTED');
-      await markSendFailed(message.id, failure);
-      this.eventEmitter.emit(AppEvents.MESSAGE.FAILED, {
-        profileId,
-        messageId: message.id,
-        to: jid,
-        type,
-        conversationId: conversation.id,
-        error: 'Profile not connected',
-        code: failure.code,
-      });
-      // Only DB-generated uuids are interpolated: the recipient and the body never
-      // reach the log (CodeQL js/log-injection).
-      this.logger.warn(`Profile ${profile.id} is not connected; message ${message.id} marked failed`);
+    // API-hosted synchronous send (ENGINE_HOST=api, DURABLE_SEND off): @multiwa/engine-runtime's sendNow, which the
+    // worker runs for its automation replies. A message it did not send is already failed and logged; this answers.
+    const outcome = await sendNow(
+      { engines: this.engineManager, sendGate: this.sendGate, events: this.eventEmitter },
+      { messageDbId: message.id, profileId, conversationId: conversation.id, jid, type, content, quotedMessageId, isCold },
+    );
+    if (outcome.sent) {
+      this.logger.log(`Message sent successfully: ${outcome.waMessageId}`);
+      return { success: true, messageId: message.id, conversationId: conversation.id, waMessageId: outcome.waMessageId, status: 'sent' };
+    }
+    if (outcome.code === 'PROFILE_DISCONNECTED') {
       throw new HttpException(
         {
           statusCode: HttpStatus.CONFLICT,
@@ -338,100 +289,10 @@ export class MessagesService {
         HttpStatus.CONFLICT,
       );
     }
-
-    let result: any;
-    try {
-      result = await this.sendGate.executeWithGate(
-        profileId,
-        () => dispatchToEngine(engine, type, jid, content, quotedMessageId),
-        jid,
-        isCold,
-        repeatDedupeText(type, content),
-      );
-    } catch (error: any) {
-      const failure = failureOf(error);
-      await markSendFailed(message.id, failure);
-      this.eventEmitter.emit(AppEvents.MESSAGE.FAILED, {
-        profileId,
-        messageId: message.id,
-        to: jid,
-        type,
-        conversationId: conversation.id,
-        error: error?.message,
-        code: failure.code,
-      });
-      // Daily-limit (429) and other HTTP errors propagate to the caller so the
-      // API returns the real status code; engine send failures keep the existing
-      // soft { success:false } contract.
-      if (error instanceof HttpException) {
-        // Log BEFORE rethrowing. The row now keeps the gate's code in
-        // metadata.failure; the log line keeps the whole exception body
-        // (DAILY_LIMIT_REACHED, COLD_DAILY_LIMIT_REACHED, COLD_CIRCUIT_OPEN,
-        // REPEAT_SUPPRESSED, SEND_TIMEOUT, with its limit, count or retry time).
-        // message.id is a generated uuid and the body is our own object, so
-        // there is no untrusted text to sanitise here.
-        this.logger.warn(`Send gate rejected message ${message.id}: ${JSON.stringify(error.getResponse())}`);
-        throw error;
-      }
-      this.logger.error(`Failed to send message: ${error.message}`);
-      return {
-        success: false,
-        messageId: message.id,
-        conversationId: conversation.id,
-        status: 'failed',
-        error: error.message,
-      };
-    }
-
-    // The engine's send methods report soft failures by RETURNING { success:false, error }
-    // (no throw) — e.g. whatsapp-web.js rejecting a stale/legacy group id (GitHub #8). Without
-    // this guard the code below still marks the message 'sent' and returns success:true, so the
-    // UI shows a delivered message that never actually went out. Treat it as a real failure.
-    if (result && result.success === false) {
-      const failure = sendFailure('ENGINE_ERROR', result.error);
-      await markSendFailed(message.id, failure);
-      this.eventEmitter.emit(AppEvents.MESSAGE.FAILED, {
-        profileId,
-        messageId: message.id,
-        to: jid,
-        type,
-        conversationId: conversation.id,
-        error: result.error,
-        code: failure.code,
-      });
-      this.logger.warn(`Engine reported send failure for ${message.id}: ${result.error}`);
-      return {
-        success: false,
-        messageId: message.id,
-        conversationId: conversation.id,
-        status: 'failed',
-        error: result.error || 'Engine send failed',
-      };
-    }
-
-    // Update message with actual WhatsApp message ID and status
-    if (result?.messageId) {
-      await prisma.message.update({
-        where: { id: message.id },
-        data: { messageId: result.messageId, status: 'sent' },
-      });
-    }
-    this.eventEmitter.emit(AppEvents.MESSAGE.SENT, {
-      profileId,
-      messageId: message.id,
-      waMessageId: result?.messageId,
-      to: jid,
-      type,
-      conversationId: conversation.id,
-    });
-    this.logger.log(`Message sent successfully: ${result?.messageId}`);
-    return {
-      success: true,
-      messageId: message.id,
-      conversationId: conversation.id,
-      waMessageId: result?.messageId,
-      status: 'sent',
-    };
+    // A send-gate rejection (429) and the other HTTP errors keep their status; an engine failure keeps the soft
+    // { success: false } answer.
+    if (outcome.thrown instanceof HttpException) throw outcome.thrown;
+    return { success: false, messageId: message.id, conversationId: conversation.id, status: 'failed', error: outcome.error };
   }
 
   /**
