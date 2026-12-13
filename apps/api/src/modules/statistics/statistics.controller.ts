@@ -1,13 +1,27 @@
 // MultiWA Gateway - Statistics Controller
 // apps/api/src/modules/statistics/statistics.controller.ts
 
-import { Controller, Get, Query, Request, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Query, Request, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiSecurity, ApiQuery } from '@nestjs/swagger';
 import { StatisticsService } from './statistics.service';
 import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
 import { TenantGuard } from '../../common/tenant/tenant.guard';
 import { RequireTenant } from '../../common/tenant/require-tenant.decorator';
 import { ApiAuthErrors, ApiNotFound } from '../../common/decorators/api-responses';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const GRANULARITIES = ['hour', 'day', 'week'] as const;
+
+/** The dates a query asks for, or the last `days` days up to now. A date that is not one is a 400, not Prisma's 500. */
+function rangeOf(startDate: string | undefined, endDate: string | undefined, days: number) {
+  const date = (value: string | undefined, name: string, otherwise: Date) => {
+    if (!value) return otherwise;
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) throw new BadRequestException(`${name} must be a date, such as 2026-12-01 or 2026-12-01T09:00:00Z`);
+    return parsed;
+  };
+  return { startDate: date(startDate, 'startDate', new Date(Date.now() - days * DAY_MS)), endDate: date(endDate, 'endDate', new Date()) };
+}
 
 @ApiTags('Statistics')
 @Controller('statistics')
@@ -45,10 +59,7 @@ export class StatisticsController {
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
   ) {
-    const range = {
-      startDate: startDate ? new Date(startDate) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
-      endDate: endDate ? new Date(endDate) : new Date(),
-    };
+    const range = rangeOf(startDate, endDate, 30);
     return this.service.getMessageStats(profileId, range);
   }
 
@@ -61,7 +72,7 @@ export class StatisticsController {
   })
   @ApiNotFound('Profile')
   @ApiQuery({ name: 'profileId', required: true })
-  @ApiQuery({ name: 'granularity', required: false, enum: ['hour', 'day', 'week'] })
+  @ApiQuery({ name: 'granularity', required: false, enum: [...GRANULARITIES] })
   @ApiQuery({ name: 'startDate', required: false })
   @ApiQuery({ name: 'endDate', required: false })
   async getMessageTrend(
@@ -70,10 +81,8 @@ export class StatisticsController {
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
   ) {
-    const range = {
-      startDate: startDate ? new Date(startDate) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
-      endDate: endDate ? new Date(endDate) : new Date(),
-    };
+    const range = rangeOf(startDate, endDate, 30);
+    if (granularity && !GRANULARITIES.includes(granularity)) throw new BadRequestException('granularity must be hour, day or week');
     return this.service.getMessageTrend(profileId, range, granularity || 'day');
   }
 
@@ -129,10 +138,7 @@ export class StatisticsController {
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
   ) {
-    const range = {
-      startDate: startDate ? new Date(startDate) : new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
-      endDate: endDate ? new Date(endDate) : new Date(),
-    };
+    const range = rangeOf(startDate, endDate, 7);
     return this.service.getResponseTimeStats(profileId, range);
   }
 }
