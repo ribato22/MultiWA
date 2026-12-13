@@ -25,6 +25,7 @@ vi.mock('@multiwa/database', () => ({
       delete: vi.fn(),
     },
     profile: { findUnique: vi.fn() },
+    $queryRaw: vi.fn(),
   },
 }));
 
@@ -205,6 +206,17 @@ describe('ContactsService', () => {
       };
       expect(vi.mocked(prisma.contact.findMany).mock.calls[0][0]).toMatchObject({ where });
       expect(prisma.contact.count).toHaveBeenCalledWith({ where });
+    });
+  });
+
+  describe('tagCounts', () => {
+    it("answers each of the profile's tags with how many contacts carry it, as numbers", async () => {
+      vi.mocked(prisma.$queryRaw).mockResolvedValue([{ tag: 'vip', count: 12n }, { tag: 'new', count: 3n }] as any);
+      expect(await service.tagCounts('p-1')).toEqual([{ tag: 'vip', count: 12 }, { tag: 'new', count: 3 }]);
+      // The profile is a bound parameter, never part of the SQL text.
+      const [sql, ...values] = vi.mocked(prisma.$queryRaw).mock.calls[0] as unknown as [string[], ...unknown[]];
+      expect(values).toEqual(['p-1']);
+      expect(sql.join('')).not.toContain('p-1');
     });
   });
 

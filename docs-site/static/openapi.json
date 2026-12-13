@@ -6014,6 +6014,66 @@
         ]
       }
     },
+    "/api/v1/contacts/tags": {
+      "get": {
+        "description": "Each tag with how many of the profile's contacts carry it, the most used first (at most 500). A broadcast's `tags` recipients take these names.",
+        "operationId": "ContactsController_tags",
+        "parameters": [
+          {
+            "name": "profileId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List a profile's contact tags",
+        "tags": [
+          "Contacts"
+        ]
+      }
+    },
     "/api/v1/contacts/{id}": {
       "get": {
         "operationId": "ContactsController_findOne",

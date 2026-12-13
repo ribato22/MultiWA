@@ -81,3 +81,97 @@ test('a sending broadcast shows its counts as the server moves them, and can be 
   await page.getByRole('button', { name: 'Cancel broadcast Flash sale' }).click();
   await expect.poll(() => posted(backend, '/broadcast/b-3/cancel')).toBe(true);
 });
+
+// Tags and "all" are read by the server when the broadcast starts: the page sends who, not a list. A tagged count is
+// the server's too, since a contact can carry more than one of the tags.
+const contacts = (total: number, tagged: (tags: string[]) => number) =>
+  on('GET', '/contacts', (req) => {
+    const tags = req.query.getAll('tags');
+    if (tags.length) return { json: { contacts: [], total: tagged(tags) } };
+    return { json: { contacts: [{ id: 'c-1', name: 'Ana', phone: '628111000111', tags: [] }], total } };
+  });
+
+test('a broadcast to every contact with a chosen tag sends the tags, and counts them as the server does', async ({ page, backend }) => {
+  backend.route(get('/broadcast', []));
+  backend.route(get('/profiles/p-1', { id: 'p-1', status: 'connected' }));
+  backend.route(get('/contacts/tags', [{ tag: 'vip', count: 7 }, { tag: 'new', count: 3 }]));
+  backend.route(contacts(1, (tags) => (tags.length === 2 ? 9 : 7)));
+  backend.route(on('POST', '/broadcast', { status: 201, json: { id: 'b-new' } }));
+  backend.route(on('POST', '/broadcast/b-new/start', started(9)));
+  await page.goto('/dashboard/broadcast');
+  await page.getByRole('button', { name: 'New Broadcast' }).click();
+  await page.getByLabel('Campaign Name *').fill('VIP promo');
+  await page.getByLabel('Message *').fill('Hello');
+  await page.getByRole('tab', { name: 'Tags' }).click();
+  await page.getByRole('checkbox', { name: /^vip/ }).check();
+  await expect(page.getByRole('button', { name: 'Send to 7 recipients' })).toBeVisible();
+  await page.getByRole('checkbox', { name: /^new/ }).check();
+  await page.getByRole('button', { name: 'Send to 9 recipients' }).click();
+
+  await expect(toasts(page).getByText('Sending to 9 recipients')).toBeVisible();
+  expect(sentBody(backend, 'POST', '/broadcast')).toMatchObject({ recipients: { type: 'tags', value: ['vip', 'new'] } });
+  expect(posted(backend, '/broadcast/b-new/start')).toBe(true);
+});
+
+test('the contact picker says how many it holds, and All contacts reaches every one', async ({ page, backend }) => {
+  backend.route(get('/broadcast', []));
+  backend.route(get('/profiles/p-1', { id: 'p-1', status: 'connected' }));
+  backend.route(contacts(1500, () => 0));
+  backend.route(on('POST', '/broadcast', { status: 201, json: { id: 'b-new' } }));
+  backend.route(on('POST', '/broadcast/b-new/start', started(1500)));
+  await page.goto('/dashboard/broadcast');
+  await page.getByRole('button', { name: 'New Broadcast' }).click();
+  await page.getByLabel('Campaign Name *').fill('Everyone');
+  await page.getByLabel('Message *').fill('Hello');
+  await page.getByRole('tab', { name: 'Contacts (1,500)' }).click();
+  await expect(page.getByText('This list holds the 1 most recently updated of 1,500 contacts.')).toBeVisible();
+
+  await page.getByRole('tab', { name: 'All contacts' }).click();
+  await expect(page.getByText('Every contact of this number, as they are when it starts: 1,500 now.')).toBeVisible();
+  await page.getByRole('button', { name: 'Send to 1,500 recipients' }).click();
+
+  await expect(toasts(page).getByText('Sending to 1,500 recipients')).toBeVisible();
+  expect(sentBody(backend, 'POST', '/broadcast')).toMatchObject({ recipients: { type: 'all', value: [] } });
+});
+
+test('a scheduled broadcast is scheduled on the server, at the time in the browser\'s time zone, and not started', async ({ page, backend }) => {
+  // No /profiles/p-1 route: a broadcast for later does not need the number connected now.
+  backend.route(get('/broadcast', []));
+  backend.route(on('POST', '/broadcast', { status: 201, json: { id: 'b-new' } }));
+  backend.route(on('POST', '/broadcast/b-new/schedule', { json: { id: 'b-new', status: 'scheduled' } }));
+  await page.goto('/dashboard/broadcast');
+  await page.getByRole('button', { name: 'New Broadcast' }).click();
+  await page.getByLabel('Campaign Name *').fill('New year');
+  await page.getByLabel('Message *').fill('Hello');
+  await page.getByLabel('Phone numbers, one per line').fill('628111000111');
+  await page.getByRole('radio', { name: 'Schedule' }).click();
+
+  // A time gone by is refused before anything is created.
+  await page.getByLabel('Send at').fill('2020-01-01T09:00');
+  await page.getByRole('button', { name: 'Schedule for 1 recipient' }).click();
+  // The dialog stays open, and hides the rest of the page (the toasts' region too) from the accessibility tree. Exact:
+  // the screen reader's announcement holds the same words.
+  await expect(page.getByText('Please choose a time in the future', { exact: true })).toBeVisible();
+  expect(posted(backend, '/broadcast')).toBe(false);
+
+  await page.getByLabel('Send at').fill('2099-12-24T09:30');
+  await page.getByRole('button', { name: 'Schedule for 1 recipient' }).click();
+  await expect(toasts(page).getByText('Broadcast scheduled')).toBeVisible();
+  // 09:30 in Jakarta, the browser's zone here
+  expect(sentBody(backend, 'POST', '/broadcast/b-new/schedule')).toEqual({ scheduledAt: '2099-12-24T02:30:00.000Z' });
+  expect(posted(backend, '/broadcast/b-new/start')).toBe(false);
+});
+
+test('a scheduled broadcast says who it goes to and when it starts, and can be cancelled', async ({ page, backend }) => {
+  backend.route(get('/broadcast', [{
+    ...row('b-4', 'Year end', 'scheduled', { total: 7 }),
+    recipients: { type: 'tags', value: ['vip', 'new'] },
+    scheduledAt: '2099-12-24T02:30:00.000Z',
+  }]));
+  backend.route(on('POST', '/broadcast/b-4/cancel', { json: { success: true } }));
+  await page.goto('/dashboard/broadcast');
+  await expect(page.getByText('Tagged vip, new · 7 recipients · starts Dec 24, 2099, 09:30')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Cancel broadcast Year end' }).click();
+  await expect.poll(() => posted(backend, '/broadcast/b-4/cancel')).toBe(true);
+});

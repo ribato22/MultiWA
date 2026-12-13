@@ -50,7 +50,7 @@ A key can carry a list of scopes. It then reaches only the routes that ask for o
 |---|---|
 | `messages:read` (Read Messages) | `GET /conversations`, `GET /conversations/unread-count`, `GET /conversations/:id`, `GET /conversations/:id/messages`, `GET /messages/:id`, `GET /messages/profile/:profileId`, `GET /messages/conversation/:conversationId` and its `/load-older`, `GET /messages/schedule/:profileId` |
 | `messages:write` (Send Messages) | every `POST /messages/...` (the sends, `schedule` and `otp` included), `DELETE /messages/:id`, `DELETE /messages/schedule/:id`; `PATCH /conversations/:id`, `PUT /conversations/:id/read`, `/archive`, `/unarchive`, `/mute` and `/pin`, `DELETE /conversations/:id`, `DELETE /conversations/:id/messages`; `POST /calls/:id/reply` and `POST /calls/:id/call-link` |
-| `contacts:read` (Read Contacts) | `GET /contacts`, `GET /contacts/:id`, `GET /contacts/export/csv`, and the number checks `GET /contacts/profile/:profileId/validate/:phone` and `POST /contacts/profile/:profileId/validate`; a profile's groups: `GET /groups/profile/:profileId` and `GET /groups/:groupId` |
+| `contacts:read` (Read Contacts) | `GET /contacts`, `GET /contacts/:id`, `GET /contacts/tags`, `GET /contacts/export/csv`, and the number checks `GET /contacts/profile/:profileId/validate/:phone` and `POST /contacts/profile/:profileId/validate`; a profile's groups: `GET /groups/profile/:profileId` and `GET /groups/:groupId` |
 | `contacts:write` (Manage Contacts) | the other contact routes: `POST /contacts`, `PUT` and `DELETE /contacts/:id`, `POST` and `DELETE /contacts/:id/tags`, `POST /contacts/import`, `/contacts/import/csv` and `/contacts/sync/whatsapp`, `POST /contacts/profile/:profileId/save-to-whatsapp`, `DELETE /contacts/profile/:profileId/whatsapp/:phone`; and the other group routes: `POST /groups`, `PATCH /groups/:groupId`, its participants (`add`, `remove`, `promote`, `demote`), `leave`, and its invite link, read or revoked (the link lets anyone join) |
 | `customers:read` (Read Customers) | every `GET /customers/...`: the search, a customer, a number's customers, the lookup and its preview, the history, the notes and the lookup settings |
 | `customers:write` (Manage Customers) | the other customer routes: `POST /customers/links`, `POST /customers/links/:linkId/use`, `DELETE /customers/links/:linkId`, `PATCH` and `DELETE /customers/:id`, `POST /customers/:id/notes`, `PATCH` and `DELETE /customers/:id/notes/:noteId`, `PUT /customers/config` and `POST /customers/config/test` |
@@ -465,6 +465,7 @@ Owners, admins and members add and edit contacts and tags; deleting, importing, 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/contacts` | List contacts |
+| `GET` | `/contacts/tags` | A profile's tags (`?profileId=`), each with how many contacts carry it, the most used first (at most 500) |
 | `POST` | `/contacts` | Create contact |
 | `GET` | `/contacts/:id` | Get contact |
 | `PUT` | `/contacts/:id` | Update contact. A number another contact of the profile has answers `409` |
