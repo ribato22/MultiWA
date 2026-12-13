@@ -71,12 +71,14 @@ describe('EngineCommandProcessor, the other commands', () => {
       connectProfile: vi.fn().mockResolvedValue('connected'),
       disconnectProfile: vi.fn().mockResolvedValue('disconnected'),
       getEngineStatus: vi.fn().mockResolvedValue('status'),
+      getQrImage: vi.fn().mockResolvedValue('data:image/png;base64,QR'),
     };
     const p = new EngineCommandProcessor(engineManager as any);
 
     await expect(p.process(job('connect-profile', { profileId: 'p1' }))).resolves.toBe('connected');
     await expect(p.process(job('disconnect-profile', { profileId: 'p1' }))).resolves.toBe('disconnected');
     await expect(p.process(job('get-status', { profileId: 'p1' }))).resolves.toBe('status');
+    await expect(p.process(job('get-qr', { profileId: 'p1' }))).resolves.toBe('data:image/png;base64,QR');
     for (const fn of Object.values(engineManager)) expect(fn).toHaveBeenCalledWith('p1');
   });
 

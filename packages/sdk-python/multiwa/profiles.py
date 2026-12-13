@@ -20,7 +20,7 @@ def _update_body(name: str | None, is_active: bool | None) -> dict[str, Any]:
 
 def _no_qr_route() -> NoReturn:
     raise NotImplementedError(
-        "The MultiWA API has no QR code route. Call connect(), then take the QR "
+        "This SDK has no QR code call. Call connect(), then take the QR "
         "code from the WebSocket 'qr:update' event (namespace /ws, after joining "
         "the profile) or from a 'connection.qr' webhook."
     )
@@ -97,7 +97,7 @@ class ProfilesClient(SyncResource):
         """Always raises ``NotImplementedError``.
 
         .. deprecated:: 1.3.0
-            The API has no QR code route. After ``connect()``, take the QR code
+            The SDK has no QR code call. After ``connect()``, take the QR code
             from the WebSocket ``qr:update`` event or the ``connection.qr`` webhook.
         """
         _no_qr_route()
@@ -191,7 +191,7 @@ class AsyncProfilesClient(AsyncResource):
         """Always raises ``NotImplementedError``.
 
         .. deprecated:: 1.3.0
-            The API has no QR code route. After ``connect()``, take the QR code
+            The SDK has no QR code call. After ``connect()``, take the QR code
             from the WebSocket ``qr:update`` event or the ``connection.qr`` webhook.
         """
         _no_qr_route()

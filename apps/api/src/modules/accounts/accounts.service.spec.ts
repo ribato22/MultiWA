@@ -1,7 +1,7 @@
 // AccountsService Unit Tests
 // Covers the self-heal logic of findAll() that backs profile creation.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NotFoundException } from '@nestjs/common';
 
 vi.mock('@multiwa/database', () => ({
@@ -25,7 +25,7 @@ describe('AccountsService', () => {
     vi.mocked(prisma.account.findMany).mockReset();
     vi.mocked(prisma.account.create).mockReset();
 
-    service = new AccountsService({} as any, {} as any, {} as any);
+    service = new AccountsService({} as any);
   });
 
   describe('findAll', () => {
@@ -124,7 +124,7 @@ describe('AccountsService', () => {
     it('deletes the profile as DELETE /profiles/:id does', async () => {
       vi.mocked(prisma.profile.delete).mockReset();
       const remove = vi.fn().mockResolvedValue({ id: 'p1' });
-      await new AccountsService({} as any, {} as any, { remove } as any).deleteProfile('a1', 'p1');
+      await new AccountsService({ remove } as any).deleteProfile('a1', 'p1');
       expect(remove).toHaveBeenCalledWith('p1');
       expect(prisma.profile.delete).not.toHaveBeenCalled();
     });
@@ -134,7 +134,7 @@ describe('AccountsService', () => {
   describe('the account-scoped profile routes answer without the announcement storage key', () => {
     const STORED = { callsAnnouncement: { storageKey: 'announcements/o1/p1/a.mp3', mimeType: 'audio/mpeg', durationSec: 4.2 } };
     const SHOWN = { callsAnnouncement: { mimeType: 'audio/mpeg', durationSec: 4.2 } };
-    const accounts = () => new AccountsService({} as any, {} as any, { remove: vi.fn().mockResolvedValue({ id: 'p1', settings: STORED }) } as any);
+    const accounts = () => new AccountsService({ remove: vi.fn().mockResolvedValue({ id: 'p1', settings: STORED }) } as any);
 
     beforeEach(() => {
       vi.mocked(prisma.account.findUnique).mockReset().mockResolvedValue({ id: 'a1', workspaceId: 'w1' } as any);
@@ -232,48 +232,21 @@ describe('AccountsService', () => {
     });
   });
 
-  // ENGINE_HOST=worker runs the engine in the worker: the API asks it over the engine-commands queue.
-  describe('connect and disconnect, where the engine runs', () => {
-    const engineManager = {
-      connectProfile: vi.fn().mockResolvedValue({ status: 'connecting', message: 'Scan the QR' }),
-      disconnectProfile: vi.fn().mockResolvedValue({ status: 'disconnected' }),
+  // A profile's engine is ProfilesService's, which runs it in the API or asks the worker (its spec checks where): these
+  // routes answer as /profiles/:id does, with the dashboard's success flag.
+  describe('connect, disconnect and the QR are the profile service\'s', () => {
+    const profiles = {
+      connect: vi.fn().mockResolvedValue({ status: 'connecting', message: 'Scan the QR' }),
+      disconnect: vi.fn().mockResolvedValue({ status: 'disconnected' }),
+      getQr: vi.fn().mockResolvedValue({ qr: 'data:image/png;base64,QR', status: 'connecting' }),
     };
-    const engineCommands = {
-      connectProfile: vi.fn().mockResolvedValue({ status: 'connecting', message: 'Queued for the worker' }),
-      disconnectProfile: vi.fn().mockResolvedValue({ status: 'disconnected' }),
-    };
-    const accounts = () => new AccountsService(engineManager as any, engineCommands as any, {} as any);
-    const engineHost = process.env.ENGINE_HOST;
+    const accounts = () => new AccountsService(profiles as any);
 
-    beforeEach(() => vi.clearAllMocks());
-    afterEach(() => {
-      if (engineHost === undefined) delete process.env.ENGINE_HOST;
-      else process.env.ENGINE_HOST = engineHost;
-    });
-
-    it('in the API process', async () => {
-      delete process.env.ENGINE_HOST;
+    it('answers what ProfilesService does', async () => {
       expect(await accounts().connectProfile('a1', 'p1')).toEqual({ success: true, status: 'connecting', message: 'Scan the QR' });
       expect(await accounts().disconnectProfile('a1', 'p1')).toEqual({ success: true, status: 'disconnected', message: 'Disconnected' });
-      expect(engineManager.connectProfile).toHaveBeenCalledWith('p1');
-      expect(engineManager.disconnectProfile).toHaveBeenCalledWith('p1');
-      expect(engineCommands.connectProfile).not.toHaveBeenCalled();
-      expect(engineCommands.disconnectProfile).not.toHaveBeenCalled();
-    });
-
-    it('in the worker', async () => {
-      process.env.ENGINE_HOST = 'worker';
-      expect(await accounts().connectProfile('a1', 'p1')).toEqual({ success: true, status: 'connecting', message: 'Queued for the worker' });
-      expect(await accounts().disconnectProfile('a1', 'p1')).toEqual({ success: true, status: 'disconnected', message: 'Disconnected' });
-      expect(engineCommands.connectProfile).toHaveBeenCalledWith('p1');
-      expect(engineCommands.disconnectProfile).toHaveBeenCalledWith('p1');
-      expect(engineManager.connectProfile).not.toHaveBeenCalled();
-      expect(engineManager.disconnectProfile).not.toHaveBeenCalled();
-    });
-
-    // The docs say so: the QR arrives over the WebSocket as qr:update.
-    it('the QR route is a placeholder', async () => {
-      expect(await accounts().getQr('a1', 'p1')).toEqual({ qr: null, status: 'pending', message: 'QR code generation in progress' });
+      expect(await accounts().getQr('a1', 'p1')).toEqual({ qr: 'data:image/png;base64,QR', status: 'connecting' });
+      expect([profiles.connect, profiles.disconnect, profiles.getQr].map((fn) => fn.mock.calls)).toEqual([[['p1']], [['p1']], [['p1']]]);
     });
   });
 });

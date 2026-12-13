@@ -185,9 +185,10 @@ client.profiles.status(profile.id)      # status, phone, lastConnectedAt, engine
 client.profiles.disconnect(profile.id)
 ```
 
-There is no REST route for the QR code: after `connect()`, take it from the
-[WebSocket](<../api/websocket-api.md>) `qr:update` event or a `connection.qr`
-[webhook](<../api/webhook-events.md>). The `qr:update` event reaches owners and admins
+The SDK has no call for the QR code: after `connect()`, take it from the
+[WebSocket](<../api/websocket-api.md>) `qr:update` event, a `connection.qr`
+[webhook](<../api/webhook-events.md>), or `GET /api/v1/accounts/:accountId/profiles/:profileId/qr`
+([Accounts](<../api/api-specification.md#accounts-accounts>)). The `qr:update` event reaches owners and admins
 only: a dashboard sign-in of one qualifies, and so does an API key of one with
 `profiles:write` (or no scope list). `profiles.get_qr()` is deprecated and raises
 `NotImplementedError`.

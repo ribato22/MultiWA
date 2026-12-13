@@ -309,8 +309,8 @@ describe('ProfilesService reads and creates', () => {
 });
 
 describe('ProfilesService connects, disconnects and reads the status', () => {
-  const engineManager = { connectProfile: vi.fn(), disconnectProfile: vi.fn(), getEngineStatus: vi.fn() };
-  const engineCommands = { connectProfile: vi.fn(), disconnectProfile: vi.fn(), getEngineStatus: vi.fn() };
+  const engineManager = { connectProfile: vi.fn(), disconnectProfile: vi.fn(), getEngineStatus: vi.fn(), getQrImage: vi.fn() };
+  const engineCommands = { connectProfile: vi.fn(), disconnectProfile: vi.fn(), getEngineStatus: vi.fn(), getQrImage: vi.fn() };
   const service = () => new ProfilesService(engineManager as any, engineCommands as any, {} as any);
   const PROFILE = { id: 'p1', displayName: 'Line 1', status: 'disconnected', phoneNumber: null, lastConnectedAt: null, settings: {}, workspace: {} };
 
@@ -321,6 +321,7 @@ describe('ProfilesService connects, disconnects and reads the status', () => {
       side.connectProfile.mockReset().mockResolvedValue({ status: 'connecting', message: 'Scan the QR', extra: 1 });
       side.disconnectProfile.mockReset().mockResolvedValue({ status: 'disconnected', extra: 1 });
       side.getEngineStatus.mockReset().mockReturnValue({ isConnected: false });
+      side.getQrImage.mockReset().mockResolvedValue(null);
     }
   });
   afterEach(() => vi.unstubAllEnvs());
@@ -339,6 +340,18 @@ describe('ProfilesService connects, disconnects and reads the status', () => {
     }
   });
 
+  it("answers the QR to scan, from the engine in the API or the worker's, with the profile's status", async () => {
+    db.profile.findUnique.mockResolvedValue({ ...PROFILE, status: 'connecting' });
+    for (const [host, used, unused] of [['api', engineManager, engineCommands], ['worker', engineCommands, engineManager]] as const) {
+      vi.stubEnv('ENGINE_HOST', host);
+      used.getQrImage.mockResolvedValueOnce('data:image/png;base64,QR');
+      expect(await service().getQr('p1')).toEqual({ qr: 'data:image/png;base64,QR', status: 'connecting' });
+      expect(used.getQrImage).toHaveBeenCalledWith('p1');
+      expect(unused.getQrImage).not.toHaveBeenCalled();
+      used.getQrImage.mockClear();
+    }
+  });
+
   it('a profile already connected is not connected again', async () => {
     db.profile.findUnique.mockResolvedValue({ ...PROFILE, status: 'connected', phoneNumber: '628' });
     expect(await service().connect('p1')).toEqual({ status: 'already_connected', phone: '628' });
@@ -347,9 +360,9 @@ describe('ProfilesService connects, disconnects and reads the status', () => {
 
   it('a profile that is not there is a 404, and no engine is asked', async () => {
     db.profile.findUnique.mockResolvedValue(null);
-    for (const run of [() => service().connect('p9'), () => service().disconnect('p9'), () => service().getStatus('p9')]) {
+    for (const run of [() => service().connect('p9'), () => service().disconnect('p9'), () => service().getStatus('p9'), () => service().getQr('p9')]) {
       await expect(run()).rejects.toMatchObject({ status: 404 });
     }
-    expect([engineManager.connectProfile, engineManager.disconnectProfile, engineManager.getEngineStatus].every((fn) => fn.mock.calls.length === 0)).toBe(true);
+    expect([engineManager.connectProfile, engineManager.disconnectProfile, engineManager.getEngineStatus, engineManager.getQrImage].every((fn) => fn.mock.calls.length === 0)).toBe(true);
   });
 });

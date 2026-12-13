@@ -12,7 +12,7 @@ use MultiWA\MultiWA;
  *
  * Linking a number: call connect(), then show the QR code that the WebSocket
  * API pushes as the `qr:update` event (namespace /ws, join the profile first)
- * until it is scanned. The REST API has no QR route.
+ * until it is scanned. The SDK has no QR call.
  */
 class ProfilesClient
 {
