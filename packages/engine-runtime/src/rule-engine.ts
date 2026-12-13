@@ -57,6 +57,8 @@ export function matchedKeyword(text: string, config: any): string | undefined {
   const testText = caseSensitive ? text : text.toLowerCase();
 
   return keywords.find((keyword) => {
+    // A blank keyword would match every message; the trigger for that is 'all'.
+    if (typeof keyword !== 'string' || !keyword.trim()) return false;
     const testKeyword = caseSensitive ? keyword : keyword.toLowerCase();
     switch (matchMode) {
       case 'exact':

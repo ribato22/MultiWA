@@ -2,7 +2,11 @@
 // apps/api/src/modules/autoreply/dto/index.ts
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUrl, Matches, MaxLength } from 'class-validator';
+import { ArrayNotEmpty, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUrl, Matches, MaxLength, Min } from 'class-validator';
+
+// A blank keyword would match every message.
+const KEYWORD = /\S/;
+const KEYWORD_MESSAGE = 'each keyword needs a character other than a space';
 
 // Quick Reply (preset response)
 export class QuickReplyDto {
@@ -40,7 +44,9 @@ export class CreateAutoreplyDto {
     description: 'Keywords that trigger this reply',
   })
   @IsArray()
+  @ArrayNotEmpty()
   @IsString({ each: true })
+  @Matches(KEYWORD, { each: true, message: KEYWORD_MESSAGE })
   keywords: string[];
 
   @ApiPropertyOptional({
@@ -56,6 +62,7 @@ export class CreateAutoreplyDto {
     description: 'Response message (supports {{name}}, {{phone}}, {{time}} variables)',
   })
   @IsString()
+  @IsNotEmpty()
   response: string;
 
   @ApiPropertyOptional({ example: true })
@@ -73,10 +80,11 @@ export class CreateAutoreplyDto {
 
   @ApiPropertyOptional({
     example: 60,
-    description: 'Cooldown in seconds per contact',
+    description: 'Cooldown in seconds per contact; 0 for none',
   })
   @IsOptional()
   @IsInt()
+  @Min(0)
   cooldownSecs?: number;
 }
 
@@ -84,7 +92,9 @@ export class UpdateAutoreplyDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsArray()
+  @ArrayNotEmpty()
   @IsString({ each: true })
+  @Matches(KEYWORD, { each: true, message: KEYWORD_MESSAGE })
   keywords?: string[];
 
   @ApiPropertyOptional()
@@ -95,6 +105,7 @@ export class UpdateAutoreplyDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
   response?: string;
 
   @ApiPropertyOptional()
@@ -110,6 +121,7 @@ export class UpdateAutoreplyDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsInt()
+  @Min(0)
   cooldownSecs?: number;
 }
 
