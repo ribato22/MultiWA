@@ -29,3 +29,21 @@ describe('ApiKeysController.create', () => {
     expect(service.create).toHaveBeenCalledWith('u1', 'crm', ['messages:read'], 30);
   });
 });
+
+describe("ApiKeysController lists and deletes the caller's own keys", () => {
+  const service = {
+    findAll: vi.fn().mockResolvedValue([{ id: 'key-1', key: 'mwa_1234abcd••••••••••••' }]),
+    delete: vi.fn().mockResolvedValue({ success: true }),
+  };
+  const controller = new ApiKeysController(service as any);
+
+  it('lists the keys of the caller, as the service masks them', async () => {
+    await expect(controller.findAll({ user: { id: 'u1' } })).resolves.toEqual([{ id: 'key-1', key: 'mwa_1234abcd••••••••••••' }]);
+    expect(service.findAll).toHaveBeenCalledWith('u1');
+  });
+
+  it('deletes a key as the caller, whom the service checks owns it', async () => {
+    await expect(controller.delete({ user: { id: 'u1' } }, 'key-1')).resolves.toEqual({ success: true });
+    expect(service.delete).toHaveBeenCalledWith('key-1', 'u1');
+  });
+});
