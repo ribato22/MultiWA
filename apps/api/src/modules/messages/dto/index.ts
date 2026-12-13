@@ -2,7 +2,7 @@
 // apps/api/src/modules/messages/dto/index.ts
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsNotEmpty, IsOptional, IsNumber, IsBoolean, ValidateNested, IsArray, Allow, IsUrl } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsNumber, IsBoolean, ValidateNested, IsArray, IsUrl, IsIn, ArrayMinSize } from 'class-validator';
 import { Type } from 'class-transformer';
 import { IsWhatsAppRecipient } from '../../../common/validators/is-whatsapp-recipient.validator';
 
@@ -237,8 +237,9 @@ export class ContactInfo {
 }
 
 export class SendContactDto extends BaseMessageDto {
-  @ApiProperty({ type: [ContactInfo] })
+  @ApiProperty({ type: [ContactInfo], description: 'The contact to send. Only the first one is sent.' })
   @IsArray()
+  @ArrayMinSize(1)
   @ValidateNested({ each: true })
   @Type(() => ContactInfo)
   contacts: ContactInfo[];
@@ -297,28 +298,9 @@ export class SendPollDto extends BaseMessageDto {
   allowMultipleAnswers?: boolean;
 }
 
-// Legacy DTO for backward compatibility
-export class SendMessageDto {
-  @ApiProperty()
-  @IsString()
-  @IsNotEmpty()
-  profileId: string;
-
-  @ApiProperty()
-  @IsString()
-  @IsNotEmpty()
-  to: string;
-
-  @ApiProperty({ enum: ['text', 'image', 'video', 'audio', 'document', 'location', 'contact', 'poll'] })
-  @IsString()
-  @IsNotEmpty()
-  type: string;
-
-  @ApiProperty()
-  content: any;
-}
-
 // Typing indicator
+const TYPING_STATES = ['composing', 'recording', 'available'];
+
 export class SendTypingDto {
   @ApiProperty({ example: 'profile-uuid' })
   @IsString()
@@ -330,12 +312,15 @@ export class SendTypingDto {
   @IsNotEmpty()
   to: string;
 
-  @ApiProperty({ enum: ['composing', 'recording', 'available'], default: 'composing' })
-  @IsString()
+  @ApiProperty({ enum: TYPING_STATES, default: 'composing', description: '`available` clears the indicator' })
+  @IsIn(TYPING_STATES)
   @IsOptional()
   state?: 'composing' | 'recording' | 'available';
 
-  @ApiPropertyOptional({ example: 5000, description: 'Duration in ms before clearing (default: auto)' })
+  @ApiPropertyOptional({
+    example: 5000,
+    description: 'Not used. The indicator stays until a request sets `state` to `available`, or this number sends the chat a message.',
+  })
   @IsNumber()
   @IsOptional()
   duration?: number;
@@ -379,14 +364,19 @@ export class DeleteForEveryoneDto {
 }
 
 // Schedule message
+// The types the scheduled-message cron sends.
+const SCHEDULED_TYPES = ['text', 'image', 'video', 'audio', 'document'];
+
 export class ScheduleMessageDto extends BaseMessageDto {
-  @ApiProperty({ example: 'text', enum: ['text', 'image', 'video', 'audio', 'document'] })
-  @IsString()
-  @IsNotEmpty()
+  @ApiProperty({ example: 'text', enum: SCHEDULED_TYPES })
+  @IsIn(SCHEDULED_TYPES)
   type: string;
 
-  @ApiProperty({ description: 'Message content (text, media options, etc.)' })
-  @Allow() // free-form Json payload — kept as-is under whitelist, not stripped
+  @ApiProperty({
+    description:
+      'What to send: for `text`, the text or `{ "text": "..." }`; for media, `{ "url" or "base64", "caption", "mimetype" }`, and a document\'s `filename`.',
+  })
+  @IsNotEmpty() // a free-form JSON payload, kept as it is
   content: any;
 
   @ApiProperty({ example: '2026-03-01T10:00:00Z', description: 'ISO 8601 datetime to send' })

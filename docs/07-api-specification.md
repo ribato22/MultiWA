@@ -86,6 +86,8 @@ A response is the JSON of what was asked for, with no envelope around it: an obj
 { "id": "0b6c1e1a-3f5a-4c1e-9a52-7d1f5c3e8b41", "displayName": "Sales", "status": "connected" }
 ```
 
+A list that takes `limit` and `offset` answers a page at a time, skipping `offset` rows: a whole number from 0. A fraction is cut to its whole number, and a negative offset or one that is not a number reads as 0.
+
 ### Error Response
 
 An error has its HTTP status, and a body with the status, a message and the status's name:
@@ -193,14 +195,14 @@ Owners, admins and members send; deleting a stored message (`DELETE /messages/:i
 | `POST` | `/messages/audio` | Send audio/voice |
 | `POST` | `/messages/document` | Send document |
 | `POST` | `/messages/location` | Send location |
-| `POST` | `/messages/contact` | Send contact card |
+| `POST` | `/messages/contact` | Send a contact card: the first of `contacts`, which holds at least one |
 | `POST` | `/messages/reaction` | Send a reaction |
 | `POST` | `/messages/reply` | Send a quoted reply |
 | `POST` | `/messages/poll` | Send poll |
-| `POST` | `/messages/typing` | Set typing presence |
+| `POST` | `/messages/typing` | Set typing presence: `state` is `composing` (the default), `recording`, or `available`, which clears it |
 | `POST` | `/messages/mark-read` | Mark messages read |
 | `POST` | `/messages/delete-for-everyone` | Delete message for everyone |
-| `POST` | `/messages/schedule` | Schedule a message |
+| `POST` | `/messages/schedule` | Schedule a message: a `type` of `text`, `image`, `video`, `audio` or `document`, its `content`, and a `scheduledAt` date in the future |
 | `GET` | `/messages/schedule/:profileId` | List scheduled messages for a profile |
 | `DELETE` | `/messages/schedule/:id` | Cancel a scheduled message |
 | `GET` | `/messages/profile/:profileId` | List messages for a profile |

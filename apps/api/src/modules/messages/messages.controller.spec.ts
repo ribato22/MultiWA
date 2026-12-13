@@ -1,11 +1,14 @@
-// MessagesController. An OTP's send is audited here, with the channel that delivered the code: the audit interceptor
-// cannot know it, and does not log the 502 of a code no channel delivered.
+// MessagesController: each route hands its request to MessagesService, and the bodies it refuses. An OTP's send is
+// audited here, with the channel that delivered the code: the audit interceptor cannot know it, and does not log the
+// 502 of a code no channel delivered.
+import 'reflect-metadata';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { HttpException } from '@nestjs/common';
+import { BadRequestException, HttpException, ValidationPipe } from '@nestjs/common';
 
 vi.mock('@multiwa/database', () => ({ prisma: {} }));
 
 import { MessagesController } from './messages.controller';
+import { ScheduleMessageDto, SendContactDto, SendTypingDto } from './dto';
 
 describe('MessagesController.sendOtp', () => {
   const otp = { sendOtp: vi.fn() };
@@ -54,5 +57,90 @@ describe('MessagesController.sendOtp', () => {
     otp.sendOtp.mockResolvedValueOnce({ success: true, channel: 'whatsapp' });
     audit.log.mockRejectedValueOnce(new Error('database down'));
     await expect(controller.sendOtp(dto, req)).resolves.toEqual({ success: true, channel: 'whatsapp' });
+  });
+});
+
+describe('MessagesController: the routes', () => {
+  const service = new Proxy({} as Record<string, ReturnType<typeof vi.fn>>, {
+    get: (calls, name: string) => (calls[name] ??= vi.fn().mockResolvedValue({ from: name })),
+  });
+  const controller = new MessagesController(service as never, {} as never, {} as never);
+  beforeEach(() => vi.clearAllMocks());
+
+  it.each(['sendText', 'sendImage', 'sendVideo', 'sendAudio', 'sendDocument', 'sendLocation', 'sendContact', 'sendReaction', 'sendReply', 'sendPoll'])(
+    '%s sends the body as it came',
+    async (route) => {
+      const dto = { profileId: 'p', to: '628111000111' };
+      expect(await (controller as unknown as Record<string, (body: object) => Promise<unknown>>)[route](dto)).toEqual({ from: route });
+      expect(service[route]).toHaveBeenCalledWith(dto);
+    },
+  );
+
+  it('the other routes hand on what they read', async () => {
+    await controller.sendTyping({ profileId: 'p', to: '628', duration: 5 });
+    await controller.sendTyping({ profileId: 'p', to: '628', state: 'recording' });
+    await controller.markAsRead({ profileId: 'p', chatId: '628', messageIds: ['w1'] });
+    await controller.deleteForEveryone({ profileId: 'p', chatId: '628', messageId: 'w1' });
+    await controller.scheduleMessage({ profileId: 'p', to: '628', type: 'text', content: 'hi', scheduledAt: '2027-01-01T00:00:00Z' });
+    await controller.getScheduledMessages('p', 'pending');
+    await controller.cancelScheduledMessage('s1');
+    await controller.findByProfile('p', 10, 20, 'image', 'incoming');
+    await controller.findByConversation('c', 10, 'm9');
+    await controller.loadOlder('c', 300);
+    await controller.loadOlder('c');
+    await controller.findOne('m1');
+    await controller.delete('m1');
+    expect(service.sendTyping.mock.calls).toEqual([
+      ['p', '628', 'composing', 5],
+      ['p', '628', 'recording', undefined],
+    ]);
+    expect(service.markAsRead).toHaveBeenCalledWith('p', '628', ['w1']);
+    expect(service.deleteForEveryone).toHaveBeenCalledWith('p', '628', 'w1');
+    expect(service.scheduleMessage).toHaveBeenCalledWith('p', '628', 'text', 'hi', '2027-01-01T00:00:00Z');
+    expect(service.getScheduledMessages).toHaveBeenCalledWith('p', 'pending');
+    expect(service.cancelScheduledMessage).toHaveBeenCalledWith('s1');
+    expect(service.findByProfile).toHaveBeenCalledWith('p', { limit: 10, offset: 20, type: 'image', direction: 'incoming' });
+    expect(service.findByConversation).toHaveBeenCalledWith('c', { limit: 10, before: 'm9' });
+    expect(service.loadOlderMessages.mock.calls).toEqual([
+      ['c', 300],
+      ['c', 100],
+    ]);
+    expect(service.findOne).toHaveBeenCalledWith('m1');
+    expect(service.delete).toHaveBeenCalledWith('m1');
+  });
+});
+
+describe('MessagesController: the bodies refused', () => {
+  const pipe = new ValidationPipe({ whitelist: true, transform: true, transformOptions: { enableImplicitConversion: true } });
+  const run = (metatype: new () => object, value: object) => pipe.transform(value, { type: 'body', metatype, data: '' });
+  const refused = (metatype: new () => object, value: object) =>
+    run(metatype, value).then(
+      () => 'accepted',
+      (e: BadRequestException) => (e.getResponse() as { message: string[] }).message,
+    );
+  const SEND = { profileId: 'p', to: '628111000111' };
+
+  // The cron sends five types; a scheduled message of another type was stored, then failed when its time came.
+  it('a scheduled message of a type the cron does not send, or with nothing to send', async () => {
+    const at = '2027-01-01T00:00:00Z';
+    expect(await refused(ScheduleMessageDto, { ...SEND, type: 'poll', content: {}, scheduledAt: at })).toEqual([
+      'type must be one of the following values: text, image, video, audio, document',
+    ]);
+    expect(await refused(ScheduleMessageDto, { ...SEND, type: 'text', scheduledAt: at })).toEqual(['content should not be empty']);
+    expect(await run(ScheduleMessageDto, { ...SEND, type: 'image', content: { url: 'https://example.com/a.jpg' }, scheduledAt: at })).toMatchObject({
+      content: { url: 'https://example.com/a.jpg' },
+    });
+  });
+
+  // An empty list was queued, and failed in the engine: "Contact name and phone are required".
+  it('a contact card with no contact', async () => {
+    expect(await refused(SendContactDto, { ...SEND, contacts: [] })).toEqual(['contacts must contain at least 1 elements']);
+    expect(await run(SendContactDto, { ...SEND, contacts: [{ name: 'Ana', phone: '62811' }] })).toMatchObject({ contacts: [{ name: 'Ana' }] });
+  });
+
+  // Any other state cleared the indicator, and the answer said it was set.
+  it('a typing state that is not one', async () => {
+    expect(await refused(SendTypingDto, { ...SEND, state: 'typing' })).toEqual(['state must be one of the following values: composing, recording, available']);
+    expect(await run(SendTypingDto, { ...SEND, state: 'available' })).toMatchObject({ state: 'available' });
   });
 });

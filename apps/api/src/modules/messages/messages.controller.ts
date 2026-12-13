@@ -149,7 +149,7 @@ export class MessagesController {
   @Post('contact')
   @Roles(...AGENT_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
-  @ApiSend('Send contact card (vCard)', 'Queue one or more contacts as vCards.')
+  @ApiSend('Send contact card (vCard)', 'Queue a contact as a vCard: the first of `contacts`.')
   async sendContact(@Body() dto: SendContactDto) {
     return this.service.sendContact(dto);
   }
@@ -185,7 +185,10 @@ export class MessagesController {
   @Post('typing')
   @Roles(...AGENT_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
-  @ApiOperation({ summary: 'Send typing indicator (composing/recording)', description: 'Show typing or recording state in WhatsApp chat. Optionally auto-clears after a given duration.' })
+  @ApiOperation({
+    summary: 'Send typing indicator (composing/recording)',
+    description: 'Show typing or recording state in a WhatsApp chat, until `state: available` or a message from this number clears it.',
+  })
   @ApiValidationError()
   async sendTyping(@Body() dto: SendTypingDto) {
     return this.service.sendTyping(dto.profileId, dto.to, dto.state || 'composing', dto.duration);

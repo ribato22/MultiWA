@@ -40,7 +40,8 @@ import {
   isDurableSend,
 } from './outbound-send';
 import { isWorkerEngine } from '../../common/engine-host';
-import { clampMessagePage } from '../../common/page-size';
+import { clampMessagePage, pageOffset } from '../../common/page-size';
+import { queryDate } from '../../common/query-date';
 import { EngineCommandsService } from '../engine-commands/engine-commands.service';
 
 
@@ -355,7 +356,7 @@ export class MessagesService {
       where,
       orderBy: { timestamp: 'desc' },
       take: clampMessagePage(options.limit),
-      skip: options.offset || 0,
+      skip: pageOffset(options.offset),
       include: { conversation: true },
     });
   }
@@ -527,7 +528,12 @@ export class MessagesService {
           data: { status: 'deleted' },
         });
       }
-    } catch (e) {}
+    } catch (e) {
+      // It is gone from WhatsApp all the same, so the answer stays a success.
+      this.logger.warn(
+        `deleteForEveryone: ${messageId.replace(/[\r\n]/g, '')} was deleted on WhatsApp, but its row was not marked deleted: ${String((e as Error)?.message).replace(/[\r\n]/g, '')}`,
+      );
+    }
 
     return { success: true, chatId: jid, messageId };
   }
@@ -537,8 +543,9 @@ export class MessagesService {
     const profile = await prisma.profile.findUnique({ where: { id: profileId } });
     if (!profile) throw new NotFoundException('Profile not found');
 
-    const scheduledDate = new Date(scheduledAt);
-    if (scheduledDate <= new Date()) {
+    // A date that is not one is a 400 too: it is never in the past, and Prisma fails to store it (a 500).
+    const scheduledDate = queryDate(scheduledAt, 'scheduledAt');
+    if (!scheduledDate || scheduledDate <= new Date()) {
       throw new BadRequestException('scheduledAt must be in the future');
     }
 

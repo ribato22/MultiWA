@@ -4,7 +4,7 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
 import { likeLiteral } from '../../common/like-literal';
-import { pageSize } from '../../common/page-size';
+import { pageOffset, pageSize } from '../../common/page-size';
 
 export enum AuditAction {
   // Auth
@@ -167,8 +167,7 @@ export class AuditService {
     }
 
     const limit = pageSize(options.limit);
-    // A whole number from 0: Prisma fails a query on a negative or fractional skip.
-    const offset = Math.max(0, Math.trunc(Number(options.offset)) || 0);
+    const offset = pageOffset(options.offset);
     const [logs, total] = await Promise.all([
       prisma.auditLog.findMany({
         where,

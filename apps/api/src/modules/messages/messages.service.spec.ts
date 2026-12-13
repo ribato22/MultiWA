@@ -8,9 +8,10 @@ import { NotFoundException, BadRequestException } from '@nestjs/common';
 
 vi.mock('@multiwa/database', () => ({
   prisma: {
-    message: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn() },
+    message: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() },
     profile: { findUnique: vi.fn() },
-    conversation: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+    conversation: { findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
+    scheduledMessage: { create: vi.fn(), findMany: vi.fn() },
   },
 }));
 
@@ -163,5 +164,282 @@ describe('MessagesService', () => {
       expect((await service.findByConversation('c', { limit: 1_000_000 })).hasMore).toBe(true);
       expect(findMany.mock.calls[1][0]).toMatchObject({ take: 500 });
     });
+  });
+});
+
+const db = vi.mocked(prisma, true);
+const failure = (call: Promise<unknown>) =>
+  call.then(
+    () => 'no failure',
+    (e: { getStatus(): number; message: string }) => [e.getStatus(), e.message],
+  );
+
+describe('MessagesService: the other sends', () => {
+  let service: MessagesService;
+  let queued: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    service = makeService();
+    queued = vi.fn().mockResolvedValue({ status: 'queued' });
+    (service as any).queueMessage = queued;
+  });
+
+  it('a video, a document and a location carry what was sent, a media type when none was', async () => {
+    await service.sendVideo({ profileId: 'p', to: '628', url: 'https://example.com/v.mp4', caption: 'c' } as any);
+    await service.sendDocument({ profileId: 'p', to: '628', base64: 'QUJD', filename: 'a.pdf' } as any);
+    await service.sendDocument({ profileId: 'p', to: '628', url: 'https://example.com/a.pdf', mimetype: 'application/pdf' } as any);
+    await service.sendLocation({ profileId: 'p', to: '628', latitude: 1.1, longitude: 104, name: 'Office', address: 'Street 1' } as any);
+    expect(queued.mock.calls).toEqual([
+      ['p', '628', 'video', { url: 'https://example.com/v.mp4', base64: undefined, caption: 'c', mimetype: 'video/mp4' }],
+      ['p', '628', 'document', { url: undefined, base64: 'QUJD', filename: 'a.pdf', caption: undefined, mimetype: 'application/octet-stream' }],
+      ['p', '628', 'document', expect.objectContaining({ mimetype: 'application/pdf' })],
+      ['p', '628', 'location', { latitude: 1.1, longitude: 104, name: 'Office', address: 'Street 1' }],
+    ]);
+  });
+
+  it('a contact goes as a vCard, with its number as the WhatsApp id', async () => {
+    await service.sendContact({ profileId: 'p', to: '628', contacts: [{ name: 'Ana', phone: '+62 812-3456', email: 'ana@example.com' }] } as any);
+    await service.sendContact({ profileId: 'p', to: '628', contacts: [{ name: 'Budi', phone: '62811' }] } as any);
+    expect(queued.mock.calls[0][3]).toEqual({
+      contacts: [
+        {
+          displayName: 'Ana',
+          vcard: 'BEGIN:VCARD\nVERSION:3.0\nFN:Ana\nTEL;type=CELL;type=VOICE;waid=628123456:+62 812-3456\nEMAIL:ana@example.com\nEND:VCARD',
+        },
+      ],
+      name: 'Ana',
+      phone: '+62 812-3456',
+    });
+    expect(queued.mock.calls[1][3].contacts[0].vcard).toBe('BEGIN:VCARD\nVERSION:3.0\nFN:Budi\nTEL;type=CELL;type=VOICE;waid=62811:62811\nEND:VCARD');
+  });
+
+  it('a voice note is sent as one when asked', async () => {
+    await service.sendAudio({ profileId: 'p', to: '628', base64: 'QUJD', mimetype: 'audio/ogg', ptt: true } as any);
+    expect(queued).toHaveBeenCalledWith('p', '628', 'audio', { url: undefined, base64: 'QUJD', mimetype: 'audio/ogg', ptt: true });
+  });
+});
+
+describe('MessagesService: scheduling', () => {
+  const service = makeService();
+  const future = () => new Date(Date.now() + 3_600_000).toISOString();
+  beforeEach(() => {
+    db.profile.findUnique.mockReset().mockResolvedValue({ id: 'p' } as never);
+    db.scheduledMessage.create.mockReset().mockImplementation((({ data }: { data: object }) => Promise.resolve({ id: 's1', ...data })) as never);
+    db.scheduledMessage.findMany.mockReset().mockResolvedValue([] as never);
+  });
+
+  // new Date('not a date') is never in the past, so it was stored, and Prisma failed the row: a 500.
+  it('a scheduledAt that is not a date is a 400, and nothing is stored', async () => {
+    for (const bad of ['next week', '1765700000000', '2026-12-14T25:00:00Z']) {
+      expect(await failure(service.scheduleMessage('p', '628', 'text', 'hi', bad))).toEqual([
+        400,
+        'scheduledAt must be a date, such as 2026-12-01 or 2026-12-01T09:00:00Z',
+      ]);
+    }
+    expect(db.scheduledMessage.create).not.toHaveBeenCalled();
+  });
+
+  it('a time that has come is a 400', async () => {
+    expect(await failure(service.scheduleMessage('p', '628', 'text', 'hi', '2020-01-01T00:00:00Z'))).toEqual([400, 'scheduledAt must be in the future']);
+    expect(await failure(service.scheduleMessage('p', '628', 'text', 'hi', ''))).toEqual([400, 'scheduledAt must be in the future']);
+    expect(db.scheduledMessage.create).not.toHaveBeenCalled();
+  });
+
+  it('stores the message for its time', async () => {
+    const at = future();
+    const row = await service.scheduleMessage('p', '628', 'text', { text: 'hi' }, at);
+    expect(db.scheduledMessage.create).toHaveBeenCalledWith({ data: { profileId: 'p', to: '628', type: 'text', content: { text: 'hi' }, scheduledAt: new Date(at) } });
+    expect(row).toMatchObject({ id: 's1', scheduledAt: new Date(at) });
+  });
+
+  it('a profile that does not exist is a 404', async () => {
+    db.profile.findUnique.mockResolvedValueOnce(null as never);
+    expect(await failure(service.scheduleMessage('gone', '628', 'text', 'hi', future()))).toEqual([404, 'Profile not found']);
+  });
+
+  it("lists a profile's scheduled messages, soonest first, of one status when asked", async () => {
+    await service.getScheduledMessages('p');
+    await service.getScheduledMessages('p', 'pending');
+    expect(db.scheduledMessage.findMany.mock.calls).toEqual([
+      [{ where: { profileId: 'p' }, orderBy: { scheduledAt: 'asc' } }],
+      [{ where: { profileId: 'p', status: 'pending' }, orderBy: { scheduledAt: 'asc' } }],
+    ]);
+  });
+});
+
+describe('MessagesService: reading and deleting', () => {
+  const service = makeService();
+  beforeEach(() => {
+    db.message.findMany.mockReset().mockResolvedValue([] as never);
+    db.message.findUnique.mockReset();
+    db.message.delete.mockReset().mockResolvedValue({} as never);
+  });
+
+  // Prisma fails a query on a negative or fractional skip, and Nest answered a 500.
+  it("lists a profile's messages, newest first, of one type and direction, from a whole offset", async () => {
+    await service.findByProfile('p', { type: 'image', direction: 'incoming', offset: 20, limit: 10 });
+    await service.findByProfile('p', { offset: -5 });
+    await service.findByProfile('p', { offset: 2.5 });
+    expect(db.message.findMany.mock.calls.map(([args]) => args)).toEqual([
+      { where: { profileId: 'p', type: 'image', direction: 'incoming' }, orderBy: { timestamp: 'desc' }, take: 10, skip: 20, include: { conversation: true } },
+      { where: { profileId: 'p' }, orderBy: { timestamp: 'desc' }, take: 50, skip: 0, include: { conversation: true } },
+      expect.objectContaining({ skip: 2 }),
+    ]);
+  });
+
+  it("lists a chat's messages oldest first, before a message when asked, and says when there are more", async () => {
+    db.message.findUnique.mockResolvedValueOnce({ timestamp: new Date('2026-12-01T00:00:00Z') } as never).mockResolvedValueOnce(null as never);
+    db.message.findMany.mockResolvedValueOnce([{ id: 'm2' }, { id: 'm1' }] as never);
+    expect(await service.findByConversation('c', { limit: 2, before: 'm3' })).toEqual({ messages: [{ id: 'm1' }, { id: 'm2' }], hasMore: true });
+    expect(db.message.findMany.mock.calls[0][0]).toEqual({ where: { conversationId: 'c', timestamp: { lt: new Date('2026-12-01T00:00:00Z') } }, orderBy: { timestamp: 'desc' }, take: 2 });
+    // A `before` that names no message is no filter.
+    expect(await service.findByConversation('c', { limit: 2, before: 'gone' })).toEqual({ messages: [], hasMore: false });
+    expect(db.message.findMany.mock.calls[1][0]).toMatchObject({ where: { conversationId: 'c' } });
+    expect(db.message.findMany.mock.calls[1][0]).not.toHaveProperty('where.timestamp');
+  });
+
+  it('a message that does not exist is a 404, to read and to delete, and nothing is deleted', async () => {
+    db.message.findUnique.mockResolvedValue(null as never);
+    expect(await failure(service.findOne('gone'))).toEqual([404, 'Message not found']);
+    expect(await failure(service.delete('gone'))).toEqual([404, 'Message not found']);
+    expect(db.message.delete).not.toHaveBeenCalled();
+  });
+
+  it('reads a message with its chat, and deletes it from the database', async () => {
+    db.message.findUnique.mockResolvedValue({ id: 'm1', conversation: { id: 'c' } } as never);
+    expect(await service.findOne('m1')).toEqual({ id: 'm1', conversation: { id: 'c' } });
+    expect(db.message.findUnique).toHaveBeenLastCalledWith({ where: { id: 'm1' }, include: { conversation: true } });
+    expect(await service.delete('m1')).toEqual({ success: true });
+    expect(db.message.delete).toHaveBeenCalledWith({ where: { id: 'm1' } });
+  });
+});
+
+describe('MessagesService: typing, read receipts and delete for everyone', () => {
+  const engine = { sendPresenceUpdate: vi.fn(), markAsRead: vi.fn(), deleteForEveryone: vi.fn() };
+  const commands = { presenceUpdate: vi.fn(), markRead: vi.fn(), deleteForEveryone: vi.fn() };
+  let getEngine: ReturnType<typeof vi.fn>;
+  let service: MessagesService;
+  const CHAT = '628111000111@s.whatsapp.net';
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getEngine = vi.fn().mockReturnValue(engine);
+    service = new MessagesService({ getEngine } as any, {} as any, {} as any, {} as any, commands as any);
+    db.message.findFirst.mockReset().mockResolvedValue({ id: 'm1' } as never);
+    db.message.update.mockReset().mockResolvedValue({} as never);
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("goes to the profile's engine in this process", async () => {
+    expect(await service.sendTyping('p', '628111000111', 'recording')).toEqual({ success: true, state: 'recording', to: CHAT });
+    expect(await service.markAsRead('p', '628111000111', ['w1'])).toEqual({ success: true, chatId: CHAT, messageIds: ['w1'] });
+    expect(await service.deleteForEveryone('p', '628111000111', 'w1')).toEqual({ success: true, chatId: CHAT, messageId: 'w1' });
+    expect(engine.sendPresenceUpdate).toHaveBeenCalledWith(CHAT, 'recording');
+    expect(engine.markAsRead).toHaveBeenCalledWith(CHAT, ['w1']);
+    expect(engine.deleteForEveryone).toHaveBeenCalledWith(CHAT, 'w1');
+    expect(db.message.findFirst).toHaveBeenCalledWith({ where: { messageId: 'w1', profileId: 'p' } });
+    expect(db.message.update).toHaveBeenCalledWith({ where: { id: 'm1' }, data: { status: 'deleted' } });
+    expect(getEngine).toHaveBeenCalledWith('p');
+  });
+
+  it('goes to the worker with ENGINE_HOST=worker', async () => {
+    vi.stubEnv('ENGINE_HOST', 'worker');
+    await service.sendTyping('p', CHAT);
+    await service.markAsRead('p', CHAT);
+    await service.deleteForEveryone('p', CHAT, 'w1');
+    expect(commands.presenceUpdate).toHaveBeenCalledWith('p', CHAT, 'composing');
+    expect(commands.markRead).toHaveBeenCalledWith('p', CHAT, undefined);
+    expect(commands.deleteForEveryone).toHaveBeenCalledWith('p', CHAT, 'w1');
+    expect(getEngine).not.toHaveBeenCalled();
+  });
+
+  it('a profile with no engine here is a 404, and nothing is marked deleted', async () => {
+    getEngine.mockReturnValue(undefined);
+    for (const call of [service.sendTyping('p', CHAT), service.markAsRead('p', CHAT), service.deleteForEveryone('p', CHAT, 'w1')]) {
+      expect(await failure(call)).toEqual([404, 'Profile not connected']);
+    }
+    expect(db.message.update).not.toHaveBeenCalled();
+  });
+
+  it('a recipient that is not one is a 400', async () => {
+    expect(await failure(service.markAsRead('p', 'not a number'))).toEqual([400, 'Invalid recipient: not a number']);
+  });
+
+  // The message is gone from WhatsApp: the answer stays a success, and the row that could not be marked is logged.
+  it('answers a delete for everyone whose row cannot be marked, and logs it', async () => {
+    const warn = vi.spyOn((service as any).logger, 'warn').mockImplementation(() => undefined);
+    db.message.update.mockRejectedValueOnce(new Error('database down'));
+    expect(await service.deleteForEveryone('p', CHAT, 'w1\nforged')).toEqual({ success: true, chatId: CHAT, messageId: 'w1\nforged' });
+    expect(warn).toHaveBeenCalledWith('deleteForEveryone: w1forged was deleted on WhatsApp, but its row was not marked deleted: database down');
+  });
+
+  it('a message not stored here is deleted on WhatsApp all the same', async () => {
+    db.message.findFirst.mockResolvedValueOnce(null as never);
+    expect(await service.deleteForEveryone('p', CHAT, 'w9')).toMatchObject({ success: true });
+    expect(db.message.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('MessagesService.loadOlderMessages', () => {
+  const CHAT = { id: 'c', profileId: 'p', jid: '628111000111@s.whatsapp.net', type: 'individual' };
+  let engine: { isReady: ReturnType<typeof vi.fn>; fetchChatMessages: ReturnType<typeof vi.fn> };
+  let service: MessagesService;
+
+  beforeEach(() => {
+    engine = { isReady: vi.fn().mockReturnValue(true), fetchChatMessages: vi.fn().mockResolvedValue([]) };
+    service = new MessagesService({ getEngine: () => engine } as any, {} as any, {} as any, {} as any, {} as any);
+    db.conversation.findUnique.mockReset().mockResolvedValue(CHAT as never);
+    db.profile.findUnique.mockReset().mockResolvedValue({ phoneNumber: '+62 811-000-999' } as never);
+    db.message.findFirst.mockReset().mockResolvedValue(null as never);
+    db.message.create.mockReset().mockResolvedValue({} as never);
+    db.message.findMany.mockReset().mockResolvedValue([{ id: 'm1' }] as never);
+  });
+
+  it('a chat that does not exist is a 404', async () => {
+    db.conversation.findUnique.mockResolvedValueOnce(null as never);
+    expect(await failure(service.loadOlderMessages('gone', 100))).toEqual([404, 'Conversation not found']);
+  });
+
+  it('answers the stored page when the engine is not ready here', async () => {
+    engine.isReady.mockReturnValue(false);
+    expect(await service.loadOlderMessages('c', 100)).toEqual({ synced: 0, engineReady: false, messages: [{ id: 'm1' }], hasMore: false });
+    expect(engine.fetchChatMessages).not.toHaveBeenCalled();
+  });
+
+  it('stores the messages WhatsApp has that are not stored yet, and answers the page', async () => {
+    engine.fetchChatMessages.mockResolvedValueOnce([
+      { id: 'w1', type: 'chat', body: 'hi', fromMe: false, timestamp: 1_765_000_000 },
+      { id: 'w2', type: 'image', hasMedia: true, fromMe: true, timestamp: 1_765_000_000_000 },
+      { id: 'w3', type: 'e2e_notification', timestamp: 1_765_000_000 },
+      { type: 'chat', body: 'no id' },
+      { id: 'w4', type: 'chat', body: 'stored', timestamp: 1_765_000_000 },
+      { id: 'w5', body: 'no time' },
+    ]);
+    db.message.findFirst.mockImplementation((({ where }: { where: { messageId: string } }) => Promise.resolve(where.messageId === 'w4' ? { id: 'm4' } : null)) as never);
+    const answer = await service.loadOlderMessages('c', 2_000);
+
+    expect(engine.fetchChatMessages).toHaveBeenCalledWith(CHAT.jid, 500);
+    expect(answer).toMatchObject({ synced: 3, engineReady: true, messages: [{ id: 'm1' }] });
+    const rows = db.message.create.mock.calls.map(([{ data }]) => data);
+    expect(rows).toEqual([
+      expect.objectContaining({ messageId: 'w1', direction: 'incoming', senderJid: CHAT.jid, type: 'text', content: { text: 'hi' }, status: 'received', timestamp: new Date(1_765_000_000_000) }),
+      expect.objectContaining({ messageId: 'w2', direction: 'outgoing', senderJid: '62811000999@s.whatsapp.net', type: 'image', content: { hasMedia: true }, status: 'sent', timestamp: new Date(1_765_000_000_000) }),
+      expect.objectContaining({ messageId: 'w5', type: 'text', timestamp: expect.any(Date) }),
+    ]);
+    expect(Math.abs(new Date(rows[2].timestamp).getTime() - Date.now())).toBeLessThan(5_000); // no time: now
+  });
+
+  it("a group message is the author's", async () => {
+    db.conversation.findUnique.mockResolvedValueOnce({ ...CHAT, jid: '1203630@g.us', type: 'group' } as never);
+    engine.fetchChatMessages.mockResolvedValueOnce([{ id: 'w1', type: 'chat', body: 'hi', author: '628222@c.us', timestamp: 1_765_000_000 }]);
+    await service.loadOlderMessages('c', 10);
+    expect(db.message.create.mock.calls[0][0].data).toMatchObject({ senderJid: '628222@c.us' });
+  });
+
+  it('answers the stored page when WhatsApp cannot be read', async () => {
+    const warn = vi.spyOn((service as any).logger, 'warn').mockImplementation(() => undefined);
+    engine.fetchChatMessages.mockRejectedValueOnce(new Error('page closed'));
+    expect(await service.loadOlderMessages('c', 0)).toEqual({ synced: 0, engineReady: true, messages: [{ id: 'm1' }], hasMore: false });
+    expect(engine.fetchChatMessages).toHaveBeenCalledWith(CHAT.jid, 100);
+    expect(warn).toHaveBeenCalledWith('loadOlderMessages: fetch failed for c: page closed');
   });
 });
