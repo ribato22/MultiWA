@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Reading a chat no longer marks the messages sent to the customer as read.** Opening a chat in the dashboard (and each new message in a chat left open) set every message of the chat to `read`: a failed send lost its failed mark, a queued or sent one showed as read, and a broadcast counted them as delivered and read. Only the messages the customer wrote become `read` now.
 - **A webhook update with `null` for a field a webhook always has is a `400`.** `PUT /webhooks/:id` answered a `500` for a `null` `url`, `events` or `enabled`, and stored a `null` `headers`. Each is now a `400`, and the webhook is not changed; a field left out keeps its value.
 - **A plugin whose `events` is not a list of names is skipped.** One whose `events` was a string was logged as failed, yet kept, and it then heard every event whose name its string contained: `"message.received"` heard `message`. A plugin with the name of a plugin loaded before it replaced that plugin, which was then never shut down; it is now skipped.
 - **A realtime message the API cannot pass on no longer stops the API.** With `ENGINE_HOST=worker`, the API passes the worker's realtime events from Redis on to the browsers. A message it could not pass on threw inside the Redis client, and that ended the API process: a JSON `null`, a message without its payload (as from a worker of another version during a deploy), or a socket server that failed. Such a message is now dropped with a warning.

@@ -306,9 +306,10 @@ export class ConversationsService {
       data: { unreadCount: 0 },
     });
 
-    // Mark all messages as read
+    // The messages the customer wrote. One sent to them keeps what its receipts said: a failed send stays failed, and a
+    // broadcast counts its delivered and read messages from that column.
     await prisma.message.updateMany({
-      where: { conversationId: id, status: { not: 'read' } },
+      where: { conversationId: id, direction: 'incoming', status: { not: 'read' } },
       data: { status: 'read' },
     });
 

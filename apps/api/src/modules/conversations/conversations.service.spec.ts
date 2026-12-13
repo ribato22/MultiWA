@@ -367,10 +367,13 @@ describe('ConversationsService', () => {
       return (calls[calls.length - 1][0] as any).data.metadata;
     };
 
-    it('reads a chat: no unread left, and each message not read yet is read', async () => {
+    it('reads a chat: no unread left, and each incoming message not read yet is read', async () => {
       expect(await makeService().markAsRead('c1')).toEqual({ success: true });
       expect(prisma.conversation.update).toHaveBeenCalledWith({ where: { id: 'c1' }, data: { unreadCount: 0 } });
-      expect(prisma.message.updateMany).toHaveBeenCalledWith({ where: { conversationId: 'c1', status: { not: 'read' } }, data: { status: 'read' } });
+      expect(prisma.message.updateMany).toHaveBeenCalledWith({
+        where: { conversationId: 'c1', direction: 'incoming', status: { not: 'read' } },
+        data: { status: 'read' },
+      });
     });
 
     it("mutes and pins a chat, and back, keeping the rest of its metadata", async () => {
