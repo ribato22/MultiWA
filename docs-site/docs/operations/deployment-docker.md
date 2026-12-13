@@ -227,6 +227,9 @@ Recording needs a recordings storage: the stock Compose files keep the recording
 # API (matches the compose healthcheck)
 curl -fsSI http://localhost:3333/api/docs
 
+# API readiness: "ready" when the API reaches PostgreSQL and Redis; otherwise a 503 that names the failing check
+curl -sS http://localhost:3333/api/v1/health/ready
+
 # PostgreSQL
 docker exec multiwa-postgres pg_isready -U multiwa
 
@@ -242,6 +245,8 @@ docker logs --tail 40 multiwa-worker
 ```
 
 The compose file ships container-level healthchecks for the API (`/api/docs`), PostgreSQL (`pg_isready`), and Redis. `docker ps` shows `(healthy)` once they pass.
+
+To be alerted when a number disconnects, sends stall, a queue backs up, the disk fills or PostgreSQL or Redis stops answering, scrape `/metrics` with Prometheus and load the alert rules in [Monitoring](<monitoring.md>).
 
 ---
 

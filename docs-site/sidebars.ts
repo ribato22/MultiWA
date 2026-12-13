@@ -69,6 +69,7 @@ const sidebars: SidebarsConfig = {
         'operations/demo-mode',
         'operations/database-backup',
         'operations/upgrading',
+        'operations/monitoring',
         'operations/releasing-and-distribution',
         'operations/air-gapped-deploy',
       ],
