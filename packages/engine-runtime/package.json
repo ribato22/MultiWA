@@ -12,6 +12,7 @@
     "clean": "rm -rf dist .turbo"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1184.0",
     "@multiwa/core": "workspace:*",
     "@multiwa/database": "workspace:*",
     "@multiwa/engines": "workspace:*",

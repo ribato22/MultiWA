@@ -4,7 +4,7 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { prisma } from '@multiwa/database';
-import { NotificationType } from '@multiwa/engine-runtime';
+import { NotificationType, removeInboundMedia } from '@multiwa/engine-runtime';
 import { GroupsService } from '../groups/groups.service';
 import { EventsGateway } from '../events/events.gateway';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -22,6 +22,18 @@ const TRIAGE_SELECT = {
   assignedUserId: true,
   assignedUser: { select: { id: true, name: true } },
 } as const;
+
+/**
+ * The keys of the media a conversation's messages keep in the inbound media store, to delete with them.
+ * ponytail: a media that arrives between this read and the delete stays stored, until its profile is deleted.
+ */
+async function storedMedia(conversationId: string): Promise<string[]> {
+  const messages = await prisma.message.findMany({
+    where: { conversationId, content: { path: ['mediaKey'], string_starts_with: 'inbound/' } },
+    select: { content: true },
+  });
+  return messages.map((m) => (m.content as { mediaKey: string }).mediaKey);
+}
 
 @Injectable()
 export class ConversationsService {
@@ -368,7 +380,9 @@ export class ConversationsService {
   async clearMessages(id: string) {
     const conversation = await prisma.conversation.findUnique({ where: { id } });
     if (!conversation) throw new NotFoundException('Conversation not found');
+    const media = await storedMedia(id);
     await prisma.message.deleteMany({ where: { conversationId: id } });
+    await removeInboundMedia(media);
     await prisma.conversation.update({
       where: { id },
       data: { unreadCount: 0, lastMessageAt: null },
@@ -376,9 +390,11 @@ export class ConversationsService {
     return { success: true };
   }
 
-  // Delete a conversation: its messages go with it (ON DELETE CASCADE), in the same statement.
+  // Delete a conversation: its messages go with it (ON DELETE CASCADE), in the same statement, then the media they kept.
   async delete(id: string) {
+    const media = await storedMedia(id);
     await prisma.conversation.delete({ where: { id } });
+    await removeInboundMedia(media);
     return { success: true };
   }
 

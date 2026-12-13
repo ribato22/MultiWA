@@ -101,7 +101,7 @@ async function main() {
   const puppeteer = require(require.resolve('puppeteer', { paths: [wwebRoot] }));
   const Message = require(path.join(wwebRoot, 'src', 'structures', 'Message.js'));
   const { Pool } = require(path.join(storeDir('pg@'), 'pg'));
-  const { applyInboundMedia, inboundMediaMaxBytes } = require(path.join(APP, 'packages', 'engine-runtime'));
+  const { applyInboundMedia, inboundInlineMaxBytes } = require(path.join(APP, 'packages', 'engine-runtime'));
   const sessionsDir = process.env.SESSIONS_DIR || '/data/sessions';
 
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -154,7 +154,7 @@ async function main() {
             // The installed library method, run against the live page (a fake `this` is all it reads).
             const fake = Object.create(Message.prototype);
             fake.hasMedia = true; fake.id = { _serialized: r.messageId }; fake.client = { pupPage: page };
-            const patch = contentPatch(await fake.downloadMedia(), applyInboundMedia, inboundMediaMaxBytes());
+            const patch = contentPatch(await fake.downloadMedia(), applyInboundMedia, inboundInlineMaxBytes());
             if (!patch) { totals.unavailable++; console.log(`  ${tail(r.messageId)} ${r.type}: unavailable`); }
             else {
               totals.downloaded++; totals.bytes += patch.mediaBytes || 0;

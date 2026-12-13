@@ -29,6 +29,7 @@ vi.mock('@multiwa/database', () => ({
 // service file loads in isolation.
 vi.mock('../groups/groups.service', () => ({ GroupsService: class {} }));
 
+import { LocalInboundMediaStore } from '@multiwa/engine-runtime';
 import { prisma } from '@multiwa/database';
 import { ConversationsService } from './conversations.service';
 import { MAX_MESSAGE_PAGE } from '../../common/page-size';
@@ -361,6 +362,7 @@ describe('ConversationsService', () => {
       vi.mocked(prisma.message.updateMany).mockReset();
       vi.mocked(prisma.message.deleteMany).mockReset();
       vi.mocked(prisma.conversation.delete).mockReset();
+      vi.mocked(prisma.message.findMany).mockResolvedValue([]); // no stored media
     });
     const metadataWritten = () => {
       const { calls } = vi.mocked(prisma.conversation.update).mock;
@@ -404,6 +406,24 @@ describe('ConversationsService', () => {
       }
       expect(prisma.conversation.update).not.toHaveBeenCalled();
       expect(prisma.message.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('deleting or clearing a chat deletes the media its messages kept, after the messages', async () => {
+      const remove = vi.spyOn(LocalInboundMediaStore.prototype, 'remove').mockResolvedValue();
+      vi.mocked(prisma.message.findMany).mockResolvedValue([{ content: { mediaKey: 'inbound/p1/a.jpg' } }, { content: { mediaKey: 'inbound/p1/b.ogg' } }] as any);
+      vi.mocked(prisma.conversation.findUnique).mockResolvedValue({ id: 'c1' } as any);
+
+      await makeService().delete('c1');
+      await makeService().clearMessages('c1');
+
+      expect(vi.mocked(prisma.message.findMany).mock.calls).toEqual([
+        [{ where: { conversationId: 'c1', content: { path: ['mediaKey'], string_starts_with: 'inbound/' } }, select: { content: true } }],
+        [{ where: { conversationId: 'c1', content: { path: ['mediaKey'], string_starts_with: 'inbound/' } }, select: { content: true } }],
+      ]);
+      expect(remove.mock.calls).toEqual([[['inbound/p1/a.jpg', 'inbound/p1/b.ogg']], [['inbound/p1/a.jpg', 'inbound/p1/b.ogg']]]);
+      expect(remove.mock.invocationCallOrder[0]).toBeGreaterThan(vi.mocked(prisma.conversation.delete).mock.invocationCallOrder[0]);
+      expect(remove.mock.invocationCallOrder[1]).toBeGreaterThan(vi.mocked(prisma.message.deleteMany).mock.invocationCallOrder[0]);
+      remove.mockRestore();
     });
 
     // The messages go with the chat in the database (ON DELETE CASCADE): one statement, not two.

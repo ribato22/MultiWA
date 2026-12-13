@@ -1,8 +1,10 @@
 // MultiWA Gateway - Enhanced Messages Controller
 // apps/api/src/modules/messages/messages.controller.ts
 
-import { Controller, Get, Post, Delete, Body, Param, Query, UseGuards, Req, applyDecorators, HttpException, HttpStatus } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth, ApiSecurity, ApiQuery, ApiCreatedResponse } from '@nestjs/swagger';
+import { Controller, Get, Post, Delete, Body, Param, Query, UseGuards, Req, Res, applyDecorators, HttpException, HttpStatus } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiSecurity, ApiQuery, ApiCreatedResponse, ApiOkResponse, ApiProduces } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import type { FastifyReply } from 'fastify';
 import { ApiAuthErrors, ApiValidationError, ApiRateLimited, ApiNotFound } from '../../common/decorators/api-responses';
 import { MessagesService } from './messages.service';
 import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
@@ -290,6 +292,33 @@ export class MessagesController {
     @Query('limit') limit?: number,
   ) {
     return this.service.loadOlderMessages(conversationId, Number(limit) || 100);
+  }
+
+  // A customer's media (a photo, a voice note, a document they sent), as the inbound media store keeps it: read only
+  // through here, with a login. A message's content.url names this route. The dashboard loads every picture of a chat
+  // through it, so its limit is that of the uploads' file route (media-file.controller.ts).
+  @Get('media/:profileId/:file')
+  @RequireScope('messages:read')
+  @RequireTenant({ from: 'param', key: 'profileId', resource: 'profile' })
+  @Throttle({ default: { limit: 1200, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'Get the media of a received message',
+    description: "The bytes of a received photo, video, voice note or document, at the URL in the message's content.url.",
+  })
+  @ApiProduces('application/octet-stream')
+  @ApiOkResponse({ description: 'The media, as a download', schema: { type: 'string', format: 'binary' } })
+  @ApiNotFound('Media')
+  async media(@Param('profileId') profileId: string, @Param('file') file: string, @Res() reply: FastifyReply): Promise<void> {
+    const media = await this.service.inboundMedia(profileId, file);
+    reply
+      // As the uploads' file route: never let a browser sniff it into something it runs.
+      .header('Content-Type', media.type)
+      .header('X-Content-Type-Options', 'nosniff')
+      .header('Content-Security-Policy', "sandbox; default-src 'none'")
+      .header('Content-Disposition', `attachment; filename="${file}"`)
+      .header('Cache-Control', 'private, max-age=3600')
+      .header('Content-Length', String(media.size))
+      .send(media.stream);
   }
 
   // Get single message

@@ -3,7 +3,7 @@
 
 'use client';
 
-import { useState, useEffect, useRef, useCallback, useMemo, Fragment } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, Fragment, type ReactNode } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { io, Socket } from 'socket.io-client';
 import { getSocketUrl } from '@/lib/socket';
@@ -26,8 +26,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useToast } from '@/hooks/use-toast';
-import { fixMediaUrl } from '@/lib/media-url';
+import { useToast, toast } from '@/hooks/use-toast';
+import { fixMediaUrl, storedMediaPath } from '@/lib/media-url';
+import { saveStoredMedia, useStoredMedia } from '@/lib/stored-media';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import {
   Check,
@@ -78,9 +79,10 @@ const formatPhone = (phone: string) => {
   return cleaned;
 };
 
-// Inbound media is stored inline as a base64 data URL (engine-runtime applyInboundMedia), which
-// fixMediaUrl rejects. A media element may show a data URL of its own kind, never SVG (it can
-// carry script); links and new tabs only ever get http(s), or a blob made from the data URL.
+// Inbound media from before the media storage, or kept without one, is inline as a base64 data URL
+// (engine-runtime applyInboundMedia), which fixMediaUrl rejects; a stored one loads with the login
+// (MediaOf below). A media element may show a data URL of its own kind, never SVG (it can carry
+// script); links and new tabs only ever get http(s), or a blob made from the data URL.
 const DATA_URL = /^data:([a-z]+)\/([a-z0-9.+_-]+)[^,]*;base64,/i;
 
 const mediaSrc = (url: string | undefined, kind: 'image' | 'audio' | 'video'): string => {
@@ -95,9 +97,17 @@ const blobUrl = (url: string, m: RegExpMatchArray): string => {
   return URL.createObjectURL(new Blob([bytes], { type: `${m[1]}/${m[2]}`.toLowerCase() }));
 };
 
+// Saves a media a customer sent, fetched with the login first, and says so when it could not be.
+const saveStored = (path: string, filename: string) =>
+  void saveStoredMedia(path, filename).then((saved) => {
+    if (!saved) toast({ title: 'Could not download the file', variant: 'destructive' });
+  });
+
 // Open an image in a new tab, or download a file. Browsers block navigating to a data: URL, so
 // one goes through a blob: only a non-SVG image is opened, anything else is downloaded.
 const openMedia = (url?: string, filename?: string) => {
+  const stored = storedMediaPath(url);
+  if (stored) return saveStored(stored, filename || stored.slice(stored.lastIndexOf('/') + 1));
   const m = url?.match(DATA_URL);
   if (!m) {
     const href = fixMediaUrl(url);
@@ -120,6 +130,8 @@ const openMedia = (url?: string, filename?: string) => {
 // Save the photo open in the viewer: a data URL as a blob named by its type, a link under the server's own file name.
 // A link to another site cannot be downloaded from here, so it opens in a new tab rather than leaving the dashboard.
 const downloadMedia = (url?: string) => {
+  const stored = storedMediaPath(url);
+  if (stored) return saveStored(stored, `photo${stored.slice(stored.lastIndexOf('.'))}`);
   const m = url?.match(DATA_URL);
   const a = document.createElement('a');
   if (m) {
@@ -144,15 +156,33 @@ const missingMedia = (content: any): string =>
     ? `Too large to store${content.mediaBytes ? ` (${(content.mediaBytes / 1048576).toFixed(1)} MB)` : ''}`
     : 'Not available';
 
-const MediaUnavailable = ({ icon, label, content }: { icon: string; label: string; content: any }) => (
+const MediaUnavailable = ({ icon, label, content, note }: { icon: string; label: string; content: any; note?: string }) => (
   <div className="bg-secondary/30 rounded-lg p-4 flex items-center gap-3 min-w-[200px]">
     <span className="text-3xl">{icon}</span>
     <div>
       <p className="text-sm font-medium">{label}</p>
-      <p className="text-xs text-muted-foreground">{missingMedia(content)}</p>
+      <p className="text-xs text-muted-foreground">{note ?? missingMedia(content)}</p>
     </div>
   </div>
 );
+
+// The picture, video or sound of a media message, or why there is none. One a customer sent is fetched with the login
+// first (stored-media.ts); `fallback` stands in while it loads, and when there is nothing to show.
+const MediaOf = ({ url, kind, icon, label, content, fallback, children }: {
+  url?: string;
+  kind: 'image' | 'audio' | 'video';
+  icon: string;
+  label: string;
+  content: any;
+  fallback?: ReactNode;
+  children: (src: string) => ReactNode;
+}) => {
+  const stored = useStoredMedia(url);
+  const isStored = !!storedMediaPath(url);
+  const src = isStored ? stored : mediaSrc(url, kind);
+  if (src) return <>{children(src)}</>;
+  return fallback ?? <MediaUnavailable icon={icon} label={label} content={content} note={isStored && src === '' ? 'Loading…' : undefined} />;
+};
 
 // Check if a name looks like a raw JID (e.g. "120363421805328930@g.us" or "628123456789@s.whatsapp.net" or all digits)
 const isJidLikeName = (name: string) => {
@@ -1221,7 +1251,8 @@ export default function ChatPage() {
                       )}
                       {msg.type === 'image' && (
                         <div>
-                          {mediaSrc(msg.content?.url, 'image') ? (
+                          <MediaOf url={msg.content?.url} kind="image" icon="📷" label="Photo" content={msg.content}>
+                            {(src) => (
                             <button
                               type="button"
                               aria-label="View photo"
@@ -1235,15 +1266,14 @@ export default function ChatPage() {
                               }
                             >
                               <img
-                                src={mediaSrc(msg.content?.url, 'image')}
+                                src={src}
                                 alt="Image"
                                 loading="lazy"
                                 className="rounded-lg max-w-full max-h-64 object-cover"
                               />
                             </button>
-                          ) : (
-                            <MediaUnavailable icon="📷" label="Photo" content={msg.content} />
-                          )}
+                            )}
+                          </MediaOf>
                           {msg.content?.caption && (
                             <p className="mt-2 text-sm">{msg.content.caption}</p>
                           )}
@@ -1251,15 +1281,9 @@ export default function ChatPage() {
                       )}
                       {msg.type === 'video' && (
                         <div>
-                          {mediaSrc(msg.content?.url, 'video') ? (
-                            <video
-                              src={mediaSrc(msg.content?.url, 'video')}
-                              controls
-                              className="rounded-lg max-w-full max-h-64"
-                            />
-                          ) : (
-                            <MediaUnavailable icon="🎬" label="Video" content={msg.content} />
-                          )}
+                          <MediaOf url={msg.content?.url} kind="video" icon="🎬" label="Video" content={msg.content}>
+                            {(src) => <video src={src} controls className="rounded-lg max-w-full max-h-64" />}
+                          </MediaOf>
                           {msg.content?.caption && (
                             <p className="mt-2 text-sm">{msg.content.caption}</p>
                           )}
@@ -1267,11 +1291,9 @@ export default function ChatPage() {
                       )}
                       {(msg.type === 'audio' || msg.type === 'ptt') && (
                         <div className="min-w-[200px]">
-                          {mediaSrc(msg.content?.url, 'audio') ? (
-                            <audio src={mediaSrc(msg.content?.url, 'audio')} controls className="w-full" />
-                          ) : (
-                            <MediaUnavailable icon={msg.type === 'ptt' ? '🎙️' : '🎵'} label={msg.type === 'ptt' ? 'Voice message' : 'Audio'} content={msg.content} />
-                          )}
+                          <MediaOf url={msg.content?.url} kind="audio" icon={msg.type === 'ptt' ? '🎙️' : '🎵'} label={msg.type === 'ptt' ? 'Voice message' : 'Audio'} content={msg.content}>
+                            {(src) => <audio src={src} controls className="w-full" />}
+                          </MediaOf>
                         </div>
                       )}
                       {msg.type === 'document' && (
@@ -1290,7 +1312,7 @@ export default function ChatPage() {
                             <div className="text-3xl">📄</div>
                             <div className="flex-1 min-w-0">
                               <p className="font-medium truncate">{msg.content?.filename || 'Document'}</p>
-                              <p className="text-xs text-muted-foreground">{fixMediaUrl(msg.content?.url) || msg.content?.url?.match(DATA_URL) ? 'Document' : missingMedia(msg.content)}</p>
+                              <p className="text-xs text-muted-foreground">{fixMediaUrl(msg.content?.url) || msg.content?.url?.match(DATA_URL) || storedMediaPath(msg.content?.url) ? 'Document' : missingMedia(msg.content)}</p>
                             </div>
                             <div className="text-muted-foreground">⬇️</div>
                           </a>
@@ -1398,11 +1420,9 @@ export default function ChatPage() {
                       )}
                       {msg.type === 'sticker' && (
                         <div className="w-32 h-32 flex items-center justify-center">
-                          {mediaSrc(msg.content?.url, 'image') ? (
-                            <img src={mediaSrc(msg.content?.url, 'image')} alt="Sticker" loading="lazy" className="max-w-full max-h-full object-contain" />
-                          ) : (
-                            <div className="text-6xl">🏷️</div>
-                          )}
+                          <MediaOf url={msg.content?.url} kind="image" icon="🏷️" label="Sticker" content={msg.content} fallback={<div className="text-6xl">🏷️</div>}>
+                            {(src) => <img src={src} alt="Sticker" loading="lazy" className="max-w-full max-h-full object-contain" />}
+                          </MediaOf>
                         </div>
                       )}
                       {/* Fallback for unknown types */}
@@ -1749,11 +1769,9 @@ export default function ChatPage() {
                 Download
               </Button>
             </div>
-            <img
-              src={mediaSrc(viewer.url, 'image')}
-              alt={viewer.caption || 'Photo'}
-              className="mx-auto block max-h-[78vh] max-w-full bg-muted object-contain"
-            />
+            <MediaOf url={viewer.url} kind="image" icon="📷" label="Photo" content={{}}>
+              {(src) => <img src={src} alt={viewer.caption || 'Photo'} className="mx-auto block max-h-[78vh] max-w-full bg-muted object-contain" />}
+            </MediaOf>
             {viewer.caption && (
               <DialogDescription className="border-t px-4 py-3 text-sm text-foreground">{viewer.caption}</DialogDescription>
             )}

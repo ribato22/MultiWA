@@ -15,7 +15,9 @@ vi.mock('@multiwa/database', () => ({
   },
 }));
 
+import { Readable } from 'stream';
 import { prisma } from '@multiwa/database';
+import { LocalInboundMediaStore } from '@multiwa/engine-runtime';
 import { MessagesService } from './messages.service';
 
 function makeService(): MessagesService {
@@ -332,6 +334,38 @@ describe('MessagesService: reading and deleting', () => {
     expect(db.message.findUnique).toHaveBeenLastCalledWith({ where: { id: 'm1' }, include: { conversation: true } });
     expect(await service.delete('m1')).toEqual({ success: true });
     expect(db.message.delete).toHaveBeenCalledWith({ where: { id: 'm1' } });
+  });
+
+  it('deleting a message deletes the media it kept, after the message', async () => {
+    const remove = vi.spyOn(LocalInboundMediaStore.prototype, 'remove').mockResolvedValue();
+    db.message.findUnique.mockResolvedValue({ id: 'm1', content: { mediaKey: 'inbound/p1/a.jpg' }, conversation: { id: 'c' } } as never);
+    expect(await service.delete('m1')).toEqual({ success: true });
+    expect(remove).toHaveBeenCalledWith(['inbound/p1/a.jpg']);
+    expect(remove.mock.invocationCallOrder[0]).toBeGreaterThan(db.message.delete.mock.invocationCallOrder[0]);
+    remove.mockRestore();
+  });
+
+  describe('the media a customer sent', () => {
+    const FILE = '0f8fad5b-d9cb-469f-a165-70867728950e';
+
+    it("is read from the store under the profile, with the type of its extension, or as bytes", async () => {
+      const stream = Readable.from(['x']);
+      const open = vi.spyOn(LocalInboundMediaStore.prototype, 'open').mockResolvedValue({ stream, size: 1 });
+      expect(await service.inboundMedia('p1', `${FILE}.ogg`)).toEqual({ stream, size: 1, type: 'audio/ogg' });
+      expect(open).toHaveBeenCalledWith(`inbound/p1/${FILE}.ogg`);
+      expect((await service.inboundMedia('p1', `${FILE}.bin`)).type).toBe('application/octet-stream');
+      open.mockRestore();
+    });
+
+    it('is a 404 when it is not there, or its name is not one the store gives, which no store is asked about', async () => {
+      const open = vi.spyOn(LocalInboundMediaStore.prototype, 'open').mockResolvedValue(null);
+      expect(await failure(service.inboundMedia('p1', `${FILE}.jpg`))).toEqual([404, 'Media not found']);
+      for (const name of ['../x.jpg', `${FILE}.jpg.exe`, `${FILE.toUpperCase()}.jpg`, `${FILE}`, `x${FILE}.jpg`]) {
+        expect(await failure(service.inboundMedia('p1', name))).toEqual([404, 'Media not found']);
+      }
+      expect(open).toHaveBeenCalledTimes(1);
+      open.mockRestore();
+    });
   });
 });
 

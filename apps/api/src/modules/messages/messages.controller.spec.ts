@@ -7,7 +7,10 @@ import { BadRequestException, HttpException, ValidationPipe } from '@nestjs/comm
 
 vi.mock('@multiwa/database', () => ({ prisma: {} }));
 
+import { Readable } from 'stream';
 import { MessagesController } from './messages.controller';
+import { API_KEY_SCOPE } from '../auth/decorators/require-scope.decorator';
+import { TENANT_CHECK } from '../../common/tenant/require-tenant.decorator';
 import { ScheduleMessageDto, SendContactDto, SendTypingDto } from './dto';
 
 describe('MessagesController.sendOtp', () => {
@@ -142,5 +145,33 @@ describe('MessagesController: the bodies refused', () => {
   it('a typing state that is not one', async () => {
     expect(await refused(SendTypingDto, { ...SEND, state: 'typing' })).toEqual(['state must be one of the following values: composing, recording, available']);
     expect(await run(SendTypingDto, { ...SEND, state: 'available' })).toMatchObject({ state: 'available' });
+  });
+});
+
+describe('MessagesController.media', () => {
+  it('sends the media a customer sent as a download that runs nothing, from the profile the route names', async () => {
+    const stream = Readable.from(['x']);
+    const service = { inboundMedia: vi.fn().mockResolvedValue({ stream, size: 7, type: 'image/jpeg' }) };
+    const reply = { header: vi.fn().mockReturnThis(), send: vi.fn() };
+
+    await new MessagesController(service as never, {} as never, {} as never).media('p1', 'f.jpg', reply as never);
+
+    expect(service.inboundMedia).toHaveBeenCalledWith('p1', 'f.jpg');
+    expect(Object.fromEntries(reply.header.mock.calls)).toEqual({
+      'Content-Type': 'image/jpeg',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "sandbox; default-src 'none'",
+      'Content-Disposition': 'attachment; filename="f.jpg"',
+      'Cache-Control': 'private, max-age=3600',
+      'Content-Length': '7',
+    });
+    expect(reply.send).toHaveBeenCalledWith(stream);
+  });
+
+  it("is read with messages:read, by a member of the profile's organization, 1200 times a minute", () => {
+    const handler = MessagesController.prototype.media;
+    expect(Reflect.getMetadata(API_KEY_SCOPE, handler)).toEqual(['messages:read']);
+    expect(Reflect.getMetadata(TENANT_CHECK, handler)).toEqual([{ from: 'param', key: 'profileId', resource: 'profile' }]);
+    expect(Reflect.getMetadataKeys(handler).filter((k: string) => /THROTTLER:LIMIT/.test(k)).map((k: string) => Reflect.getMetadata(k, handler))).toEqual([1200]);
   });
 });

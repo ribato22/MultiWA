@@ -16,7 +16,7 @@
 import { prisma } from '@multiwa/database';
 import { resolveWaMessageId, serializeWaMessageId } from './wa-message-id';
 import { isSystemMessageType } from './system-message';
-import { applyInboundMedia } from './inbound-media';
+import { keepInboundMedia } from './inbound-media';
 import { withDeadlockRetry } from './db-retry';
 
 /**
@@ -181,10 +181,9 @@ export async function handleInboundMessage(message: any, profileId: string, deps
           if (message.hasMedia) {
             try {
               const media = await message.downloadMedia?.();
-              // Shared: sets mimetype/filename/hasMedia and inlines the base64 data
-              // URL only when it's under the size cap (oversized media is flagged,
-              // not stored, to avoid bloating Postgres).
-              applyInboundMedia(content, media);
+              // Shared: sets mimetype/filename/hasMedia and keeps the media in the inbound media store, or inline when
+              // there is none (oversized media is flagged, not kept).
+              await keepInboundMedia(content, media, profileId);
             } catch (e) {
               deps.logger.warn(`Failed to download media: ${(e as Error).message}`);
               content.hasMedia = true;

@@ -22,7 +22,11 @@ vi.mock('@multiwa/database', () => ({
 // EngineManagerService imports MessagesService (the send-gated reply of an auto-rejected call); nothing here sends.
 vi.mock('../messages/messages.service', () => ({ MessagesService: class {} }));
 
+import { mkdtempSync, readFileSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import { prisma } from '@multiwa/database';
+import { apiBaseUrl, resetInboundMediaStore } from '@multiwa/engine-runtime';
 import { EngineManagerService } from './engine-manager.service';
 
 const PROFILE = '1eb28399-5fe1-40ed-bd0a-39a4b8ad4858';
@@ -126,14 +130,27 @@ describe('EngineManagerService.handleInboundMessage (characterization)', () => {
     expect(prisma.conversation.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'conv-9' }, data: { name: 'Group Subject' } }));
   });
 
-  it('7) media message downloads media and stores the body as caption', async () => {
-    const { service } = makeService();
-    const message = dm({ type: 'image', hasMedia: true, body: 'nice pic', downloadMedia: vi.fn().mockResolvedValue({ data: 'BASE64', mimetype: 'image/jpeg' }) });
-    await call(service, message);
-    expect(message.downloadMedia).toHaveBeenCalledOnce();
-    const content = created(prisma.message.create).content;
-    expect(content.caption).toBe('nice pic');
-    expect(content.mimetype).toBe('image/jpeg');
+  it('7) media message keeps the media in the inbound media store, and the body as caption', async () => {
+    // The uploads storage of the settings (STORAGE_PATH): here a directory of the test's own.
+    const dir = mkdtempSync(join(tmpdir(), 'inbound-'));
+    vi.stubEnv('STORAGE_PATH', dir);
+    resetInboundMediaStore();
+    try {
+      const { service } = makeService();
+      const message = dm({ type: 'image', hasMedia: true, body: 'nice pic', downloadMedia: vi.fn().mockResolvedValue({ data: 'aGVsbG8=', mimetype: 'image/jpeg' }) });
+      await call(service, message);
+      expect(message.downloadMedia).toHaveBeenCalledOnce();
+      const content = created(prisma.message.create).content;
+      expect(content.caption).toBe('nice pic');
+      expect(content.mimetype).toBe('image/jpeg');
+      expect(content.mediaKey).toMatch(new RegExp(`^inbound/${PROFILE}/[0-9a-f-]{36}\\.jpg$`));
+      expect(content.url).toBe(`${apiBaseUrl()}/messages/media/${PROFILE}/${content.mediaKey.split('/').pop()}`);
+      expect(readFileSync(join(dir, content.mediaKey)).toString()).toBe('hello');
+    } finally {
+      vi.unstubAllEnvs();
+      resetInboundMediaStore();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('8) location message extracts latitude/longitude into content', async () => {
