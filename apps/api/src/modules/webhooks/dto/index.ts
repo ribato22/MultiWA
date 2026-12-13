@@ -4,6 +4,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsString, IsArray, IsOptional, IsNotEmpty, IsUrl, IsBoolean, ArrayNotEmpty, IsIn, ValidateBy } from 'class-validator';
 import { AppEvents, ALL_APP_EVENTS, type AppEventName } from '@multiwa/core';
+import { HasValue } from '../../../common/validators/has-value';
 
 // The names a webhook can subscribe to. Any other name would be stored and never arrive, a typo included.
 const EVENT_NAMES = [...ALL_APP_EVENTS, 'test'];
@@ -60,26 +61,27 @@ export class CreateWebhookDto {
   headers?: Record<string, string>;
 }
 
+/** Each field a webhook always has: a key left out keeps its value, and a null is refused (Prisma's 500). */
 export class UpdateWebhookDto {
   @ApiPropertyOptional({ example: 'https://example.com/webhook' })
-  @IsOptional()
+  @HasValue()
   @IsUrl({ require_tld: false })
   url?: string;
 
   @ApiPropertyOptional({ enum: EVENT_NAMES, isArray: true })
-  @IsOptional()
+  @HasValue()
   @IsArray()
   @ArrayNotEmpty()
   @IsIn(EVENT_NAMES, { each: true })
   events?: string[];
 
   @ApiPropertyOptional()
-  @IsOptional()
+  @HasValue()
   @IsHeaderMap()
   headers?: Record<string, string>;
 
   @ApiPropertyOptional()
-  @IsOptional()
+  @HasValue()
   @IsBoolean()
   enabled?: boolean;
 }

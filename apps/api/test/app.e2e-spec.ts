@@ -660,6 +660,27 @@ describe('API (e2e)', () => {
       const bList = await authGet(app, `/api/v1/webhooks?profileId=${profileIdA}`, tokenB);
       expect([403, 404]).toContain(bList.statusCode);
     });
+
+    // Prisma refuses a null for a column that must have a value: each of these updates was a 500.
+    it('an update with null for url, events, headers or enabled is a 400, and changes nothing', async () => {
+      const token = await register(app, `wh_null_${Date.now()}@test.local`);
+      const send = (method: 'POST' | 'PUT', url: string, payload: object) =>
+        app.inject({ method, url: `/api/v1${url}`, headers: { authorization: `Bearer ${token}` }, payload });
+      const accountId: string = (await authGet(app, '/api/v1/accounts', token)).json()[0].id;
+      const profileId: string = (await send('POST', `/accounts/${accountId}/profiles`, { displayName: 'e2e-null', engine: 'mock' })).json().id;
+      const hook = (await send('POST', '/webhooks', { profileId, url: 'https://bot.example.com/hook', events: ['message.received'] })).json();
+
+      const answers = [];
+      for (const body of [{ url: null }, { events: null }, { headers: null }, { enabled: null }]) answers.push((await send('PUT', `/webhooks/${hook.id}`, body)).statusCode);
+      expect(answers).toEqual([400, 400, 400, 400]);
+      expect((await authGet(app, `/api/v1/webhooks/${hook.id}`, token)).json()).toMatchObject({
+        url: 'https://bot.example.com/hook',
+        events: ['message.received'],
+        headers: {},
+        enabled: true,
+      });
+      expect((await send('PUT', `/webhooks/${hook.id}`, { enabled: false })).json()).toMatchObject({ enabled: false }); // a value still goes
+    });
   });
 
   // Calls are recorded by the engine runtime and no endpoint creates one, so the rows are seeded through Prisma. What is

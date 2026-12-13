@@ -528,7 +528,7 @@ Owner and admin only, reads included (they carry the signing secret). A key with
 | `POST` | `/webhooks` | Create webhook: `profileId`, `url`, `events` (at least one) and `headers` |
 | `GET` | `/webhooks` | List a profile's webhooks (`?profileId=`, required) |
 | `GET` | `/webhooks/:id` | Get webhook |
-| `PUT` | `/webhooks/:id` | Update webhook: `url`, `events` (at least one), `headers`, `enabled` |
+| `PUT` | `/webhooks/:id` | Update webhook: `url`, `events` (at least one), `headers`, `enabled`. A field left out keeps its value; a `null` is a `400` |
 | `DELETE` | `/webhooks/:id` | Delete webhook |
 | `POST` | `/webhooks/:id/test` | Send a test event, as a delivery is sent: signed, through the same checks, and logged. Answers `{ success, message }` |
 
