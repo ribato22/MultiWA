@@ -3,7 +3,8 @@
 
 import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
-import { SentryGlobalFilter, SentryModule } from '@sentry/nestjs/setup';
+import { SentryModule } from '@sentry/nestjs/setup';
+import { AppExceptionFilter } from './common/exception-filter';
 import { ConfigModule } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { DemoGuard } from './common/guards/demo.guard';
@@ -123,10 +124,11 @@ import { MetricsModule } from './metrics/metrics.module';
   ],
   controllers: [RootController, HealthController],
   providers: [
-    // Reports what Nest answers 500 for (an error it did not expect) to Sentry; the answer itself stays Nest's.
+    // Reports what Nest answers 500 for (an error it did not expect) to Sentry, and logs it with its request's id; the
+    // answer itself stays Nest's.
     {
       provide: APP_FILTER,
-      useClass: SentryGlobalFilter,
+      useClass: AppExceptionFilter,
     },
     {
       provide: APP_GUARD,
