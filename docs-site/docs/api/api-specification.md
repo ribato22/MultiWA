@@ -158,7 +158,7 @@ Every role reads, except the QR route, which is for owners and admins and also n
 | `POST` | `/accounts` | Create account |
 | `GET` | `/accounts/:id` | Get account |
 | `PUT` | `/accounts/:id` | Update account |
-| `DELETE` | `/accounts/:id` | Delete account |
+| `DELETE` | `/accounts/:id` | Delete account. From then on its routes answer `403`, as for an id that never was. Its profiles stay, in its workspace |
 | `GET` | `/accounts/:accountId/profiles` | List profiles inside an account |
 | `POST` | `/accounts/:accountId/profiles` | Create a profile in an account |
 | `GET` | `/accounts/:accountId/profiles/:profileId` | Get profile (account-scoped) |

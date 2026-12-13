@@ -123,7 +123,7 @@ describe('TenantGuard', () => {
     );
   });
 
-  it('scopes an account through its workspace->org', async () => {
+  it('scopes an account through its workspace->org, and only one that is not deleted', async () => {
     vi.mocked(prisma.account.findFirst).mockResolvedValue({ id: 'a1' } as any);
     const { guard, ctx } = makeContext(
       { user: { organizationId: ORG }, params: { accountId: 'a1' } },
@@ -131,7 +131,7 @@ describe('TenantGuard', () => {
     );
     await expect(guard.canActivate(ctx)).resolves.toBe(true);
     expect(prisma.account.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: 'a1', workspace: { organizationId: ORG } } }),
+      expect.objectContaining({ where: { id: 'a1', status: 'ACTIVE', workspace: { organizationId: ORG } } }),
     );
   });
 
