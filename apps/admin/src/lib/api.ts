@@ -738,12 +738,13 @@ class ApiClient {
     );
   }
 
-  // Conversations: a page of the profile's chats, the latest first; with `search`, only the chats it matches.
+  // Conversations: a page of the profile's chats, or of every number's without one, the latest first; with `search`,
+  // only the chats it matches.
   async getConversations(
-    profileId: string,
+    profileId: string | undefined,
     { offset = 0, search = '', status, assignee }: { offset?: number; search?: string; status?: ConversationStatus; assignee?: string } = {},
   ) {
-    const query = new URLSearchParams({ profileId });
+    const query = new URLSearchParams(profileId ? { profileId } : {});
     if (offset) query.set('offset', String(offset));
     if (search) query.set('search', search);
     if (status) query.set('status', status);
@@ -763,9 +764,9 @@ class ApiClient {
     return res.data ? { ...res, data: { ...res.data, contactName: res.data.contact?.name ?? undefined } } : res;
   }
 
-  // Org-wide total unread message count (for the sidebar Chat badge).
+  // Org-wide total unread message count (for the sidebar Chat badge), and each number's (the chat's number picker).
   async getChatUnreadCount() {
-    return this.request<{ count: number }>('/conversations/unread-count');
+    return this.request<{ count: number; byProfile?: Record<string, number> }>('/conversations/unread-count');
   }
 
   // Calls

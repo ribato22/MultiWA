@@ -248,6 +248,23 @@ const settleOwn = (prev: Message[], tempId: string, patch: Partial<Message>): Me
 /** A chat's number or group id: a number's chat was stored under @c.us before, and under @s.whatsapp.net since. */
 const jidKey = (jid: string) => jid?.replace(/@(s\.whatsapp\.net|c\.us|g\.us)$/, '') || jid;
 
+/** A row of the list: a customer's chat with one of our numbers. Another number's chat with them is a row of its own. */
+const chatKey = (c: Conversation) => `${c.profileId}:${jidKey(c.jid)}`;
+
+/** The number picker's choice for the chats of every number in one list. A profile's id is a UUID, never this. */
+const ALL_NUMBERS = 'all';
+/** The profile to ask the list for: none, for every number's chats. */
+const listProfile = (picked: string) => (picked === ALL_NUMBERS ? undefined : picked);
+
+/** A number's unread messages, in the number picker. */
+const UnreadBadge = ({ count }: { count: number }) =>
+  count > 0 ? (
+    <Badge className="bg-primary text-primary-foreground text-xs tabular-nums">
+      {count > 99 ? '99+' : count}
+      <span className="sr-only"> unread</span>
+    </Badge>
+  ) : null;
+
 /**
  * A page of the list as the chat shows it: without WhatsApp's status broadcasts, and one row per chat. Of a number's
  * two rows the latest is kept, with both rows' unread messages.
@@ -256,7 +273,7 @@ function dedupeConversations(rows: Conversation[]): Conversation[] {
   const byJid = new Map<string, Conversation>();
   for (const conv of rows) {
     if (conv.jid?.includes('@broadcast')) continue;
-    const key = jidKey(conv.jid);
+    const key = chatKey(conv);
     const existing = byJid.get(key);
     if (!existing) {
       byJid.set(key, conv);
@@ -287,7 +304,11 @@ export default function ChatPage() {
   const [mobileView, setMobileView] = useState<'list' | 'messages'>('list');
   const [loading, setLoading] = useState(true);
   const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [selectedProfile, setSelectedProfile] = useState<string>('');
+  const [selectedProfile, setSelectedProfile] = useState<string>(''); // a profile's id, or ALL_NUMBERS
+  const allNumbers = selectedProfile === ALL_NUMBERS;
+  // The unread messages of every number, and of each, for the number picker. Only the latest answer is kept.
+  const [unread, setUnread] = useState<{ count: number; byProfile: Record<string, number> }>({ count: 0, byProfile: {} });
+  const unreadSeq = useRef(0);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [conversationsLoaded, setConversationsLoaded] = useState(false); // the list has been asked for once (it may have failed)
   // The list comes a page at a time, the latest chats first: how many the server has, and how many were asked for.
@@ -369,8 +390,8 @@ export default function ChatPage() {
     // Not among the profile's latest conversations (all the list holds): ask for it.
     let stale = false;
     api.getConversation(convId).then(({ data: conv }) => {
-      // Only the open profile's: a message sent from here goes out through the open profile.
-      if (stale || !conv || conv.profileId !== selectedProfile) return;
+      // Only a chat of the numbers listed: the open profile's, or any for every number's.
+      if (stale || !conv || (selectedProfile !== ALL_NUMBERS && conv.profileId !== selectedProfile)) return;
       setSelectedConversation(conv);
       setMobileView('messages');
     });
@@ -383,15 +404,15 @@ export default function ChatPage() {
   const loadConversations = useCallback(async (offset = 0) => {
     const profileId = selectedProfile;
     const { status, assignee } = inboxRef.current;
-    const res = await api.getConversations(profileId, { offset, ...inboxQuery(status, assignee) });
+    const res = await api.getConversations(listProfile(profileId), { offset, ...inboxQuery(status, assignee) });
     // A load for another profile, or for filters changed since, is dropped.
     if (profileId !== profileRef.current || status !== inboxRef.current.status || assignee !== inboxRef.current.assignee) return;
     if (res.data) {
       const rows = res.data.conversations || [];
       const fresh = dedupeConversations(rows);
-      const seen = new Set(fresh.map((c) => jidKey(c.jid)));
+      const seen = new Set(fresh.map(chatKey));
       setConversations((prev) => {
-        const kept = prev.filter((c) => !seen.has(jidKey(c.jid)));
+        const kept = prev.filter((c) => !seen.has(chatKey(c)));
         return offset === 0 ? [...fresh, ...kept] : [...kept, ...fresh];
       });
       setConversationsFetched((n) => Math.max(n, offset + rows.length));
@@ -400,9 +421,26 @@ export default function ChatPage() {
     setConversationsLoaded(true);
   }, [selectedProfile]);
 
+  const loadUnread = useCallback(async () => {
+    const seq = ++unreadSeq.current;
+    const res = await api.getChatUnreadCount();
+    if (seq === unreadSeq.current && res.data) setUnread({ count: res.data.count, byProfile: res.data.byProfile ?? {} });
+  }, []);
+
+  useEffect(() => {
+    loadUnread();
+  }, [loadUnread]);
+
+  // The numbers whose rooms the socket joins: the one listed, or each number for every number's chats. The server lets a
+  // socket into a number's room only when the number is the user's organization's. A string, so that the same numbers
+  // loaded again keep the socket.
+  const watchedIds = selectedProfile === ALL_NUMBERS ? profiles.map((p) => p.id).join(',') : selectedProfile;
+
   // WebSocket connection for real-time message status updates
   useEffect(() => {
-    if (!selectedProfile) return;
+    if (!watchedIds) return;
+    const watched = watchedIds.split(',');
+    const watches = (profileId?: string) => !!profileId && watched.includes(profileId);
 
     const socket = io(`${getSocketUrl()}/ws`, {
       transports: ['websocket', 'polling'],
@@ -413,10 +451,11 @@ export default function ChatPage() {
       reconnectionDelayMax: 5000,
     });
     socketRef.current = socket;
+    const join = () => watched.forEach((profileId) => socket.emit('join', { profileId }));
 
     socket.on('connect', () => {
-      console.log('[WS] Connected, joining profile:', selectedProfile);
-      socket.emit('join', { profileId: selectedProfile });
+      console.log('[WS] Connected, joining profiles:', watched);
+      join();
     });
 
     socket.on('disconnect', (reason) => {
@@ -425,13 +464,13 @@ export default function ChatPage() {
 
     socket.on('reconnect', (attempt) => {
       console.log('[WS] Reconnected after', attempt, 'attempts');
-      socket.emit('join', { profileId: selectedProfile });
+      join();
     });
 
     // Real-time message status updates (sent → delivered → read)
     socket.on('message:ack', (data: { profileId: string; messageId: string; status: string }) => {
       console.log('[WS] message:ack received:', data);
-      if (data.profileId === selectedProfile) {
+      if (watches(data.profileId)) {
         setMessages(prev => prev.map(msg => {
           // Match by WhatsApp messageId (primary match)
           if (msg.messageId && msg.messageId === data.messageId) {
@@ -445,7 +484,7 @@ export default function ChatPage() {
     // What went out to the open chat, whatever sent it (this tab, another agent, the API, an automation), once its send
     // settled: sent, with the WhatsApp id later acks name, or failed, with why.
     socket.on('message:outgoing', ({ message }: { message: Message & { profileId?: string } }) => {
-      if (message?.profileId !== selectedProfile || message.conversationId !== openConversationId.current) return;
+      if (!watches(message?.profileId) || message.conversationId !== openConversationId.current) return;
       setMessages(prev => placeOutgoing(prev, message));
     });
 
@@ -456,7 +495,7 @@ export default function ChatPage() {
 
     // The list reloads too: a chat that now matches the filters (assigned to me, opened again) joins it.
     socket.on('conversation:update', (t: Triage) => {
-      if (t.profileId !== selectedProfile) return;
+      if (!watches(t.profileId)) return;
       applyTriage(t);
       loadConversations();
     });
@@ -469,7 +508,7 @@ export default function ChatPage() {
       const msgProfileId = msg.profileId || data.profileId;
       const msgDirection = msg.direction || data.direction;
       
-      if (msgProfileId === selectedProfile && msgDirection === 'incoming') {
+      if (watches(msgProfileId) && msgDirection === 'incoming') {
         // The customer wrote: the server opened the chat again.
         setSelectedConversation(cur => (cur && cur.id === msg.conversationId && cur.status !== 'open' ? { ...cur, status: 'open', snoozedUntil: null } : cur));
         // Only into the open chat: a message of another conversation of this profile must not appear here.
@@ -480,13 +519,14 @@ export default function ChatPage() {
             return [...prev, msg as Message];
           });
         }
-        // Refresh conversations to update last message
+        // Refresh conversations to update last message, and the numbers' unread counts
+        loadUnread();
         loadConversations().then(() => {
           // If this message belongs to the currently open conversation, 
           // mark it as read immediately so badge doesn't increment
           setSelectedConversation(current => {
             if (agent && current && msg.conversationId === current.id) {
-              api.markAsRead(current.id).catch(() => {});
+              api.markAsRead(current.id).catch(() => {}).then(loadUnread);
               // Also clear badge in conversation list
               setConversations(prev => prev.map(c =>
                 c.id === current.id ? { ...c, unreadCount: 0 } : c
@@ -499,11 +539,11 @@ export default function ChatPage() {
     });
 
     return () => {
-      socket.emit('unsubscribe:profile', { profileId: selectedProfile });
+      watched.forEach((profileId) => socket.emit('unsubscribe:profile', { profileId }));
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [selectedProfile, agent, loadConversations]);
+  }, [watchedIds, agent, loadConversations, loadUnread]);
 
   useEffect(() => {
     if (selectedProfile) {
@@ -536,7 +576,7 @@ export default function ChatPage() {
     if (!text || !selectedProfile) return;
     let stale = false;
     const timer = setTimeout(async () => {
-      const res = await api.getConversations(selectedProfile, { search: text });
+      const res = await api.getConversations(listProfile(selectedProfile), { search: text });
       if (!stale && res.data) setSearchResults(dedupeConversations(res.data.conversations || []));
     }, 300);
     return () => {
@@ -550,7 +590,7 @@ export default function ChatPage() {
       loadMessages(selectedConversation);
       // Mark as read when opening a conversation: an agent's, a viewer leaves it unread for the team
       if (agent && selectedConversation.unreadCount > 0) {
-        api.markAsRead(selectedConversation.id).catch(() => {});
+        api.markAsRead(selectedConversation.id).catch(() => {}).then(loadUnread);
         // Clear unread badge in local state
         setConversations(prev => prev.map(c =>
           c.id === selectedConversation.id ? { ...c, unreadCount: 0 } : c
@@ -586,11 +626,18 @@ export default function ChatPage() {
     if (res.data) {
       setProfiles(res.data);
       if (res.data.length > 0) {
+        // The number the link names, or every number's chats; else the first number, as before "All numbers" was there.
         const wanted = searchParams.get('profile');
-        setSelectedProfile(res.data.find((p) => p.id === wanted)?.id ?? res.data[0].id);
+        setSelectedProfile(wanted === ALL_NUMBERS && res.data.length > 1 ? ALL_NUMBERS : res.data.find((p) => p.id === wanted)?.id ?? res.data[0].id);
       }
     }
     setLoading(false);
+  };
+
+  // A number's name, as the picker shows it.
+  const numberName = (profileId: string) => {
+    const p = profiles.find((x) => x.id === profileId);
+    return p ? p.displayName || p.name || 'Unnamed' : 'A deleted number';
   };
 
   const loadMoreConversations = async () => {
@@ -678,9 +725,10 @@ export default function ChatPage() {
     setMessageInput('');
 
     try {
-      // Send typing indicator before the message (non-blocking)
+      // Send typing indicator before the message (non-blocking). Both go out from the chat's own number, whichever the
+      // list shows.
       api.sendTyping({
-        profileId: selectedProfile,
+        profileId: selectedConversation.profileId,
         to: selectedConversation.jid,
         duration: 2000,
       }).catch(() => {}); // fire-and-forget
@@ -689,7 +737,7 @@ export default function ChatPage() {
       await new Promise(resolve => setTimeout(resolve, 1500));
 
       const res = await api.sendMessage({
-        profileId: selectedProfile,
+        profileId: selectedConversation.profileId,
         to: selectedConversation.jid,
         text: messageText,
       });
@@ -718,7 +766,8 @@ export default function ChatPage() {
 
   // Handle file attachment upload and send
   const handleFileUpload = async (file: File) => {
-    if (!selectedConversation || !selectedProfile) return;
+    if (!selectedConversation) return;
+    const profileId = selectedConversation.profileId; // the chat's own number
 
     const mimeType = file.type;
     let msgType = 'document';
@@ -750,16 +799,16 @@ export default function ChatPage() {
       let res: any;
       switch (msgType) {
         case 'image':
-          res = await api.sendImageMessage({ profileId: selectedProfile, to, url: mediaUrl, mimetype: mimeType });
+          res = await api.sendImageMessage({ profileId, to, url: mediaUrl, mimetype: mimeType });
           break;
         case 'video':
-          res = await api.sendVideoMessage({ profileId: selectedProfile, to, url: mediaUrl, mimetype: mimeType });
+          res = await api.sendVideoMessage({ profileId, to, url: mediaUrl, mimetype: mimeType });
           break;
         case 'audio':
-          res = await api.sendAudioMessage({ profileId: selectedProfile, to, url: mediaUrl, mimetype: mimeType });
+          res = await api.sendAudioMessage({ profileId, to, url: mediaUrl, mimetype: mimeType });
           break;
         default:
-          res = await api.sendDocumentMessage({ profileId: selectedProfile, to, url: mediaUrl, filename: file.name, mimetype: mimeType });
+          res = await api.sendDocumentMessage({ profileId, to, url: mediaUrl, filename: file.name, mimetype: mimeType });
           break;
       }
 
@@ -840,7 +889,8 @@ export default function ChatPage() {
     setMobileView('messages');
     const params = new URLSearchParams(window.location.search);
     params.set('conv', conv.id);
-    params.set('profile', conv.profileId); // a reload opens this chat's profile, not the one the link named
+    // A reload opens this chat in the same list: every number's, or its profile's (not the one the link named).
+    params.set('profile', profileRef.current === ALL_NUMBERS ? ALL_NUMBERS : conv.profileId);
     router.replace(`/dashboard/chat?${params.toString()}`, { scroll: false });
   }, [router]);
 
@@ -871,10 +921,10 @@ export default function ChatPage() {
 
   // Handle delete message
   const handleDeleteMessage = async (messageId: string) => {
-    if (!selectedProfile || !selectedConversation) return;
+    if (!selectedConversation) return;
     setDeletingMessageId(messageId);
     try {
-      const res = await api.deleteForEveryone(selectedProfile, selectedConversation.jid, messageId);
+      const res = await api.deleteForEveryone(selectedConversation.profileId, selectedConversation.jid, messageId);
       if (res.data?.success) {
         setMessages(prev => prev.filter(m => (m.messageId || m.id) !== messageId));
         toast({ title: 'Message Deleted', description: 'Message has been deleted' });
@@ -890,11 +940,11 @@ export default function ChatPage() {
 
   // Handle schedule message
   const handleScheduleMessage = async () => {
-    if (!messageInput.trim() || !scheduleDateTime || !selectedProfile || !selectedConversation) return;
+    if (!messageInput.trim() || !scheduleDateTime || !selectedConversation) return;
     setScheduling(true);
     try {
       const scheduledAt = new Date(scheduleDateTime).toISOString();
-      const res = await api.scheduleMessage(selectedProfile, selectedConversation.jid, 'text', messageInput.trim(), scheduledAt);
+      const res = await api.scheduleMessage(selectedConversation.profileId, selectedConversation.jid, 'text', messageInput.trim(), scheduledAt);
       if (res.data) {
         // Add scheduled message to chat display immediately
         const scheduledMsg: Message = {
@@ -952,11 +1002,21 @@ export default function ChatPage() {
       <div className={`${mobileView === 'list' ? 'flex' : 'hidden'} lg:flex w-full lg:w-96 border-r border-border flex-col`}>
         {/* Sidebar Header */}
         <div className="p-4 border-b border-border bg-secondary/30">
-          <Select value={selectedProfile} onValueChange={setSelectedProfile}>
-            <SelectTrigger className="w-full mb-3">
+          {/* Opened, it counts each number's unread messages again: the list hears only of the numbers it shows. */}
+          <Select value={selectedProfile} onValueChange={setSelectedProfile} onOpenChange={(open) => { if (open) loadUnread(); }}>
+            <SelectTrigger className="w-full mb-3" aria-label="Number">
               <SelectValue placeholder="Select profile" />
             </SelectTrigger>
             <SelectContent>
+              {profiles.length > 1 && (
+                <SelectItem value={ALL_NUMBERS}>
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2" aria-hidden="true" />
+                    All numbers
+                    <UnreadBadge count={unread.count} />
+                  </div>
+                </SelectItem>
+              )}
               {profiles.map(profile => (
                 <SelectItem key={profile.id} value={profile.id}>
                   <div className="flex items-center gap-2">
@@ -965,6 +1025,7 @@ export default function ChatPage() {
                       aria-hidden="true"
                     />
                     {profile.displayName || profile.name || 'Unnamed'}
+                    <UnreadBadge count={unread.byProfile[profile.id] ?? 0} />
                   </div>
                 </SelectItem>
               ))}
@@ -1058,6 +1119,13 @@ export default function ChatPage() {
                       </Badge>
                     )}
                   </div>
+                  {/* Every number's chats: the number each one is with, which a reply goes out from. */}
+                  {allNumbers && (
+                    <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+                      <Smartphone className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{numberName(conv.profileId)}</span>
+                    </p>
+                  )}
                 </div>
               </div>
             ))
@@ -1109,6 +1177,8 @@ export default function ChatPage() {
                 </h3>
                 <p className="truncate text-xs text-muted-foreground">
                   {formatPhone(selectedConversation.jid || selectedConversation.contactId)}
+                  {/* Every number's chats: the number a reply goes out from. */}
+                  {allNumbers && ` · via ${numberName(selectedConversation.profileId)}`}
                   {/* A viewer reads the status beside the assignee instead. */}
                   {agent && statusNote(selectedConversation) && ` · ${statusNote(selectedConversation)}`}
                 </p>
@@ -1560,11 +1630,11 @@ export default function ChatPage() {
                   onChange={e => {
                     setMessageInput(e.target.value);
                     // Send real-time typing indicator (debounced, max once per 3s)
-                    if (selectedConversation && selectedProfile && e.target.value) {
+                    if (selectedConversation && e.target.value) {
                       const now = Date.now();
                       if (now - lastTypingSentRef.current > 3000) {
                         lastTypingSentRef.current = now;
-                        api.sendTyping({ profileId: selectedProfile, to: selectedConversation.jid }).catch(() => {});
+                        api.sendTyping({ profileId: selectedConversation.profileId, to: selectedConversation.jid }).catch(() => {});
                       }
                     }
                   }}
