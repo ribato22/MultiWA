@@ -1,8 +1,8 @@
 // MultiWA Gateway - Webhooks Controller
 // apps/api/src/modules/webhooks/webhooks.controller.ts
 
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth, ApiSecurity, ApiQuery } from '@nestjs/swagger';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, HttpCode } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiSecurity, ApiQuery, ApiConflictResponse } from '@nestjs/swagger';
 import { WebhooksService } from './webhooks.service';
 import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -10,7 +10,7 @@ import { RequireScope } from '../auth/decorators/require-scope.decorator';
 import { ADMIN_ROLES } from '../auth/roles';
 import { TenantGuard } from '../../common/tenant/tenant.guard';
 import { RequireTenant } from '../../common/tenant/require-tenant.decorator';
-import { CreateWebhookDto, UpdateWebhookDto } from './dto';
+import { CreateWebhookDto, ListWebhookDeliveriesQueryDto, UpdateWebhookDto } from './dto';
 import { ApiAuthErrors, ApiValidationError, ApiNotFound } from '../../common/decorators/api-responses';
 
 // Owners and admins only, reads included: a webhook carries its signing secret and custom headers.
@@ -82,5 +82,37 @@ export class WebhooksController {
   @ApiNotFound('Webhook')
   async test(@Param('id') id: string) {
     return this.service.testDelivery(id);
+  }
+
+  @Get(':id/deliveries')
+  @RequireScope('webhooks:read')
+  @RequireTenant({ from: 'param', key: 'id', resource: 'webhook' })
+  @ApiOperation({
+    summary: "List the webhook's delivery attempts",
+    description:
+      'Every attempt the log keeps (WEBHOOK_LOG_RETENTION_DAYS), the latest first: the event, the HTTP status (null when no ' +
+      "answer came), the first 1,000 characters of the answer or of the error, the payload as logged, and whether it can be " +
+      'sent again. Pass `nextCursor` as `cursor` for the next page.',
+  })
+  @ApiValidationError()
+  @ApiNotFound('Webhook')
+  async deliveries(@Param('id') id: string, @Query() query: ListWebhookDeliveriesQueryDto) {
+    return this.service.listDeliveries(id, query);
+  }
+
+  @Post(':id/deliveries/:deliveryId/redeliver')
+  @HttpCode(200)
+  @RequireTenant({ from: 'param', key: 'id', resource: 'webhook' })
+  @ApiOperation({
+    summary: 'Send a delivery again',
+    description:
+      "Sends the logged delivery's event and payload to the webhook's URL again, once, signed and logged as a new attempt, " +
+      'and answers `success`, `statusCode` and the start of the answer. A delivery whose payload the log did not keep in ' +
+      'full (WEBHOOK_LOG_PAYLOAD_MAX_BYTES) is a 409.',
+  })
+  @ApiNotFound('Webhook or delivery')
+  @ApiConflictResponse({ description: 'The log did not keep the payload in full, so it cannot be sent again.' })
+  async redeliver(@Param('id') id: string, @Param('deliveryId') deliveryId: string) {
+    return this.service.redeliver(id, deliveryId);
   }
 }

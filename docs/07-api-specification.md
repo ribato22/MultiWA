@@ -50,8 +50,8 @@ A key can carry a list of scopes. It then reaches only the routes that ask for o
 | `customers:write` (Manage Customers) | the other customer routes: `POST /customers/links`, `POST /customers/links/:linkId/use`, `DELETE /customers/links/:linkId`, `PATCH` and `DELETE /customers/:id`, `POST /customers/:id/notes`, `PATCH` and `DELETE /customers/:id/notes/:noteId`, `PUT /customers/config` and `POST /customers/config/test` |
 | `profiles:read` (Read Profiles) | `GET /profiles`, `GET /profiles/:id`, `GET /profiles/:id/status`, `GET /accounts/:accountId/profiles`, `GET /accounts/:accountId/profiles/:profileId` |
 | `profiles:write` (Manage Profiles) | `POST /profiles`, `PUT` and `DELETE /profiles/:id`, `POST /profiles/:id/connect` and `/disconnect`, `PUT /profiles/:id/calls-settings`, `POST`, `GET` and `DELETE /profiles/:id/calls-announcement`; under `/accounts/:accountId/profiles`: the create, the delete, `connect`, `disconnect` and `GET .../:profileId/qr`; and the pairing QR on the socket |
-| `webhooks:read` (Read Webhooks) | `GET /webhooks`, `GET /webhooks/:id` (they show each webhook's signing secret and custom headers) |
-| `webhooks:write` (Manage Webhooks) | `POST /webhooks`, `PUT` and `DELETE /webhooks/:id`, `POST /webhooks/:id/test` |
+| `webhooks:read` (Read Webhooks) | `GET /webhooks`, `GET /webhooks/:id` (they show each webhook's signing secret and custom headers), `GET /webhooks/:id/deliveries` |
+| `webhooks:write` (Manage Webhooks) | `POST /webhooks`, `PUT` and `DELETE /webhooks/:id`, `POST /webhooks/:id/test`, `POST /webhooks/:id/deliveries/:deliveryId/redeliver` |
 | `broadcast:write` (Send Broadcasts) | `POST /broadcast`, `PUT` and `DELETE /broadcast/:id`, `POST /broadcast/:id/schedule`, `/start`, `/pause`, `/resume` and `/cancel`; `POST /bulk/send` and `POST /bulk/batch/:batchId/cancel`; and their reads: `GET /broadcast`, `GET /broadcast/:id` and its `/stats` and `/recipients`, `GET /bulk/batches`, `GET /bulk/batch/:batchId` |
 | `recordings:read` (Read Recordings) | `GET /calls/:id/recording` |
 | `recordings:delete` (Delete Recordings) | `DELETE /calls/:id/recording`, and, together with `profiles:write`, a `PUT /profiles/:id/calls-settings` that carries `retentionDays` |
@@ -537,6 +537,8 @@ Owner and admin only, reads included (they carry the signing secret). A key with
 | `PUT` | `/webhooks/:id` | Update webhook: `url`, `events` (at least one), `headers`, `enabled`. A field left out keeps its value; a `null` is a `400` |
 | `DELETE` | `/webhooks/:id` | Delete webhook |
 | `POST` | `/webhooks/:id/test` | Send a test event, as a delivery is sent: signed, through the same checks, and logged. Answers `{ success, message }` |
+| `GET` | `/webhooks/:id/deliveries` | The webhook's delivery attempts, the latest first, as long as the log keeps them ([`WEBHOOK_LOG_RETENTION_DAYS`](18-configuration-reference.md#webhook_log_retention_days)): `?limit=` (1 to 100, default 50) and `?cursor=` (the `nextCursor` of the previous page). Answers `{ deliveries, nextCursor }`; a delivery has `id`, `event`, `statusCode` (`null` when no answer came), `success`, `response` (the first 1,000 characters of the answer, or the error), `payload` as logged, `redeliverable` and `createdAt` |
+| `POST` | `/webhooks/:id/deliveries/:deliveryId/redeliver` | Send a delivery's event and payload again, once, to the webhook's URL and headers as they are now: signed, and logged as a new attempt. Answers `{ success, statusCode, response }`. A `409` when the log did not keep the payload in full ([`WEBHOOK_LOG_PAYLOAD_MAX_BYTES`](18-configuration-reference.md#webhook_log_payload_max_bytes)) |
 
 `headers` maps header names to values a request can carry: a name of letters, digits and `-`, `_`, `.` and the like, and a value on one line in Latin-1 (no line breaks, no characters beyond `ÿ`). Anything else gets `400`, since every delivery with it would fail. A delivery logs the first 64 KB of the target's answer and reads no further.
 

@@ -6,14 +6,17 @@
 // Before, each had a copy of it, and this spec tested a third.
 
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { positiveIntEnv } from '@multiwa/engine-runtime';
+import { positiveIntEnv, WEBHOOK_RETRY_ATTEMPTS, WEBHOOK_RETRY_DELAY_MS } from '@multiwa/engine-runtime';
 
 describe('webhook retry policy env parsing', () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it('defaults to the historical policy when unset (5 attempts, 30s backoff)', () => {
-    expect(positiveIntEnv('WEBHOOK_RETRY_ATTEMPTS', 5)).toBe(5);
-    expect(positiveIntEnv('WEBHOOK_RETRY_DELAY_MS', 30000)).toBe(30000);
+  it('defaults to 10 attempts from 60 s apart when unset: the last about 8.5 hours after the first', () => {
+    expect(positiveIntEnv('WEBHOOK_RETRY_ATTEMPTS', WEBHOOK_RETRY_ATTEMPTS)).toBe(10);
+    expect(positiveIntEnv('WEBHOOK_RETRY_DELAY_MS', WEBHOOK_RETRY_DELAY_MS)).toBe(60000);
+    // BullMQ's exponential backoff waits delay * 2^(n-1) after the n-th failed attempt.
+    const waited = Array.from({ length: WEBHOOK_RETRY_ATTEMPTS - 1 }, (_, n) => WEBHOOK_RETRY_DELAY_MS * 2 ** n).reduce((a, b) => a + b);
+    expect(waited / 3_600_000).toBeCloseTo(8.5, 1);
   });
 
   it('honours a valid override', () => {

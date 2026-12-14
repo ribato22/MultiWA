@@ -2,7 +2,8 @@
 // apps/api/src/modules/webhooks/dto/index.ts
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsArray, IsOptional, IsNotEmpty, IsUrl, IsBoolean, ArrayNotEmpty, IsIn, ValidateBy } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsString, IsArray, IsOptional, IsNotEmpty, IsUrl, IsBoolean, ArrayNotEmpty, IsIn, ValidateBy, IsInt, Min, Max } from 'class-validator';
 import { AppEvents, ALL_APP_EVENTS, type AppEventName } from '@multiwa/core';
 import { HasValue } from '../../../common/validators/has-value';
 
@@ -90,6 +91,24 @@ export class UpdateWebhookDto {
 // constants, and `satisfies` makes the type check fail for an event that has no
 // entry here (or an entry that is no event), so this map and the event bus
 // cannot drift apart. `test` is the one name that is not an AppEvent.
+/** Largest page of GET /webhooks/:id/deliveries; WebhooksService clamps to the same. */
+export const DELIVERIES_MAX_LIMIT = 100;
+
+export class ListWebhookDeliveriesQueryDto {
+  @ApiPropertyOptional({ minimum: 1, maximum: DELIVERIES_MAX_LIMIT, default: 50 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(DELIVERIES_MAX_LIMIT)
+  limit?: number;
+
+  @ApiPropertyOptional({ description: 'nextCursor of the previous page.' })
+  @IsOptional()
+  @IsString()
+  cursor?: string;
+}
+
 export const WebhookEvents = {
   // Message events
   [AppEvents.MESSAGE.RECEIVED]: 'Incoming message received',

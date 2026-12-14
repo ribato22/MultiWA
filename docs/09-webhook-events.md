@@ -63,11 +63,14 @@ MultiWA generates the signing secret itself; a `secret` field in the request is 
   "profileId": "profile-123",
   "timestamp": "2026-02-05T10:00:00.000Z",
   "data": {
-    "id": "true_628xxx_3EB0ABC",
-    "from": "628123456789@c.us",
+    "profileId": "profile-123",
+    "id": "5f0c9a2e-8a4b-4c1e-9d3f-2b7e6a1c0d94",
+    "from": "628123456789@s.whatsapp.net",
     "body": "Hello!",
-    "type": "chat",
-    "hasMedia": false
+    "type": "text",
+    "hasMedia": false,
+    "timestamp": "2026-02-05T09:59:58.000Z",
+    "conversationId": "c2d4e6f8-1a3b-4c5d-8e7f-9a0b1c2d3e4f"
   }
 }
 ```
@@ -253,22 +256,51 @@ endpoint never blocks the WhatsApp pipeline. Each delivery is signed with
 timeout applies.
 
 Failed deliveries (non-2xx, network error, or timeout) are retried with BullMQ
-exponential backoff (`delay: 30s`):
+exponential backoff: 10 attempts, waiting 1 minute after the first failure and
+twice as long after each next one, so a target that is down for a night still gets
+the event when it is back:
 
-| Attempt | Approx. delay before it runs |
+| Attempt | Approx. time after the first |
 |---------|------------------------------|
 | 1 | Immediate |
-| 2 | ~30 seconds |
-| 3 | ~1 minute |
-| 4 | ~2 minutes |
-| 5 | ~4 minutes |
+| 2 | 1 minute |
+| 3 | 3 minutes |
+| 4 | 7 minutes |
+| 5 | 15 minutes |
+| 6 | 31 minutes |
+| 7 | about 1 hour |
+| 8 | about 2 hours |
+| 9 | about 4 hours |
+| 10 | about 8.5 hours |
 
-Retry delays are approximate BullMQ exponential-backoff values. After 5 failed
-attempts the job enters the BullMQ failed state. Every attempt (success or failure)
-writes a `WebhookLog` row, so the rows for a webhook give the full delivery history.
+[`WEBHOOK_RETRY_ATTEMPTS`](./18-configuration-reference.md#webhook_retry_attempts) and
+[`WEBHOOK_RETRY_DELAY_MS`](./18-configuration-reference.md#webhook_retry_delay_ms) change
+the policy; up to 2.4.0 it was 5 attempts over about 7.5 minutes. After the last failed
+attempt the job enters the BullMQ failed state. A delivery that waits for its next attempt
+can arrive after a later event.
+Every attempt (success or failure) writes a `WebhookLog` row, so the rows for a webhook
+give the full delivery history.
 A row keeps the first 64 KB of the target's answer, and the attempt reads no more of it.
 A test from the dashboard (`POST /webhooks/:id/test`) is signed, sent and logged as a
 delivery is, as event `test`.
+
+### Delivery log and redelivery
+
+**Webhooks → Deliveries** in the dashboard lists a webhook's attempts, the latest first:
+the event, the HTTP status or the error, and when. **Redeliver** sends an attempt's event
+and payload again, once, to the webhook's URL and headers as they are now, signed and
+logged as a new attempt, and says what the target answered. Use it for an event whose
+last attempt failed, after the target is back. The API has the same:
+`GET /webhooks/:id/deliveries` and `POST /webhooks/:id/deliveries/:deliveryId/redeliver`
+([API](./07-api-specification.md#webhooks-webhooks)). A redelivery has a new
+`timestamp` and the same `data`, so deduplicate on the ids in `data`.
+
+The log keeps each attempt for
+[`WEBHOOK_LOG_RETENTION_DAYS`](./18-configuration-reference.md#webhook_log_retention_days)
+(30 by default). It can send again only a payload it kept in full: one whose message text
+[`WEBHOOK_LOG_PAYLOAD_MAX_BYTES`](./18-configuration-reference.md#webhook_log_payload_max_bytes)
+cut (512 characters by default), or a payload it did not keep (`0`), is refused with
+`409`, and the dashboard shows why.
 
 > Payload logging: the worker honours `WEBHOOK_LOG_PAYLOAD_MAX_BYTES` (default 512;
 > `0` omits the payload; `-1` keeps it in full) to control how much of each event

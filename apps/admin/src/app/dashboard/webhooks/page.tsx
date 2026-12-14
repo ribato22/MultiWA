@@ -61,6 +61,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
+import { DeliveriesDialog } from './deliveries-dialog';
 
 // Every event a webhook can subscribe to: the API refuses any other name (a guard test in apps/api holds this list to
 // the event list in @multiwa/core).
@@ -99,6 +100,7 @@ export default function WebhooksPage() {
   const [webhookToDelete, setWebhookToDelete] = useState<Webhook | null>(null);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState<string | null>(null);
+  const [deliveriesFor, setDeliveriesFor] = useState<Webhook | null>(null);
   
   // Form state
   const [formData, setFormData] = useState({
@@ -420,6 +422,9 @@ export default function WebhooksPage() {
                   >
                     {testing === webhook.id ? 'Testing...' : 'Test'}
                   </Button>
+                  <Button variant="outline" size="sm" onClick={() => setDeliveriesFor(webhook)} className="cursor-pointer">
+                    Deliveries
+                  </Button>
                   <Button variant="outline" size="sm" onClick={() => openEditModal(webhook)} className="cursor-pointer">
                     Edit
                   </Button>
@@ -445,19 +450,24 @@ export default function WebhooksPage() {
           <pre className="text-muted-foreground">
 {`{
   "event": "message.received",
-  "timestamp": "2026-02-05T12:30:00Z",
+  "timestamp": "2026-02-05T12:30:00.000Z",
   "profileId": "profile-uuid",
   "data": {
-    "from": "628123456789",
-    "message": {
-      "type": "text",
-      "content": "Hello World"
-    }
+    "profileId": "profile-uuid",
+    "id": "message-uuid",
+    "from": "628123456789@s.whatsapp.net",
+    "body": "Hello World",
+    "type": "text",
+    "hasMedia": false,
+    "timestamp": "2026-02-05T12:29:58.000Z",
+    "conversationId": "conversation-uuid"
   }
 }`}
           </pre>
         </div>
       </div>
+
+      <DeliveriesDialog webhook={deliveriesFor} onOpenChange={(open) => !open && setDeliveriesFor(null)} />
 
       {/* Create/Edit Modal */}
       <Dialog open={showModal} onOpenChange={setShowModal}>

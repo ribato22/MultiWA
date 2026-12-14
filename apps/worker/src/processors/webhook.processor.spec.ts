@@ -1,6 +1,6 @@
 // Unit spec for the worker's WebhookProcessor. Locks what the worker adds to @multiwa/engine-runtime's deliverWebhook
 // (the signed POST through the SSRF guard and its WebhookLog row, whose spec is the API's webhook-delivery.spec.ts):
-//   1. The WebhookLog PII policy (policedLogPayload / WEBHOOK_LOG_PAYLOAD_MAX_BYTES): 0 => {}, -1 => full payload,
+//   1. The WebhookLog PII policy (engine-runtime's policedLogPayload / WEBHOOK_LOG_PAYLOAD_MAX_BYTES): 0 => {}, -1 => full payload,
 //      N => message-body fields truncated with a marker, default 512. The target still gets the whole payload.
 //   2. An attempt with no answer, or not a 2xx, throws, so BullMQ retries the job; a 2xx returns its status.
 //   3. A disabled webhook throws and an event it does not subscribe to is skipped, neither delivered.
@@ -10,7 +10,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('@multiwa/database', () => ({ prisma: { webhook: { findUnique: vi.fn() } } }));
-vi.mock('@multiwa/engine-runtime', () => ({ deliverWebhook: vi.fn() }));
+// The real policedLogPayload (engine-runtime's, which the API's redelivery shares); the attempt itself is mocked.
+vi.mock('@multiwa/engine-runtime', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@multiwa/engine-runtime')>()),
+  deliverWebhook: vi.fn(),
+}));
 
 import { prisma } from '@multiwa/database';
 import { deliverWebhook } from '@multiwa/engine-runtime';

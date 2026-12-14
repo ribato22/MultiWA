@@ -11,7 +11,7 @@ import type { AddressInfo } from 'node:net';
 vi.mock('@multiwa/database', () => ({ prisma: { webhookLog: { create: vi.fn() } } }));
 
 import { prisma } from '@multiwa/database';
-import { deliverWebhook, MAX_WEBHOOK_ANSWER_CHARS, webhookTimeoutMs } from '@multiwa/engine-runtime';
+import { deliverWebhook, logKeptInFull, MAX_WEBHOOK_ANSWER_CHARS, policedLogPayload, webhookTimeoutMs } from '@multiwa/engine-runtime';
 
 const logCreate = vi.mocked(prisma.webhookLog.create);
 let server: Server;
@@ -122,5 +122,24 @@ describe('deliverWebhook', () => {
       vi.stubEnv('WEBHOOK_TIMEOUT_MS', value);
       expect(webhookTimeoutMs()).toBe(ms);
     }
+  });
+});
+
+describe('a logged payload kept in full', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('is one the log kept whole, so a redelivery sends what was sent', () => {
+    const payload = { profileId: 'p1', id: 'm1', body: 'x'.repeat(512), caption: 'a photo' };
+    expect(logKeptInFull(policedLogPayload(payload))).toBe(true); // 512 characters: not cut
+    vi.stubEnv('WEBHOOK_LOG_PAYLOAD_MAX_BYTES', '-1');
+    expect(logKeptInFull(policedLogPayload({ ...payload, body: 'x'.repeat(5000) }))).toBe(true);
+  });
+
+  it('is not one whose text the policy cut, nor one it left out', () => {
+    const payload = { profileId: 'p1', id: 'm1', body: 'x'.repeat(513) };
+    expect(logKeptInFull(policedLogPayload(payload))).toBe(false);
+    vi.stubEnv('WEBHOOK_LOG_PAYLOAD_MAX_BYTES', '0');
+    expect(logKeptInFull(policedLogPayload(payload))).toBe(false);
+    for (const logged of [null, 'text', [], {}]) expect(logKeptInFull(logged)).toBe(false);
   });
 });

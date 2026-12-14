@@ -9,7 +9,7 @@ import type { WebhooksService } from './webhooks.service';
 
 function setup() {
   const service = Object.fromEntries(
-    ['create', 'findAll', 'findOne', 'update', 'delete', 'testDelivery'].map((name) => [name, vi.fn().mockResolvedValue(name)]),
+    ['create', 'findAll', 'findOne', 'update', 'delete', 'testDelivery', 'listDeliveries', 'redeliver'].map((name) => [name, vi.fn().mockResolvedValue(name)]),
   );
   return { service, controller: new WebhooksController(service as unknown as WebhooksService) };
 }
@@ -34,5 +34,13 @@ describe('WebhooksController', () => {
     expect(service.delete).toHaveBeenCalledWith('w1');
     expect(await controller.test('w1')).toBe('testDelivery');
     expect(service.testDelivery).toHaveBeenCalledWith('w1');
+  });
+
+  it("lists the webhook's deliveries and sends one again", async () => {
+    const { service, controller } = setup();
+    expect(await controller.deliveries('w1', { limit: 20, cursor: 'l9' })).toBe('listDeliveries');
+    expect(service.listDeliveries).toHaveBeenCalledWith('w1', { limit: 20, cursor: 'l9' });
+    expect(await controller.redeliver('w1', 'l1')).toBe('redeliver');
+    expect(service.redeliver).toHaveBeenCalledWith('w1', 'l1');
   });
 });

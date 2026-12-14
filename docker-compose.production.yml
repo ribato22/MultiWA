@@ -116,9 +116,9 @@ services:
       STORAGE_TYPE: ${STORAGE_TYPE:-local}
       STORAGE_PATH: /data/media
       # Webhook retry policy (read by BOTH dispatchers — apps/api and apps/worker).
-      # Defaults preserve the historical 5 attempts x 30s exponential backoff.
-      WEBHOOK_RETRY_ATTEMPTS: ${WEBHOOK_RETRY_ATTEMPTS:-5}
-      WEBHOOK_RETRY_DELAY_MS: ${WEBHOOK_RETRY_DELAY_MS:-30000}
+      # By default 10 attempts, from 60 s apart, doubling: the last about 8.5 hours after the first.
+      WEBHOOK_RETRY_ATTEMPTS: ${WEBHOOK_RETRY_ATTEMPTS:-10}
+      WEBHOOK_RETRY_DELAY_MS: ${WEBHOOK_RETRY_DELAY_MS:-60000}
       # Days of webhook delivery log kept; the api prunes it each night. 0 keeps it all.
       WEBHOOK_LOG_RETENTION_DAYS: ${WEBHOOK_LOG_RETENTION_DAYS:-30}
       SEND_TIMEOUT_MS: ${SEND_TIMEOUT_MS:-60000}
@@ -203,9 +203,9 @@ services:
       S3_REGION: ${S3_REGION:-us-east-1}
       WEBHOOK_LOG_PAYLOAD_MAX_BYTES: ${WEBHOOK_LOG_PAYLOAD_MAX_BYTES:-512}
       # Webhook retry policy (read by BOTH dispatchers — apps/api and apps/worker).
-      # Defaults preserve the historical 5 attempts x 30s exponential backoff.
-      WEBHOOK_RETRY_ATTEMPTS: ${WEBHOOK_RETRY_ATTEMPTS:-5}
-      WEBHOOK_RETRY_DELAY_MS: ${WEBHOOK_RETRY_DELAY_MS:-30000}
+      # By default 10 attempts, from 60 s apart, doubling: the last about 8.5 hours after the first.
+      WEBHOOK_RETRY_ATTEMPTS: ${WEBHOOK_RETRY_ATTEMPTS:-10}
+      WEBHOOK_RETRY_DELAY_MS: ${WEBHOOK_RETRY_DELAY_MS:-60000}
       SEND_TIMEOUT_MS: ${SEND_TIMEOUT_MS:-60000}
       DEFAULT_COUNTRY_CODE: ${DEFAULT_COUNTRY_CODE:-62}
       # The server's OpenAI key: the AI routes, AI Reply actions and the auto-reply AI hook (docs/18). Unset: no AI.

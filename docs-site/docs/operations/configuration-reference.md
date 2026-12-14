@@ -517,16 +517,18 @@ MultiWA posts this JSON body to `OTP_FALLBACK_URL`, with the recipient's number 
 Timeout in milliseconds for webhook delivery.
 
 ### `WEBHOOK_RETRY_ATTEMPTS`
-**Optional** | Number | Default: `5`
+**Optional** | Number | Default: `10`
 
-Number of delivery attempts (BullMQ job attempts) if a webhook delivery fails.
-Defaults to the historical fixed policy of 5 attempts.
+Number of delivery attempts (BullMQ job attempts) of an event whose delivery fails. With the default delay, the
+10th comes about 8.5 hours after the first. Each queued attempt waits in Redis with its payload, so a target that is
+down that long keeps that many hours of its events there. Up to 2.4.0, MultiWA made 5 attempts, 30 seconds apart at
+first: `5` and `WEBHOOK_RETRY_DELAY_MS=30000` keep that policy.
 
 ### `WEBHOOK_RETRY_DELAY_MS`
-**Optional** | Number | Default: `30000`
+**Optional** | Number | Default: `60000`
 
-Base delay (ms) between retries (exponential backoff). Defaults to the
-historical fixed policy of 30s.
+The wait (ms) after the first failed attempt; it doubles after each next one (BullMQ's exponential backoff): 1, 2,
+4 … 256 minutes by default.
 
 ### `WEBHOOK_LOG_RETENTION_DAYS`
 **Optional** | Number | Default: `30`

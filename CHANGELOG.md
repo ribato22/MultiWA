@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A webhook delivery can be sent again.** Webhooks → Deliveries in the dashboard lists a webhook's attempts, the latest first: the HTTP status or the error, the start of the answer, and the payload. Redeliver sends one again, once, to the webhook's URL and headers as they are now, signed and logged as a new attempt, and says what the target answered. The API has `GET /webhooks/:id/deliveries` and `POST /webhooks/:id/deliveries/:deliveryId/redeliver` ([09](docs/09-webhook-events.md#delivery-log-and-redelivery)). The log keeps an attempt for `WEBHOOK_LOG_RETENTION_DAYS` (30 days). A payload whose text `WEBHOOK_LOG_PAYLOAD_MAX_BYTES` cut, or that the log did not keep, cannot be sent again: `409`.
+
+### Changed
+
+- **A failed webhook delivery is tried for about 8.5 hours.** It was tried 5 times over about 7.5 minutes, so a target down for longer lost the event. It is now tried 10 times, 1 minute after the first failure and twice as long after each next one. Each attempt that waits holds its event in Redis. `WEBHOOK_RETRY_ATTEMPTS=5` and `WEBHOOK_RETRY_DELAY_MS=30000` keep the old policy ([18](docs/18-configuration-reference.md#webhook_retry_attempts)).
+
+### Fixed
+
+- **The `message.received` example shows the payload as it is sent.** Webhook Events and the Webhooks page showed an older shape: a WhatsApp id, a `@c.us` sender and the type `chat`, or a nested `message`. They now show the stored message's id, the sender as `@s.whatsapp.net`, the type `text`, and the `timestamp` and `conversationId` it carries.
+
 ## [2.4.0] - 2026-12-14
 
 ### Added
