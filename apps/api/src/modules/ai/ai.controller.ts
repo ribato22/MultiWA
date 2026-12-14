@@ -1,7 +1,7 @@
 // MultiWA Gateway - AI Controller
 // apps/api/src/modules/ai/ai.controller.ts
 
-import { Controller, Post, Body, Get, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, Post, Body, Get, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiSecurity } from '@nestjs/swagger';
 import { AIService } from '@multiwa/engine-runtime';
 import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
@@ -9,6 +9,17 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { AGENT_ROLES } from '../auth/roles';
 import { ApiAuthErrors, ApiValidationError } from '../../common/decorators/api-responses';
 import { AutoReplyDto, CompleteDto, SentimentDto, TranslateDto } from './dto';
+
+/**
+ * The models a caller of POST /ai/complete may pick, and the longest answer it may ask for. The server's OpenAI key
+ * pays for every call, and any member or API key can make one: without these, one caller could pick the dearest model
+ * and the longest answer.
+ */
+export function completionLimits(env: NodeJS.ProcessEnv = process.env): { models: string[]; maxTokens: number } {
+  const models = (env.OPENAI_ALLOWED_MODELS ?? '').split(',').map((m) => m.trim()).filter(Boolean);
+  const maxTokens = Number.parseInt(env.OPENAI_MAX_TOKENS ?? '', 10);
+  return { models: models.length ? models : ['gpt-4o-mini'], maxTokens: maxTokens > 0 ? maxTokens : 2000 };
+}
 
 @ApiTags('AI')
 @Controller('ai')
@@ -33,10 +44,17 @@ export class AIController {
   @ApiOperation({
     summary: 'Generate AI completion',
     description:
-      'Runs a free-form prompt through the configured AI provider and returns the completion. Supports optional model, max tokens, temperature, and system prompt overrides.',
+      'Runs a free-form prompt through the configured AI provider and returns the completion. Supports optional model, max tokens, temperature, and system prompt overrides: the model one of OPENAI_ALLOWED_MODELS (default gpt-4o-mini), max tokens at most OPENAI_MAX_TOKENS (default 2000); anything else is a 400.',
   })
   @ApiValidationError()
   async complete(@Body() dto: CompleteDto) {
+    const limits = completionLimits();
+    if (dto.model !== undefined && !limits.models.includes(dto.model)) {
+      throw new BadRequestException(`model must be one of this server's: ${limits.models.join(', ')} (OPENAI_ALLOWED_MODELS)`);
+    }
+    if (dto.maxTokens !== undefined && dto.maxTokens > limits.maxTokens) {
+      throw new BadRequestException(`maxTokens must be at most ${limits.maxTokens} on this server (OPENAI_MAX_TOKENS)`);
+    }
     return this.aiService.complete(dto.prompt, {
       model: dto.model,
       maxTokens: dto.maxTokens,
