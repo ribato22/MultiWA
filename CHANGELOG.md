@@ -15,11 +15,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The API's rate limit counts per user and API key.** It allowed 120 calls a minute per route per client address, so every client behind one proxy, NAT or office network shared those 120, and one busy integration used them up for all. Now each signed-in user and each API key has its own 120; only a call that carries neither, such as signing in, and a token or key the API did not accept count against the address ([18](docs/18-configuration-reference.md#rate-limiting)).
+
 - **Log lines above `debug` name no phone number, chat id or email, and no line carries a message's text.** The API's and the worker's `info`, `warn` and `error` lines, what the WhatsApp engines print, and the url in Fastify's request log (`GET /customers/by-phone/:phone`) now read `<number>`, `<chat-id>` and `<email>` instead, as the logging docs promised; only `LOG_LEVEL=debug` lines name them. The incoming-message line no longer prints the start of the message, an automation's line no longer prints its reply, and the 2FA lines name the user by id ([18](docs/18-configuration-reference.md#log_level)).
 
 - **A failed webhook delivery is tried for about 8.5 hours.** It was tried 5 times over about 7.5 minutes, so a target down for longer lost the event. It is now tried 10 times, 1 minute after the first failure and twice as long after each next one. Each attempt that waits holds its event in Redis. `WEBHOOK_RETRY_ATTEMPTS=5` and `WEBHOOK_RETRY_DELAY_MS=30000` keep the old policy ([18](docs/18-configuration-reference.md#webhook_retry_attempts)).
 
 ### Fixed
+
+- **Wrong passwords no longer lock an account's owner out.** Twenty wrong passwords for an email, sent from anywhere, stopped every sign-in to that account for 15 minutes, so anyone who knew an email could keep its owner out. Now 20 from one address stop that address only, and 100 in an hour from addresses new to the account stop those, never an address the account signed in from lately ([18](docs/18-configuration-reference.md#rate-limiting)).
 
 - **The `message.received` example shows the payload as it is sent.** Webhook Events and the Webhooks page showed an older shape: a WhatsApp id, a `@c.us` sender and the type `chat`, or a nested `message`. They now show the stored message's id, the sender as `@s.whatsapp.net`, the type `text`, and the `timestamp` and `conversationId` it carries.
 - **AI replies use the knowledge base.** The AI Knowledge Base page offered documents for context-aware AI replies, but no reply read them. Now an AI reply, from the AI hook or a flow's AI Reply action, is given the profile's three chunks that best match the message, at most 2,000 characters ([12](docs/12-automation.md#ai-hook)).

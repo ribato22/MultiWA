@@ -188,7 +188,7 @@ CORS_ORIGINS=https://admin.yourdomain.com,https://app.yourdomain.com
 ### `TRUST_PROXY`
 **Optional** | String (comma-separated IP addresses or CIDRs) | Default: unset (`172.16.0.0/12` in `docker-compose.production.yml`)
 
-The address of the reverse proxy in front of the API. Without it, behind a proxy every request comes from the proxy's address: every client shares one rate limit, and logins record the proxy's address. With it, the API takes the client address that proxy appended to `X-Forwarded-For`.
+The address of the reverse proxy in front of the API. Without it, behind a proxy every request comes from the proxy's address: every signed-out client shares one rate limit, wrong passwords from any client count as the proxy's, and logins record the proxy's address. With it, the API takes the client address that proxy appended to `X-Forwarded-For`.
 
 Only the hop that connects to the API is trusted, and only from a listed address, so a client cannot choose its address by sending its own `X-Forwarded-For`. Keep client networks out of the list: a client that connects to the API port directly from a listed address is taken for the proxy. A value that is not an address list, such as `1` or `true`, stops the API at boot.
 
@@ -252,13 +252,28 @@ DEFAULT_COUNTRY_CODE=62
 
 ## Rate Limiting
 
-The API allows **120 requests per minute per route and client address** (the global
-`ThrottlerGuard`). Signing up, signing in and every route that checks a password allow
-5: `POST /auth/register`, `/auth/login`, `/auth/2fa/verify`, `/auth/change-password`,
-`/auth/2fa/disable` and `/auth/2fa/backup-codes`, `DELETE /auth/account` and
-`DELETE /account/delete`. `POST /auth/refresh` allows 10. The limits are not set by
-environment variables. Behind a reverse proxy, set
+The API allows **120 requests per minute per route** to each signed-in user and to each
+API key (the global `ThrottlerGuard`), wherever the calls come from: users behind one
+proxy or office network do not share a limit. A call that carries neither, such as signing
+up or signing in, counts against its client address, and so does a token or key the API
+did not accept: a made-up one cannot get round the limit. A new API key's first call
+counts against the address too. Signing up, signing in and every route that checks a
+password allow 5: `POST /auth/register`, `/auth/login`, `/auth/2fa/verify`,
+`/auth/change-password`, `/auth/2fa/disable` and `/auth/2fa/backup-codes`,
+`DELETE /auth/account` and `DELETE /account/delete`. `POST /auth/refresh` allows 10. The
+limits are not set by environment variables. Behind a reverse proxy, set
 [`TRUST_PROXY`](#trust_proxy) so the client address is the caller's, not the proxy's.
+
+Wrong passwords lock an account's sign-in in two ways, neither of which locks its owner out
+of an address they signed in from before:
+
+- **20 from one address in 15 minutes** stop sign-ins to that account from that address
+  until the 15 minutes end, the right password too.
+- **100 from addresses new to the account in an hour** (OWASP ASVS 2.2.1) stop sign-ins to
+  it from every address it has not signed in from lately (its last 5), until the hour ends.
+
+The API answers `429` with `TOO_MANY_FAILED_SIGN_INS`. Both counts, and the addresses an
+account signed in from, are kept in memory: a restart clears them.
 
 `GET /metrics` has no limit. `GET /api/v1/uploads/file/...`, the route that serves uploaded files, allows 1200 a
 minute: MultiWA fetches an upload from it when it sends one, and the dashboard's chat shows uploads through it.
