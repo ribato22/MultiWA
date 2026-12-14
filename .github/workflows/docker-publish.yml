@@ -26,6 +26,7 @@ jobs:
     needs: ci-passed
     name: Build & Push — ${{ matrix.service }}
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     env:
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
     strategy:

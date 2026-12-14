@@ -6,10 +6,21 @@ on:
   pull_request:
     branches: [main]
 
+# The token reads the repository; no job here writes to it.
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run. Every other run (a push to main, a schedule) has a group of its
+# own and runs to the end: a commit's result on main gates its publishing (ci-passed.yml).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   lint-and-build:
     name: Lint, Typecheck & Build
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -89,6 +100,7 @@ jobs:
   admin-e2e:
     name: Admin e2e (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -129,6 +141,7 @@ jobs:
     name: Docker Build Test (${{ matrix.arch }})
     # The images are published for both: each is built here on a runner of its own architecture.
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -161,6 +174,7 @@ jobs:
   proxy-config:
     name: Validate the compose files and proxy configs
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -214,6 +228,7 @@ jobs:
   backup-restore:
     name: Backup and restore scripts
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -228,6 +243,7 @@ jobs:
   sdks:
     name: Python and PHP SDKs
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -261,6 +277,7 @@ jobs:
   test:
     name: Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     services:
       postgres:
@@ -385,6 +402,7 @@ jobs:
     if: always()
     needs: [lint-and-build, admin-e2e, docker-build, proxy-config, backup-restore, sdks, test]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Every CI job passed
         env:

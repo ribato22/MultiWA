@@ -31,6 +31,7 @@ jobs:
     needs: ci-passed
     name: Publish n8n-nodes-multiwa
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -42,8 +43,10 @@ jobs:
           registry-url: https://registry.npmjs.org
           cache: pnpm
 
+      # npm >= 11.5.1 is required for OIDC Trusted Publishing. An exact version, not @latest: this job holds a publishing
+      # token, so a new npm release must not run in it unreviewed. Raise it by hand (Dependabot does not track it).
       - name: Upgrade npm (OIDC Trusted Publishing support)
-        run: npm install -g npm@latest
+        run: npm install -g npm@12.2.3
 
       - run: pnpm install --frozen-lockfile
 

@@ -1,0 +1,57 @@
+name: Main red alert
+
+# A red main is easy to miss: the next pull request still runs green on its own branch and merges on top of it. When a
+# check fails on a push to main, this opens an issue named after the workflow (one per workflow, a comment on it for
+# each further failure), and closes it when that workflow passes on main again. Merge nothing that touches the same
+# package while it is open.
+
+on:
+  workflow_run:
+    workflows: [CI, Release Gate, Security, CodeQL, Commit Policy, Deploy Docs]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: main-red-alert-${{ github.event.workflow_run.name }}
+  cancel-in-progress: false
+
+jobs:
+  alert:
+    name: Open or close the red-main issue
+    if: github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open, comment on, or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          title="main is red: $WORKFLOW"
+          open=$(gh issue list --state open --limit 100 --json number,title \
+            | jq -r --arg t "$title" 'map(select(.title == $t))[0].number // empty')
+          case "$CONCLUSION" in
+            failure | timed_out | startup_failure)
+              if [ -n "$open" ]; then
+                gh issue comment "$open" --body "Failed again on main at $SHA: $RUN_URL"
+              else
+                printf '%s failed on a push to main at %s: %s\n\nMerge nothing that touches the same package until main is green again. This issue closes itself when %s passes on main.\n' \
+                  "$WORKFLOW" "$SHA" "$RUN_URL" "$WORKFLOW" > body.md
+                gh issue create --title "$title" --body-file body.md
+              fi
+              ;;
+            success)
+              if [ -n "$open" ]; then
+                gh issue close "$open" --comment "$WORKFLOW passed on main again at $SHA: $RUN_URL"
+              fi
+              ;;
+            *) echo "$WORKFLOW ended $CONCLUSION on $SHA: nothing to do" ;;
+          esac
