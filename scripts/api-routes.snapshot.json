@@ -7,7 +7,7 @@
     "@ApiExcludeController()",
     "@ApiExcludeEndpoint()"
   ],
-  "routeCount": 245,
+  "routeCount": 246,
   "routes": [
     {
       "method": "DELETE",
@@ -287,6 +287,10 @@
     },
     {
       "method": "DELETE",
+      "path": "/api/v1/autoreply/quick-replies/:id"
+    },
+    {
+      "method": "PUT",
       "path": "/api/v1/autoreply/quick-replies/:id"
     },
     {

@@ -574,6 +574,7 @@ A message gets one answer at most: the automation rules first; a message none of
 |--------|----------|-------------|
 | `POST` | `/autoreply/quick-replies` | Create a quick reply (a shortcut the profile already has: `409`) |
 | `GET` | `/autoreply/quick-replies` | List quick replies |
+| `PUT` | `/autoreply/quick-replies/:id` | Change a quick reply's shortcut, title or message (a shortcut the profile already has: `409`) |
 | `DELETE` | `/autoreply/quick-replies/:id` | Delete a quick reply |
 | `POST` | `/autoreply` | Create an auto-reply rule |
 | `GET` | `/autoreply` | List auto-reply rules |

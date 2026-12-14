@@ -9,7 +9,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { ADMIN_ROLES } from '../auth/roles';
 import { TenantGuard } from '../../common/tenant/tenant.guard';
 import { RequireTenant } from '../../common/tenant/require-tenant.decorator';
-import { CreateAutoreplyDto, UpdateAutoreplyDto, QuickReplyDto, WebhookReplyConfigDto, AiHookConfigDto } from './dto';
+import { CreateAutoreplyDto, UpdateAutoreplyDto, QuickReplyDto, UpdateQuickReplyDto, WebhookReplyConfigDto, AiHookConfigDto } from './dto';
 import { ApiAuthErrors, ApiValidationError, ApiNotFound } from '../../common/decorators/api-responses';
 
 // Keyword autoreplies are Automation rows, so their :id routes are tenant-checked against the 'automation' resource;
@@ -39,6 +39,16 @@ export class AutoreplyController {
   @ApiQuery({ name: 'profileId', required: true })
   async listQuickReplies(@Query('profileId') profileId: string) {
     return this.service.listQuickReplies(profileId);
+  }
+
+  @Put('quick-replies/:id')
+  @Roles(...ADMIN_ROLES)
+  @RequireTenant({ from: 'param', key: 'id', resource: 'quickReply' })
+  @ApiOperation({ summary: 'Update quick reply' })
+  @ApiNotFound('Quick reply')
+  @ApiValidationError()
+  async updateQuickReply(@Param('id') id: string, @Body() dto: UpdateQuickReplyDto) {
+    return this.service.updateQuickReply(id, dto);
   }
 
   @Delete('quick-replies/:id')
