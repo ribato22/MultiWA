@@ -33,6 +33,7 @@ Under Docker Compose, the API and the worker read every variable in the `.env` n
 | `DEFAULT_ENGINE` | ❌ | `whatsapp-web-js` | WhatsApp engine (`whatsapp-web-js` or `baileys`) |
 | `DEFAULT_COUNTRY_CODE` | ❌ | `62` | Country code a phone number's local `0` prefix stands for |
 | `ENGINE_HOST` | ❌ | `api` | Where the engine runs: `api` or `worker` |
+| `ENGINE_HOST_LOCK` | ❌ | on | `off` lets a second engine host start its engines: see [`ENGINE_HOST_LOCK`](#engine_host_lock) |
 | `DURABLE_SEND` | ❌ | `false` | Enqueue outbound sends in Redis (BullMQ) with retry |
 | `OUTBOUND_SEND_CONCURRENCY` | ❌ | `10` | Max concurrent durable send deliveries |
 | `SEND_TIMEOUT_MS` | ❌ | `60000` | The longest one WhatsApp send may take before it fails with `504 SEND_TIMEOUT` |
@@ -325,6 +326,17 @@ worker give both services the one in `.env`.
 ```env
 ENGINE_HOST=api
 ```
+
+### `ENGINE_HOST_LOCK`
+**Optional** | `off` | Default: on
+
+The engine host holds a PostgreSQL advisory lock (`multiwa:engine-host`) for as long as it runs the engines, on a
+connection of its own named `multiwa-engine-host`. A second process that would host them (a second replica, or an api
+and a worker that disagree on `ENGINE_HOST`) starts none while the first one runs. It starts them once the first one
+stops. See [One instance](<deployment-docker.md#one-instance>).
+
+`off` turns the lock off. Set it only when `DATABASE_URL` points at PgBouncer in transaction mode, where a session
+lock does not hold, and run one engine host yourself.
 
 ---
 

@@ -7,6 +7,9 @@ export default defineConfig({
     environment: 'node',
     root: './src',
     include: ['**/*.{test,spec}.ts'],
+    // The engine managers that specs start take no engine host lock: the specs run in parallel, against no database or
+    // one they share. engine-host-lock.spec.ts tests the lock, and the e2e suite runs it against Postgres.
+    env: { ENGINE_HOST_LOCK: 'off' },
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],

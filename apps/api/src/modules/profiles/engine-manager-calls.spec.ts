@@ -5,6 +5,7 @@
 // The runtime itself is pinned by calls-runtime.spec.ts: here it only receives what the manager hands over.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { tmpdir } from 'node:os';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { HttpException } from '@nestjs/common';
 
@@ -32,7 +33,7 @@ vi.mock('../../../../../packages/engine-runtime/src/calls', async (importOrigina
 import { prisma } from '@multiwa/database';
 import { EngineFactory } from '@multiwa/engines';
 import type { EngineConfig } from '@multiwa/engines';
-import { handleEngineCall, handleCallLog, closeStaleRingingCalls, rejectCallByAgent, toCallPayload } from '@multiwa/engine-runtime';
+import { handleEngineCall, handleCallLog, closeStaleRingingCalls, rejectCallByAgent, toCallPayload, EngineHostLock } from '@multiwa/engine-runtime';
 import { EngineManagerService } from './engine-manager.service';
 import { NotificationType } from '../notifications/notifications.service';
 
@@ -413,6 +414,88 @@ describe('the inbound queue', () => {
     await svc.onModuleInit();
     await svc.onModuleDestroy();
     expect(inboundQueues).toHaveLength(0);
+  });
+});
+
+describe('the engine host lock', () => {
+  // The lock's own behaviour is engine-host-lock.spec.ts's; here, what the manager does with it.
+  function boot(tryTake: boolean) {
+    vi.stubEnv('ENGINE_HOST_LOCK', ''); // vitest.config.ts turns it off for the other specs
+    inboundQueues.length = 0;
+    const ctx = make();
+    const reconnect = vi.spyOn(ctx.svc as any, 'autoReconnectProfiles').mockResolvedValue(undefined);
+    let free!: (held: boolean) => void;
+    vi.spyOn(EngineHostLock.prototype, 'tryTake').mockResolvedValue(tryTake);
+    const take = vi.spyOn(EngineHostLock.prototype, 'take').mockReturnValue(new Promise((resolve) => (free = resolve)));
+    const release = vi.spyOn(EngineHostLock.prototype, 'release').mockResolvedValue(undefined);
+    return { ...ctx, reconnect, take, release, free: (held: boolean) => free(held) };
+  }
+
+  it('starts the engines at once when it holds the lock, and frees it after they stop', async () => {
+    const { svc, engine, reconnect, take, release } = boot(true);
+    const order: string[] = [];
+    (engine as any).destroy = vi.fn(async () => { order.push('engine destroyed'); });
+    release.mockImplementation(async () => { order.push('lock released'); });
+    await svc.onModuleInit();
+    expect(reconnect).toHaveBeenCalledTimes(1);
+    expect(take).not.toHaveBeenCalled();
+    await svc.onModuleDestroy();
+    expect(order).toEqual(['engine destroyed', 'lock released']);
+  });
+
+  it('held by another process: the boot goes on, and nothing of the engines starts until the lock is free', async () => {
+    const { svc, reconnect, take, free } = boot(false);
+    await svc.onModuleInit();
+    expect(take).toHaveBeenCalledTimes(1);
+    // Not even the reset of the profiles the other process has connected.
+    expect(db.profile.findMany).not.toHaveBeenCalled();
+    expect(inboundQueues).toHaveLength(0);
+    expect(reconnect).not.toHaveBeenCalled();
+    free(true);
+    await vi.waitFor(() => expect(reconnect).toHaveBeenCalledTimes(1));
+    expect(db.profile.findMany).toHaveBeenCalled();
+    await svc.onModuleDestroy();
+  });
+
+  it('starts no engine once shutdown began, while it waited', async () => {
+    const { svc, reconnect, free, release } = boot(false);
+    await svc.onModuleInit();
+    await svc.onModuleDestroy();
+    expect(release).toHaveBeenCalledTimes(1);
+    free(true); // the lock came free just as the process stopped
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(reconnect).not.toHaveBeenCalled();
+  });
+
+  it('a shutdown during the reconnects stops them: no profile starts after it', async () => {
+    const { svc, release } = boot(true);
+    (svc as any).autoReconnectProfiles.mockRestore();
+    const sessions = await mkdtemp(path.join(tmpdir(), 'multiwa-host-lock-spec-'));
+    for (const id of ['p1', 'p2']) {
+      await mkdir(path.join(sessions, id));
+      await writeFile(path.join(sessions, id, 'creds.json'), '{}'); // a session it reconnects
+    }
+    vi.stubEnv('SESSIONS_DIR', sessions);
+    db.profile.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'p1' }, { id: 'p2' }]);
+    const connectProfile = vi.spyOn(svc, 'connectProfile').mockResolvedValue({ message: 'ok' } as any);
+    vi.useFakeTimers();
+    const init = svc.onModuleInit();
+    await vi.waitFor(() => expect(connectProfile).toHaveBeenCalledTimes(1));
+    await svc.onModuleDestroy(); // during the 2 s between two profiles
+    await vi.advanceTimersByTimeAsync(2_000);
+    await init;
+    expect(connectProfile).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it('ENGINE_HOST_LOCK=off starts the engines without it', async () => {
+    const { svc, reconnect, release } = boot(false);
+    vi.stubEnv('ENGINE_HOST_LOCK', 'off');
+    await svc.onModuleInit();
+    expect(reconnect).toHaveBeenCalledTimes(1);
+    expect(EngineHostLock.prototype.tryTake).not.toHaveBeenCalled();
+    await svc.onModuleDestroy();
+    expect(release).not.toHaveBeenCalled();
   });
 });
 

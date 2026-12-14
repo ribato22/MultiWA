@@ -102,6 +102,26 @@ Rebuild the admin image after you change either: `docker compose -f docker-compo
 
 ---
 
+## One instance
+
+Run one api and one worker. The process that hosts the WhatsApp engines (the api, or the worker with `ENGINE_HOST=worker`) connects the session of every profile, and when two processes connect the same session, WhatsApp logs it out.
+
+The engine host holds a PostgreSQL advisory lock for as long as it runs the engines, on a connection of its own named `multiwa-engine-host`. PostgreSQL frees the lock when that connection closes, also when the process crashes. A second engine host (a second replica, or an api and a worker that disagree on `ENGINE_HOST`) starts no engine while the first one runs. It does the rest of its work, but a send through it fails, because its profiles are connected in the other process. It logs once a minute that another process runs the engines, and starts them within 5 seconds of the first one stopping. A deploy that starts the new container before it stops the old one hands the engines over the same way.
+
+The process that holds the lock:
+
+```sql
+SELECT s.pid, s.client_addr, s.backend_start
+FROM pg_locks l JOIN pg_stat_activity s ON s.pid = l.pid
+WHERE l.locktype = 'advisory' AND l.granted AND s.application_name = 'multiwa-engine-host';
+```
+
+An engine host that loses its connection to PostgreSQL keeps its engines running and takes the lock again. If another process took the lock first, the engine host logs every minute that two processes may run the same sessions, until you stop one of them.
+
+Behind PgBouncer in transaction mode, a session lock does not hold. Point `DATABASE_URL` at PostgreSQL itself, or set `ENGINE_HOST_LOCK=off` and run one engine host yourself.
+
+---
+
 ## The user the containers run as
 
 The api, the worker and the admin run as the `node` user (uid 1000), not root. The api and the worker start as root
@@ -273,6 +293,7 @@ Before exposing the deployment to real users, confirm:
 - [ ] `MULTIWA_DOMAIN` is the name people open, and `curl -sI https://<that name>/health` shows a valid certificate.
 - [ ] TLS is terminated in front of the stack: Caddy in `docker-compose.production.yml`, or a proxy of your own.
 - [ ] Database and Redis are not exposed to the public internet.
+- [ ] One api and one worker run ([One instance](#one-instance)).
 - [ ] `scripts/backup.sh` runs every night, and its sets are copied off the server ([Backup and Restore](<database-backup.md>)).
 - [ ] A restore has been tried at least once.
 - [ ] Webhook delivery uses HTTPS endpoints and HMAC secrets where applicable.

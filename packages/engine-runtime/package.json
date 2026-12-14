@@ -19,11 +19,13 @@
     "@nestjs/common": "^11.2.12",
     "bullmq": "6.1.1",
     "nodemailer": "^10.6.3",
+    "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "safe-regex2": "^5.1.2",
     "web-push": "^3.6.7"
   },
   "devDependencies": {
+    "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.6",
     "@types/web-push": "^3.6.4",
     "typescript": "^5.7.0"
