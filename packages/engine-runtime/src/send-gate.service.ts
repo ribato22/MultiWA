@@ -24,6 +24,7 @@ export const SEND_GATE_REJECTIONS = [
   'COLD_DAILY_LIMIT_REACHED',
   'COLD_CIRCUIT_OPEN',
   'REPEAT_SUPPRESSED',
+  'SEND_QUEUE_FULL',
   'SEND_TIMEOUT',
 ] as const;
 
@@ -102,6 +103,15 @@ function sleep(ms: number): Promise<void> {
 const sendTimeoutEnv = Number(process.env.SEND_TIMEOUT_MS);
 // Past 2^31-1 ms (or below 1) Node fires a timer at once, which would fail every send.
 export const SEND_TIMEOUT_MS = sendTimeoutEnv >= 1 && sendTimeoutEnv <= 2_147_483_647 ? sendTimeoutEnv : 60_000;
+
+/**
+ * The longest a send made through the API may wait for its profile's earlier sends (ms): SEND_WAIT_MAX_MS, else
+ * SEND_TIMEOUT_MS. A send that would wait longer is refused at once (429 SEND_QUEUE_FULL), since a client or a proxy that
+ * gives up on the held request first may send it again while it still goes out. Sends with no caller waiting (bulk,
+ * broadcast, scheduled, automation, queued) wait as long as it takes.
+ */
+const sendWaitEnv = Number(process.env.SEND_WAIT_MAX_MS);
+export const SEND_WAIT_MAX_MS = sendWaitEnv >= 1 ? sendWaitEnv : SEND_TIMEOUT_MS;
 
 /** Engine sends report most failures by returning { success: false }, not by throwing. */
 function wentOut(result: unknown): boolean {
@@ -315,6 +325,8 @@ export class SendGateService {
   // so one failure/429 never wedges the profile's queue; the caller-facing
   // promise carries the real result/error. Single-instance only (see SOP).
   private readonly profileChains = new Map<string, Promise<unknown>>();
+  /** Sends of each profile in its chain, waiting or running: what a new send waits behind. */
+  private readonly inChain = new Map<string, number>();
   private readonly lastSentAt = new Map<string, number>();
   /** key -> epoch ms of the last IDENTICAL text accepted for that recipient. */
   private readonly lastRepeatAt = new Map<string, number>();
@@ -345,6 +357,10 @@ export class SendGateService {
    * `dedupeText` opts this send into the repeat-reply suppressor. Pass the plain
    * message text for text sends; omit it (media, or any send that must always go
    * out) and the suppressor is skipped for that call.
+   *
+   * `maxWaitMs` bounds the wait of a send whose caller is waiting for it (an HTTP
+   * request): one that would wait longer is refused at once with 429
+   * SEND_QUEUE_FULL. Without it, a send waits its turn however long it takes.
    */
   async executeWithGate<T>(
     profileId: string,
@@ -352,7 +368,10 @@ export class SendGateService {
     recipient?: string,
     isCold?: boolean,
     dedupeText?: string,
+    maxWaitMs?: number,
   ): Promise<T> {
+    // Nothing awaits after this, so the sends a send is measured against are the ones it joins.
+    if (maxWaitMs !== undefined) this.refuseLongWait(profileId, await this.paceOf(profileId), maxWaitMs);
     const prev = this.profileChains.get(profileId) ?? Promise.resolve();
     // Run after the previous send for this profile, whether it resolved or rejected.
     const runResult = prev.then(
@@ -360,15 +379,45 @@ export class SendGateService {
       () => this.gatedRun(profileId, sendFn, recipient, isCold, dedupeText),
     );
     runResult.catch(reportSendGateRejection);
+    this.inChain.set(profileId, (this.inChain.get(profileId) ?? 0) + 1);
+    const settled = () => {
+      const left = (this.inChain.get(profileId) ?? 1) - 1;
+      if (left > 0) this.inChain.set(profileId, left);
+      else this.inChain.delete(profileId);
+    };
     // The stored tail must never reject (or it poisons the chain).
-    this.profileChains.set(
-      profileId,
-      runResult.then(
-        () => undefined,
-        () => undefined,
+    this.profileChains.set(profileId, runResult.then(settled, settled));
+    return runResult;
+  }
+
+  /** The longest gatedRun paces one send of the profile: messageDelayMs, and its jitter at most. */
+  private async paceOf(profileId: string): Promise<number> {
+    const profile = await prisma.profile.findUnique({
+      where: { id: profileId },
+      select: { messageDelayMs: true, messageDelayJitterMs: true },
+    });
+    return (profile?.messageDelayMs ?? 1500) + Math.max(0, profile?.messageDelayJitterMs ?? 0);
+  }
+
+  /**
+   * Refuses, with 429 SEND_QUEUE_FULL, a send that would wait longer than maxWaitMs: the pacing still owed since the
+   * last send began, and one pace for each send already in the profile's chain. An estimate: it leaves out how long
+   * those sends take in the engine.
+   */
+  private refuseLongWait(profileId: string, paceMs: number, maxWaitMs: number): void {
+    const owedMs = Math.max(0, (this.lastSentAt.get(profileId) ?? 0) + paceMs - Date.now());
+    const waitMs = owedMs + (this.inChain.get(profileId) ?? 0) * paceMs;
+    if (waitMs <= maxWaitMs) return;
+    throw reportSendGateRejection(
+      new HttpException(
+        {
+          error: 'SEND_QUEUE_FULL',
+          message: `The profile's earlier sends would hold this one for about ${Math.ceil(waitMs / 1000)} s, longer than the ${Math.ceil(maxWaitMs / 1000)} s a send through the API may wait`,
+          retryInMs: waitMs - maxWaitMs,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
       ),
     );
-    return runResult;
   }
 
   private async gatedRun<T>(
