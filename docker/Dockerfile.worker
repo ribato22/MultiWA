@@ -90,12 +90,12 @@ WORKDIR /app
 
 # Install Chromium + Puppeteer runtime deps (mirrors the API image) so the worker
 # can host the whatsapp-web.js engine when ENGINE_HOST=worker. Harmless otherwise.
-# Plus pnpm and git (git required for the baileys dependency).
+# Plus git: the install below fetches the baileys dependency from git.
 RUN apt-get update && apt-get install -y \
       chromium libnss3 libfreetype6 libharfbuzz0b \
       ca-certificates fonts-freefont-ttf libxshmfence1 libgbm1 \
       git --no-install-recommends && \
-    rm -rf /var/lib/apt/lists/* && npm install -g pnpm@9.15.0
+    rm -rf /var/lib/apt/lists/*
 
 # Copy workspace definition and lockfile
 COPY --from=builder /app/package.json /app/pnpm-lock.yaml /app/pnpm-workspace.yaml ./
@@ -110,8 +110,11 @@ COPY --from=builder /app/packages/engine-runtime/package.json ./packages/engine-
 # puppeteer >= 20 reads PUPPETEER_SKIP_DOWNLOAD; the engine uses the system Chromium, so skip its ~600 MB Chrome download.
 ENV PUPPETEER_SKIP_DOWNLOAD=true
 
-# Install production dependencies only
-RUN pnpm install --frozen-lockfile --prod --filter @multiwa/worker...
+# Install production dependencies only. pnpm is here for this step only and leaves in the same layer: the packages it
+# bundles (node-gyp's tar and cross-spawn) carry critical CVEs, and nothing at runtime runs it.
+RUN npm install -g pnpm@9.15.0 \
+  && pnpm install --frozen-lockfile --prod --filter @multiwa/worker... \
+  && npm uninstall -g pnpm && npm cache clean --force
 
 # Copy built worker and workspace packages
 COPY --from=builder /app/apps/worker/dist ./apps/worker/dist
@@ -122,8 +125,8 @@ COPY --from=builder /app/packages/engine-runtime ./packages/engine-runtime
 
 # Generate Prisma client in runner. Prisma 7's prisma.config.ts imports
 # `prisma/config`, so run the workspace-local CLI (prisma is a prod dependency
-# of @multiwa/database) via pnpm exec — a global install can't satisfy that import.
-RUN cd packages/database && pnpm exec prisma generate
+# of @multiwa/database) from node_modules/.bin (pnpm is gone) — a global install can't satisfy that import.
+RUN cd packages/database && ./node_modules/.bin/prisma generate
 
 # The worker runs as `node` (docker/drop-root.sh). A new volume takes the owner of its mount point here, and the
 # working directory is node's for what is written there by default (wweb.js's .wwebjs_cache, ./sessions).
