@@ -27,13 +27,31 @@ describe('BroadcastController', () => {
     await controller.getRecipients('b1', 'failed', 10, 20);
 
     expect(service.create).toHaveBeenCalledWith(dto);
-    expect(service.findAll).toHaveBeenCalledWith('p1', { status: 'running' });
+    expect(service.findAll).toHaveBeenCalledWith('p1', { status: 'running', limit: undefined, offset: undefined });
     expect(service.findOne).toHaveBeenCalledWith('b1');
     expect(service.update).toHaveBeenCalledWith('b1', { name: 'Renamed' });
     expect(service.delete).toHaveBeenCalledWith('b1');
     expect(service.schedule).toHaveBeenCalledWith('b1', { scheduledAt: '2027-01-01T09:00:00Z' });
     for (const route of ['start', 'pause', 'resume', 'cancel', 'getStats']) expect(service[route]).toHaveBeenCalledWith('b1');
     expect(service.getRecipients).toHaveBeenCalledWith('b1', { status: 'failed', limit: 10, offset: 20 });
+  });
+
+  // The snapshot held a number per recipient, so a broadcast to every contact answered with all of them.
+  it('answers a broadcast without its recipient snapshot or cursor', async () => {
+    const row = { id: 'b1', name: 'News', status: 'paused', resolvedRecipients: ['628111'], cursor: 1, stats: { total: 1 } };
+    for (const route of ['create', 'findOne', 'update', 'schedule', 'pause', 'cancel']) service[route].mockResolvedValueOnce(row);
+    const answers = [
+      await controller.create({} as never),
+      await controller.findOne('b1'),
+      await controller.update('b1', {}),
+      await controller.schedule('b1', { scheduledAt: '2027-01-01T09:00:00Z' }),
+      await controller.pause('b1'),
+      await controller.cancel('b1'),
+    ];
+    for (const answer of answers) expect(answer).toEqual({ id: 'b1', name: 'News', status: 'paused', stats: { total: 1 } });
+
+    await controller.findAll('p1', undefined, '20', '40');
+    expect(service.findAll).toHaveBeenLastCalledWith('p1', { status: undefined, limit: '20', offset: '40' });
   });
 
   // With no recipients the broadcast was not stored: Prisma refused the row, and the answer was a 500.
