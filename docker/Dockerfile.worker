@@ -1,5 +1,5 @@
 # Build stage - use Debian slim for consistency with API
-FROM node:24-slim AS builder
+FROM node:24-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS builder
 
 WORKDIR /app
 
@@ -84,7 +84,7 @@ RUN cd apps/worker && \
   (test -f dist/main.js && echo "✅ Worker build OK" || (echo "❌ Worker build failed: apps/worker/dist/main.js missing" && exit 1))
 
 # Production stage
-FROM node:24-slim AS runner
+FROM node:24-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS runner
 
 WORKDIR /app
 
