@@ -58,7 +58,7 @@ services:
 
   # ─── API Server ─────────────────────────────────
   api:
-    image: ghcr.io/ribato22/multiwa-api:${MULTIWA_VERSION:-2.3.0}
+    image: ghcr.io/ribato22/multiwa-api:${MULTIWA_VERSION:-2.4.0}
     restart: unless-stopped
     # Every variable in .env reaches the api, such as SMTP_* or DURABLE_SEND. The environment below adds the defaults.
     env_file: .env
@@ -165,7 +165,7 @@ services:
   # future ENGINE_HOST=worker cut-over can host the engine here; with the default
   # ENGINE_HOST=api it only processes queues.
   worker:
-    image: ghcr.io/ribato22/multiwa-worker:${MULTIWA_VERSION:-2.3.0}
+    image: ghcr.io/ribato22/multiwa-worker:${MULTIWA_VERSION:-2.4.0}
     restart: unless-stopped
     env_file: .env  # see the api service
     init: true  # see the api service
@@ -224,7 +224,7 @@ services:
   # Behind Caddy the dashboard calls the API on its own address: /api through its server, which passes it on to
   # http://api:3333, and the realtime connection through Caddy.
   admin:
-    image: ghcr.io/ribato22/multiwa-admin:${MULTIWA_VERSION:-2.3.0}
+    image: ghcr.io/ribato22/multiwa-admin:${MULTIWA_VERSION:-2.4.0}
     restart: unless-stopped
     logging: *default-logging
     depends_on:

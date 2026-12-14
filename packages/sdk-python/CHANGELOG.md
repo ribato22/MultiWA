@@ -6,6 +6,12 @@ this file. Its version follows the MultiWA release (tag `sdk-python-v<version>`)
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.0] - 2026-12-14
+
+### Changed
+
+- The version follows MultiWA 2.4.0. The SDK's calls are unchanged.
+
 ## [2.3.0] - 2026-12-12
 
 ### Changed

@@ -56,7 +56,7 @@ services:
 
   # ─── API Server (NestJS + WhatsApp Engine) ─
   api:
-    image: ghcr.io/ribato22/multiwa-api:${MULTIWA_VERSION:-2.3.0}
+    image: ghcr.io/ribato22/multiwa-api:${MULTIWA_VERSION:-2.4.0}
     container_name: multiwa-api
     restart: unless-stopped
     # Every variable in .env reaches the api, such as SMTP_* or DURABLE_SEND. The environment below adds the defaults.
@@ -166,7 +166,7 @@ services:
   # in a future ENGINE_HOST=worker cut-over (default ENGINE_HOST=api: engine
   # stays in the API; the worker only drains queues).
   worker:
-    image: ghcr.io/ribato22/multiwa-worker:${MULTIWA_VERSION:-2.3.0}
+    image: ghcr.io/ribato22/multiwa-worker:${MULTIWA_VERSION:-2.4.0}
     container_name: multiwa-worker
     restart: unless-stopped
     env_file:  # see the api service
@@ -236,7 +236,7 @@ services:
   # its realtime connection to http://localhost:3333; elsewhere, to its own address. Both are baked into the image:
   # docker-compose.build.yml builds it with other values.
   admin:
-    image: ghcr.io/ribato22/multiwa-admin:${MULTIWA_VERSION:-2.3.0}
+    image: ghcr.io/ribato22/multiwa-admin:${MULTIWA_VERSION:-2.4.0}
     container_name: multiwa-admin
     restart: unless-stopped
     environment:
