@@ -9,7 +9,7 @@ import { SwaggerModule } from '@nestjs/swagger';
 import * as crypto from 'crypto';
 import { AppModule } from './app.module';
 import { configureApp, trustProxySetting } from './app.factory';
-import { installBrowserRejectionGuard, logLevel, useAppLogger } from '@multiwa/engine-runtime';
+import { installBrowserRejectionGuard, loadStorageSettings, logLevel, useAppLogger } from '@multiwa/engine-runtime';
 import { openApiDocument } from './openapi';
 
 // LOG_LEVEL and LOG_FORMAT, for Nest's loggers and console.* alike (docs/18, "Logging").
@@ -58,6 +58,8 @@ function validateSecurityConfig() {
 async function bootstrap() {
   try {
     validateSecurityConfig();
+    // Settings → Storage, read once, before the stores are made: a change saved later applies at the next start.
+    await loadStorageSettings();
     console.log('🔧 [1/7] Creating NestJS application...');
     const app = await NestFactory.create<NestFastifyApplication>(
       AppModule,

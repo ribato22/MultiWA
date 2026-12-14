@@ -1,6 +1,9 @@
 // SettingsService keeps the S3 and SMTP secrets encrypted. A secret an earlier release stored must still read back, and
 // a new one is stored encrypted, never as it was typed. The GET shows a secret masked; a form that sends it back masked
-// keeps the saved one, when saved and when tested, and a test is of the form as it would be saved.
+// keeps the saved one, when saved and when tested, and a test is of the form as it would be saved. The storage GET also
+// says which storage is in effect since the API started, and whether the saved one waits for a restart; a storage
+// config that could not be used at the next start is not saved.
+import { BadRequestException } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@multiwa/database', () => ({ prisma: { systemSettings: { findUnique: vi.fn(), upsert: vi.fn() } } }));
@@ -24,6 +27,7 @@ vi.mock('nodemailer', () => ({
 }));
 
 import { prisma } from '@multiwa/database';
+import { loadStorageSettings } from '@multiwa/engine-runtime';
 import { SettingsService } from './settings.service';
 
 const db = prisma as any;
@@ -109,8 +113,11 @@ describe('SettingsService, the forms', () => {
   });
 
   it('keep a saved secret the form sent back masked, and encrypt one typed anew', async () => {
-    await service.updateStorageConfig({ type: 's3', s3Endpoint: 'https://s3.example.com', s3AccessKey: 'AK••••••', s3SecretKey: 'new-secret' });
-    expect(stored('storage')).toMatchObject({ s3AccessKeyEnc: SAVED_STORAGE.s3AccessKeyEnc, s3ForcePathStyle: true });
+    await service.updateStorageConfig({
+      type: 's3', s3Endpoint: 'https://s3.example.com', s3Bucket: 'media', s3AccessKey: 'AK••••••', s3SecretKey: 'new-secret',
+    });
+    expect(stored('storage')).toMatchObject({ s3AccessKeyEnc: SAVED_STORAGE.s3AccessKeyEnc });
+    expect(stored('storage')).not.toHaveProperty('s3ForcePathStyle'); // every store addresses the bucket path-style
     expect(stored('storage').s3SecretKeyEnc).not.toBe(SAVED_STORAGE.s3SecretKeyEnc);
     expect(JSON.stringify(db.systemSettings.upsert.mock.calls)).not.toContain('new-secret');
 
@@ -133,6 +140,69 @@ describe('SettingsService, the forms', () => {
     await service.updateSmtpConfig({ host: 'smtp.example.com', port: 2525 });
     expect(stored('smtp')).toEqual({
       host: 'smtp.example.com', port: 2525, from: undefined, secure: false, userEnc: SAVED_SMTP.userEnc, passEnc: SAVED_SMTP.passEnc,
+    });
+  });
+
+  describe('the storage in effect', () => {
+    // As the API's start reads it: once.
+    const start = () => loadStorageSettings();
+    afterEach(async () => {
+      db.systemSettings.findUnique.mockResolvedValue(null);
+      await start();
+    });
+
+    it('is the environment\'s until a start reads the saved one, which a restart then needs', async () => {
+      vi.stubEnv('STORAGE_TYPE', 'local');
+      expect(await service.getStorageConfigMasked()).toMatchObject({
+        type: 's3', s3Bucket: 'media', source: 'database', // the form: the saved config
+        inEffect: { source: 'env', problem: null, type: 'local' },
+        restartNeeded: true,
+      });
+    });
+
+    it('is the saved one after a start, keys left out; a key saved since waits for a restart', async () => {
+      await start();
+      const read = await service.getStorageConfigMasked();
+      expect(read.inEffect).toEqual({
+        source: 'database', problem: null, type: 's3', s3Endpoint: 'https://s3.example.com', s3Bucket: 'media', s3Region: 'eu-west-1',
+      });
+      expect(read.restartNeeded).toBe(false);
+      expect(JSON.stringify(read)).not.toMatch(/AKSAVED|secret-saved/);
+
+      // A new key saved since: in effect at the next start only.
+      await service.updateStorageConfig({ type: 's3', s3Endpoint: 'https://s3.example.com', s3Bucket: 'media', s3AccessKey: 'AK••••••', s3SecretKey: 'rotated' });
+      SAVED_STORAGE = stored('storage');
+      expect((await service.getStorageConfigMasked()).restartNeeded).toBe(true);
+    });
+
+    it('needs no restart for a saved config that is what the environment has', async () => {
+      vi.stubEnv('STORAGE_TYPE', 'local');
+      SAVED_STORAGE = { type: 'local' };
+      expect(await service.getStorageConfigMasked()).toMatchObject({ inEffect: { source: 'env', type: 'local' }, restartNeeded: false });
+    });
+
+    it('says why the saved config was not used at the start: the environment\'s storage is in effect', async () => {
+      vi.stubEnv('STORAGE_TYPE', 'local');
+      vi.stubEnv('ENCRYPTION_KEY', 'another-key'); // not the key the saved keys are under
+      await start();
+      expect(await service.getStorageConfigMasked()).toMatchObject({
+        inEffect: { source: 'env', problem: 'the S3 keys cannot be decrypted with this ENCRYPTION_KEY', type: 'local' },
+        restartNeeded: false, // a restart would not use it either
+      });
+    });
+
+    it('a config that could not be used at the next start is not saved: the reason, and nothing stored', async () => {
+      await expect(service.updateStorageConfig({ type: 's3', s3Endpoint: 'https://s3.example.com', s3AccessKey: 'AK', s3SecretKey: 'SK' })).rejects.toThrow(
+        new BadRequestException('Storage config not saved: S3 storage needs a bucket'),
+      );
+      vi.stubEnv('ENCRYPTION_KEY', 'another-key'); // the saved keys, kept as the form sent them back masked, do not decrypt
+      await expect(service.updateStorageConfig({ type: 's3', s3Bucket: 'media', s3AccessKey: 'AK••••••', s3SecretKey: 'se••••••' })).rejects.toThrow(
+        'Storage config not saved: the S3 keys cannot be decrypted with this ENCRYPTION_KEY',
+      );
+      expect(db.systemSettings.upsert).not.toHaveBeenCalled();
+
+      await service.updateStorageConfig({ type: 'local' });
+      expect(stored('storage')).toEqual({ type: 'local', s3AccessKeyEnc: SAVED_STORAGE.s3AccessKeyEnc, s3SecretKeyEnc: SAVED_STORAGE.s3SecretKeyEnc });
     });
   });
 

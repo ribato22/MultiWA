@@ -9,7 +9,6 @@ export class StorageConfigDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(64) s3Region?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1024) s3AccessKey?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1024) s3SecretKey?: string;
-  @ApiPropertyOptional() @IsOptional() @IsBoolean() s3ForcePathStyle?: boolean;
 }
 
 export class SmtpConfigDto {
