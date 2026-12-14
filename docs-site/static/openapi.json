@@ -16746,7 +16746,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Storage configuration"
+            "description": "The saved configuration, else the environment's; `inEffect`: the storage in use since the API started, and why the saved one is not when it could not be used; `restartNeeded`: a restart would put another storage in effect"
           },
           "401": {
             "description": "Missing or invalid JWT / API key.",
@@ -16781,12 +16781,13 @@
             "bearer": []
           }
         ],
-        "summary": "Get storage configuration (secrets masked)",
+        "summary": "Get storage configuration (secrets masked), and the storage in effect",
         "tags": [
           "Settings"
         ]
       },
       "put": {
+        "description": "The api and the worker use it from their next start; files already stored are not moved. A configuration they could not use (S3 without an endpoint, a bucket or keys) is refused with 400.",
         "operationId": "SettingsController_updateStorageConfig",
         "parameters": [],
         "requestBody": {
@@ -21597,9 +21598,6 @@
           },
           "s3SecretKey": {
             "type": "string"
-          },
-          "s3ForcePathStyle": {
-            "type": "boolean"
           }
         },
         "required": [
