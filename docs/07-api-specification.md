@@ -589,7 +589,7 @@ A message gets one answer at most: the automation rules first; a message none of
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/ai/status` | AI provider status |
-| `POST` | `/ai/complete` | Generic completion |
+| `POST` | `/ai/complete` | Generic completion; `model` one of [`OPENAI_ALLOWED_MODELS`](18-configuration-reference.md#openai_allowed_models), `maxTokens` at most [`OPENAI_MAX_TOKENS`](18-configuration-reference.md#openai_max_tokens) |
 | `POST` | `/ai/auto-reply` | Generate an auto-reply suggestion |
 | `POST` | `/ai/sentiment` | Sentiment scoring |
 | `POST` | `/ai/translate` | Translate text |

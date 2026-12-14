@@ -50,6 +50,8 @@ Under Docker Compose, the API and the worker read every variable in the `.env` n
 | `MEDIA_ALLOW_PRIVATE_TARGETS` | ❌ | `false` | Allow the `url` of a media send to be on a private network (SSRF guard) |
 | `OPENAI_API_KEY` | for AI | - | The server's OpenAI key: AI routes, AI Reply actions and the auto-reply AI hook |
 | `OPENAI_BASE_URL` | ❌ | `https://api.openai.com/v1` | An OpenAI-compatible API to use instead |
+| `OPENAI_ALLOWED_MODELS` | ❌ | `gpt-4o-mini` | The models a caller of `POST /ai/complete` may pick, comma-separated |
+| `OPENAI_MAX_TOKENS` | ❌ | `2000` | The longest answer a caller of `POST /ai/complete` may ask for, in tokens |
 | `SMTP_HOST` | for email | - | The mail server for password reset and notification emails, with `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM` ([Email](#email-smtp)) |
 | `WORKER_HEALTH_PORT` | ❌ | `3002` | The worker's health check and metrics port |
 | `QUIET_ALARM_ACTIVE_HOURS` | ❌ | `07:00-22:00` | Daily window in which a connected profile's silence counts toward its quiet-profile alarm |
@@ -602,6 +604,23 @@ Without it they answer nothing, and `GET /ai/status` says so.
 
 An OpenAI-compatible API (its chat completions endpoint is `<OPENAI_BASE_URL>/chat/completions`). A profile's model
 name must be one it serves.
+
+### `OPENAI_ALLOWED_MODELS`
+**Optional** | Comma-separated model names | Default: `gpt-4o-mini`
+
+The models a caller of `POST /ai/complete` may name in `model`; without `model` it gets `gpt-4o-mini`. Any member and
+any API key can call the route, and the server's key pays, so another model answers `400`. With an
+`OPENAI_BASE_URL` that does not serve `gpt-4o-mini`, list the models it serves.
+
+```env
+OPENAI_ALLOWED_MODELS=gpt-4o-mini,gpt-4o
+```
+
+### `OPENAI_MAX_TOKENS`
+**Optional** | Integer | Default: `2000`
+
+The largest `maxTokens` a caller of `POST /ai/complete` may ask for; a larger one answers `400`. Without `maxTokens`
+an answer is at most 500 tokens.
 
 ---
 

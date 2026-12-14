@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`POST /ai/complete` takes only the models and answer lengths the server allows.** Any member or API key could name any model and ask for up to 32,000 tokens, paid by the server's OpenAI key. Now `model` must be one of `OPENAI_ALLOWED_MODELS` (default `gpt-4o-mini`, the model it used when none was named) and `maxTokens` at most `OPENAI_MAX_TOKENS` (default 2000); anything else answers `400`. With another `OPENAI_BASE_URL`, list the models it serves ([18](docs/18-configuration-reference.md#openai_allowed_models)).
+
 - **Log lines above `debug` name no phone number, chat id or email, and no line carries a message's text.** The API's and the worker's `info`, `warn` and `error` lines, what the WhatsApp engines print, and the url in Fastify's request log (`GET /customers/by-phone/:phone`) now read `<number>`, `<chat-id>` and `<email>` instead, as the logging docs promised; only `LOG_LEVEL=debug` lines name them. The incoming-message line no longer prints the start of the message, an automation's line no longer prints its reply, and the 2FA lines name the user by id ([18](docs/18-configuration-reference.md#log_level)).
 
 - **A failed webhook delivery is tried for about 8.5 hours.** It was tried 5 times over about 7.5 minutes, so a target down for longer lost the event. It is now tried 10 times, 1 minute after the first failure and twice as long after each next one. Each attempt that waits holds its event in Redis. `WEBHOOK_RETRY_ATTEMPTS=5` and `WEBHOOK_RETRY_DELAY_MS=30000` keep the old policy ([18](docs/18-configuration-reference.md#webhook_retry_attempts)).

@@ -15251,7 +15251,7 @@
     },
     "/api/v1/ai/complete": {
       "post": {
-        "description": "Runs a free-form prompt through the configured AI provider and returns the completion. Supports optional model, max tokens, temperature, and system prompt overrides.",
+        "description": "Runs a free-form prompt through the configured AI provider and returns the completion. Supports optional model, max tokens, temperature, and system prompt overrides: the model one of OPENAI_ALLOWED_MODELS (default gpt-4o-mini), max tokens at most OPENAI_MAX_TOKENS (default 2000); anything else is a 400.",
         "operationId": "AIController_complete",
         "parameters": [],
         "requestBody": {
