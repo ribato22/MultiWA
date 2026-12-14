@@ -67,6 +67,19 @@ export async function markPendingSendFailed(id: string, failure: SendFailure, at
   return marked > 0;
 }
 
+/**
+ * As markPendingSendFailed, at once and with no event, for every send of these profiles still pending under its
+ * placeholder id that was stored before `before`. Returns how many rows it marked.
+ */
+export async function markStalePendingSendsFailed(profileIds: string[], before: Date, failure: SendFailure, at = new Date()): Promise<number> {
+  let marked = 0;
+  // One profile at a time, so that each update finds its rows through the (profileId, status) index.
+  for (const profileId of profileIds) {
+    marked += await prisma.$executeRaw`UPDATE messages SET status = 'failed', metadata = (CASE WHEN jsonb_typeof(metadata) = 'object' THEN metadata ELSE '{}'::jsonb END) || ${failurePatch(failure, at)}::jsonb WHERE "profileId" = ${profileId} AND status = 'pending' AND direction = 'outgoing' AND starts_with("messageId", 'pending_') AND "createdAt" < ${before}`;
+  }
+  return marked;
+}
+
 /** As markSendFailed, for the message an ack names by its WhatsApp id (an ack error). Returns how many rows it marked. */
 export async function markAckFailed(waMessageId: string, at = new Date()): Promise<number> {
   return prisma.$executeRaw`UPDATE messages SET status = 'failed', metadata = (CASE WHEN jsonb_typeof(metadata) = 'object' THEN metadata ELSE '{}'::jsonb END) || ${failurePatch(sendFailure('ACK_ERROR'), at)}::jsonb WHERE "messageId" = ${waMessageId}`;

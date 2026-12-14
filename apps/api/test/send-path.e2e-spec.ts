@@ -231,16 +231,19 @@ describe('Send path (e2e, mock engine)', () => {
           senderJid: '6281234567890', type: 'text', content: { text: 'Terputus' }, status, timestamp: createdAt, createdAt,
         },
       });
-    const stuck = await row('pending', hourAgo);
+    const stuck = await row('pending', new Date(Date.now() - 20 * 60_000)); // within the hour: failed with its events
+    const old = await row('pending', new Date(Date.now() - 2 * 24 * 60 * 60_000)); // days ago: failed with none
     const young = await row('pending', new Date());
     const queued = await row('queued', hourAgo);
 
     await app.get(InterruptedSendCron).sweep();
 
-    expect(await prisma.message.findUniqueOrThrow({ where: { id: stuck.id } })).toMatchObject({
-      status: 'failed',
-      metadata: { failure: { code: 'SEND_INTERRUPTED', reason: expect.stringContaining('may have gone out') } },
-    });
+    for (const { id } of [stuck, old]) {
+      expect(await prisma.message.findUniqueOrThrow({ where: { id } })).toMatchObject({
+        status: 'failed',
+        metadata: { failure: { code: 'SEND_INTERRUPTED', reason: expect.stringContaining('may have gone out') } },
+      });
+    }
     expect((await prisma.message.findUniqueOrThrow({ where: { id: young.id } })).status).toBe('pending');
     expect((await prisma.message.findUniqueOrThrow({ where: { id: queued.id } })).status).toBe('queued');
   });

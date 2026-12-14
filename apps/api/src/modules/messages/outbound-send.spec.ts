@@ -28,6 +28,7 @@ import { AppEvents } from '@multiwa/core';
 import {
   deliverQueuedSend,
   failInterruptedSends,
+  INTERRUPTED_SEND_EVENT_WINDOW_MS,
   INTERRUPTED_SEND_MS,
   inboundMediaStore,
   resetInboundMediaStore,
@@ -414,6 +415,7 @@ describe('failInterruptedSends', () => {
 
   it("fails each outgoing send its server left pending, as failSend does, and leaves queued and acked rows", async () => {
     vi.mocked(prisma.message.findMany).mockResolvedValue([STUCK] as any);
+    vi.mocked(prisma.$executeRaw).mockResolvedValueOnce(0 as any).mockResolvedValueOnce(0 as any); // none older than the window
     const d = deps();
 
     await expect(failInterruptedSends(d, NOW)).resolves.toBe(1);
@@ -424,16 +426,41 @@ describe('failInterruptedSends', () => {
         status: 'pending',
         direction: 'outgoing',
         messageId: { startsWith: 'pending_' },
-        createdAt: { lt: new Date(NOW.getTime() - INTERRUPTED_SEND_MS) },
+        createdAt: { lt: new Date(NOW.getTime() - INTERRUPTED_SEND_MS), gte: new Date(NOW.getTime() - INTERRUPTED_SEND_EVENT_WINDOW_MS) },
         id: { notIn: [] },
       },
       select: { id: true, profileId: true, conversationId: true, type: true, conversation: { select: { jid: true } } },
+      orderBy: { createdAt: 'asc' },
+      take: 200,
     });
     expect(failureWritten()).toMatchObject({ code: 'SEND_INTERRUPTED' });
     expect(statementWritten()).toContain("WHERE id = ? AND status = 'pending'");
     expect(failedEvent(d)).toEqual({ profileId: 'p1', messageId: 'm9', to: JOB.to, type: 'text', conversationId: 'c1', error: 'SEND_INTERRUPTED', code: 'SEND_INTERRUPTED' });
     expect(prisma.message.findUnique).toHaveBeenCalledWith({ where: { id: 'm9' } });
     expect(d.realtime.emitOutgoingMessage).toHaveBeenCalledTimes(1);
+  });
+
+  // Rows a server left pending long before this release counted them: a webhook about a send from days ago would only
+  // mislead, and the first sweep must not announce each.
+  it('fails the sends left pending for over an hour at once, profile by profile, announcing none', async () => {
+    vi.mocked(prisma.message.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.$executeRaw).mockResolvedValueOnce(3 as any).mockResolvedValueOnce(0 as any);
+    const d = deps();
+
+    await expect(failInterruptedSends(d, NOW)).resolves.toBe(3);
+
+    const calls = vi.mocked(prisma.$executeRaw).mock.calls;
+    expect(calls).toHaveLength(2);
+    for (const [i, profileId] of ['p1', 'p2'].entries()) {
+      const [sql, patch, ...params] = calls[i] as [TemplateStringsArray, string, ...unknown[]];
+      expect(sql.join('?')).toContain(
+        `WHERE "profileId" = ? AND status = 'pending' AND direction = 'outgoing' AND starts_with("messageId", 'pending_') AND "createdAt" < ?`,
+      );
+      expect(JSON.parse(patch).failure).toMatchObject({ code: 'SEND_INTERRUPTED' });
+      expect(params).toEqual([profileId, new Date(NOW.getTime() - INTERRUPTED_SEND_EVENT_WINDOW_MS)]);
+    }
+    expect(d.events.emit).not.toHaveBeenCalled();
+    expect(d.realtime.emitOutgoingMessage).not.toHaveBeenCalled();
   });
 
   it('announces nothing for a row settled since it was read', async () => {

@@ -21,8 +21,9 @@ export class InterruptedSendCron implements OnApplicationBootstrap {
     @Inject(REALTIME_EMITTER) private readonly realtime: RealtimeEmitter,
   ) {}
 
-  onApplicationBootstrap(): Promise<void> {
-    return this.sweep();
+  // Not awaited: a first sweep with many rows to fail must not hold the start back.
+  onApplicationBootstrap(): void {
+    void this.sweep();
   }
 
   // The cron library calls the job with its onComplete as the first argument, so the sweep takes no clock.

@@ -7,7 +7,7 @@
 import { HttpException, HttpStatus, Logger } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
 import { AppEvents, type RealtimeEmitter } from '@multiwa/core';
-import { failureOf, markPendingSendFailed, markSendFailed, sendFailure, type SendFailure } from './send-failure';
+import { failureOf, markPendingSendFailed, markSendFailed, markStalePendingSendsFailed, sendFailure, type SendFailure } from './send-failure';
 import { resolveOutboundMedia } from './outbound-media';
 import { removeInboundMedia } from './inbound-media-store';
 import { repeatDedupeText, SEND_TIMEOUT_MS, type SendGateService } from './send-gate.service';
@@ -23,6 +23,15 @@ export const OUTBOUND_SEND_MAX_ATTEMPTS = 3;
  * left `sending`: far longer than the moment the API holds a send pending before it queues it for the worker.
  */
 export const INTERRUPTED_SEND_MS = Math.max(10 * 60_000, 2 * SEND_TIMEOUT_MS);
+
+/**
+ * A send left pending for longer than this is failed with no message.failed and no realtime event: a webhook about a send
+ * from hours or days ago (a server that stopped long before a release that counts them) would only mislead.
+ */
+export const INTERRUPTED_SEND_EVENT_WINDOW_MS = 60 * 60_000;
+
+/** The sends one sweep fails with their events; the next sweep, a minute later, goes on with the rest. */
+const INTERRUPTED_SENDS_PER_SWEEP = 200;
 
 /**
  * The sends this process took on and has not settled. Their rows can stay pending far longer than INTERRUPTED_SEND_MS
@@ -361,19 +370,24 @@ async function failInterrupted(deps: Pick<SendDeps, 'events' | 'realtime'>, m: I
 export async function failInterruptedSends(deps: Pick<SendDeps, 'events' | 'realtime'>, now = new Date()): Promise<number> {
   // By profile, so that the (profileId, status) index finds the few pending rows among all the messages.
   const profiles = await prisma.profile.findMany({ select: { id: true } });
+  const profileIds = profiles.map((p) => p.id);
+  const eventsSince = new Date(now.getTime() - INTERRUPTED_SEND_EVENT_WINDOW_MS);
+  // Older than the event window: no send of this process is (liveSends only holds sends of the last minutes).
+  let failed = await markStalePendingSendsFailed(profileIds, eventsSince, sendFailure('SEND_INTERRUPTED'), now);
   const stuck = await prisma.message.findMany({
     where: {
-      profileId: { in: profiles.map((p) => p.id) },
+      profileId: { in: profileIds },
       status: 'pending',
       direction: 'outgoing',
       // storeOutgoingMessage's placeholder, until the send takes WhatsApp's id: never a message an ack set pending.
       messageId: { startsWith: 'pending_' },
-      createdAt: { lt: new Date(now.getTime() - INTERRUPTED_SEND_MS) },
+      createdAt: { lt: new Date(now.getTime() - INTERRUPTED_SEND_MS), gte: eventsSince },
       id: { notIn: [...liveSends] },
     },
     select: { id: true, profileId: true, conversationId: true, type: true, conversation: { select: { jid: true } } },
+    orderBy: { createdAt: 'asc' },
+    take: INTERRUPTED_SENDS_PER_SWEEP,
   });
-  let failed = 0;
   for (const m of stuck) {
     const send = { id: m.id, profileId: m.profileId, to: m.conversation.jid, type: m.type, conversationId: m.conversationId };
     if (await failInterrupted(deps, send)) failed++;

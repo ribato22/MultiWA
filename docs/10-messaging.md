@@ -193,7 +193,10 @@ A send the server stops in the middle of (a restart, a crash) leaves its message
 `ENGINE_HOST=worker`) fails such a message with the code `SEND_INTERRUPTED` when it
 starts and each minute, once the message is 10 minutes old (twice `SEND_TIMEOUT_MS`,
 if that is longer), with `message.failed` and the `message:outgoing` event, as any
-failed send. It is not sent again, since it may already have gone out. A send that
+failed send. A message pending for over an hour (one a server left long before, or
+before the release that fails them) is failed the same way with no event, so that
+no webhook speaks of an old send. It is not sent again, since it may already have
+gone out. A send that
 process is still working on is never failed this way, however long it waits for
 its turn, and a queued message (`status: "queued"`) is left to its queue.
 
