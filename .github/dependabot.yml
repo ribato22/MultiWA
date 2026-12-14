@@ -96,3 +96,20 @@ updates:
       actions:
         patterns:
           - "*"
+
+  # The base images of docker/Dockerfile.*, pinned by digest so that a commit builds on the same bytes every day: each
+  # month, the new digest of the same tag (node:24-slim, node:24-alpine), in one PR. A new Node major is moved by hand,
+  # as the npm majors are.
+  - package-ecosystem: docker
+    directory: /docker
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      base-images:
+        patterns:
+          - "*"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

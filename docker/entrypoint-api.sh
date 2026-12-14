@@ -93,16 +93,18 @@ fi
 # stops the container (Docker restarts it): an API on a schema it does not match would fail at
 # its first query instead.
 cd /app/packages/database
-if ! out=$(pnpm exec prisma migrate deploy 2>&1); then
+# The workspace-local prisma CLI: the image has no pnpm.
+PATH="/app/packages/database/node_modules/.bin:$PATH"
+if ! out=$(prisma migrate deploy 2>&1); then
   echo "$out"
   case "$out" in
     *P3005*)
       echo '🗄️  [entrypoint] the database has tables but no migration history (prisma db push): baselining it on 0_init'
-      pnpm exec prisma migrate resolve --applied 0_init
-      pnpm exec prisma migrate deploy
-      if ! pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code >/dev/null 2>&1; then
+      prisma migrate resolve --applied 0_init
+      prisma migrate deploy
+      if ! prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code >/dev/null 2>&1; then
         echo '🗄️  [entrypoint] the database is older than 0_init (MultiWA 2.2.0): prisma db push adds the rest'
-        pnpm exec prisma db push
+        prisma db push
       fi
       ;;
     *)

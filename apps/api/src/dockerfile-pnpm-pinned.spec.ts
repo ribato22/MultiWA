@@ -117,3 +117,25 @@ describe('Dockerfiles install exactly what pnpm-lock.yaml pins', () => {
     expect(offenders, offenders.join('\n')).toEqual([]);
   });
 });
+
+// A base image named by its tag alone is whatever the registry serves that day: the same commit could build on other
+// bytes tomorrow, and CI would have tested neither. Each FROM names its digest too, which Dependabot (docker, in
+// .github/dependabot.yml) moves to the tag's new digest each month.
+describe('Dockerfiles pin their base images', () => {
+  it('names every FROM image by its tag and its sha256 digest, or an earlier stage', () => {
+    const offenders: string[] = [];
+    for (const { name, body } of dockerfiles()) {
+      const stages = new Set<string>();
+      for (const { line, no } of commandLines(body)) {
+        const from = line.match(/^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?\s*$/i);
+        if (!from) continue;
+        const [, image, stage] = from;
+        if (!stages.has(image) && !/^[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}$/.test(image)) {
+          offenders.push(`${name}:${no}: FROM ${image} is not pinned by digest (image:tag@sha256:…)`);
+        }
+        if (stage) stages.add(stage);
+      }
+    }
+    expect(offenders, offenders.join('\n')).toEqual([]);
+  });
+});

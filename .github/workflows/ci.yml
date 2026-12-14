@@ -171,6 +171,26 @@ jobs:
       - name: The images start and serve
         run: bash scripts/smoke-images.sh test
 
+      # The images against the vulnerability database of the day, with Trivy run from its image, pinned. A CRITICAL
+      # vulnerability that has a fixed version fails the build, as `pnpm audit` (security.yml) does for the lockfile; the
+      # HIGH ones are listed above it, to read. One architecture is enough: both build from the same packages.
+      - name: Scan the images for vulnerabilities (Trivy)
+        if: matrix.arch == 'amd64'
+        env:
+          TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+        run: |
+          trivy() {
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$HOME/.cache/trivy:/root/.cache/trivy" \
+              "$TRIVY_IMAGE" image --scanners vuln --ignore-unfixed --no-progress --timeout 15m "$@"
+          }
+          status=0
+          for s in api worker admin; do
+            trivy --severity HIGH,CRITICAL "multiwa-$s:test"
+            trivy --quiet --severity CRITICAL --exit-code 1 "multiwa-$s:test" >/dev/null \
+              || { echo "::error::multiwa-$s has a CRITICAL vulnerability with a fixed version (the table above)"; status=1; }
+          done
+          exit $status
+
   proxy-config:
     name: Validate the compose files and proxy configs
     runs-on: ubuntu-latest

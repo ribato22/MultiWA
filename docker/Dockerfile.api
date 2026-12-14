@@ -1,5 +1,5 @@
 # Build stage - use node with full Chromium support for Puppeteer
-FROM node:24-slim AS builder
+FROM node:24-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS builder
 
 WORKDIR /app
 
@@ -98,7 +98,7 @@ RUN pnpm --filter @multiwa/api build
 RUN test -f apps/api/dist/main.js || (echo "::error::API build produced no dist/main.js" && exit 1)
 
 # Production stage - use Debian slim for Chromium support
-FROM node:24-slim AS runner
+FROM node:24-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS runner
 
 WORKDIR /app
 
@@ -115,8 +115,8 @@ RUN apt-get update && apt-get install -y \
   --no-install-recommends \
   && rm -rf /var/lib/apt/lists/*
 
-# Install pnpm and git (required for baileys dependency)
-RUN apt-get update && apt-get install -y git && rm -rf /var/lib/apt/lists/* && npm install -g pnpm@9.15.0
+# git: the install below fetches the baileys dependency from git.
+RUN apt-get update && apt-get install -y git && rm -rf /var/lib/apt/lists/*
 
 # Copy package files for pnpm install
 COPY --from=builder /app/package.json ./package.json
@@ -143,8 +143,11 @@ COPY --from=builder /opt/mediasoup /opt/mediasoup
 ENV MEDIASOUP_WORKER_BIN=/opt/mediasoup/mediasoup-worker
 RUN /opt/mediasoup/mediasoup-worker >/dev/null 2>&1 || test $? -eq 41
 
-# Install production dependencies in runner
-RUN pnpm install --frozen-lockfile --prod --filter @multiwa/api...
+# Install production dependencies in runner. pnpm is here for this step only and leaves in the same layer: the packages
+# it bundles (node-gyp's tar and cross-spawn) carry critical CVEs, and nothing at runtime runs it.
+RUN npm install -g pnpm@9.15.0 \
+  && pnpm install --frozen-lockfile --prod --filter @multiwa/api... \
+  && npm uninstall -g pnpm && npm cache clean --force
 
 # Copy built artifacts
 COPY --from=builder /app/apps/api/dist ./apps/api/dist
@@ -156,8 +159,8 @@ COPY --from=builder /app/packages/engine-runtime ./packages/engine-runtime
 # Re-generate Prisma client for production. Prisma 7's prisma.config.ts imports
 # `prisma/config`, so the CLI must resolve from the local workspace node_modules
 # (prisma is a prod dependency of @multiwa/database) — a global install can't
-# satisfy that import. Use pnpm exec to run the workspace-local prisma.
-RUN cd packages/database && pnpm exec prisma generate
+# satisfy that import. Run the workspace-local prisma, from node_modules/.bin (pnpm is gone).
+RUN cd packages/database && ./node_modules/.bin/prisma generate
 
 # Create symlinks for workspace packages (both root and app-level node_modules)
 RUN rm -rf /app/node_modules/@multiwa && mkdir -p /app/node_modules/@multiwa && \
