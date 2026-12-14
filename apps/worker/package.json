@@ -27,7 +27,7 @@
     "@sentry/node": "10.78.0",
     "bullmq": "6.1.1",
     "ioredis": "^6.1.1",
-    "nodemailer": "^10.6.3",
+    "nodemailer": "^10.6.4",
     "pino": "^10.4.0",
     "prom-client": "^15",
     "qrcode": "^1.5.3",
