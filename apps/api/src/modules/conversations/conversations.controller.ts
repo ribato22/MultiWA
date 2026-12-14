@@ -1,10 +1,11 @@
 // MultiWA Gateway - Conversations Controller
 // apps/api/src/modules/conversations/conversations.controller.ts
 
-import { Body, Controller, Get, Put, Patch, Delete, Param, Query, UseGuards, Request } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Put, Patch, Delete, Param, Query, UseGuards, Request } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiSecurity, ApiQuery } from '@nestjs/swagger';
 import { ConversationsService } from './conversations.service';
 import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
+import { apiKeyLacksScope } from '../auth/guards/api-key-scope.guard';
 import { RequireScope } from '../auth/decorators/require-scope.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { ADMIN_ROLES, AGENT_ROLES } from '../auth/roles';
@@ -27,9 +28,15 @@ export class ConversationsController {
 
   @Get()
   @RequireScope('messages:read')
-  @RequireTenant({ from: 'query', key: 'profileId', resource: 'profile' })
-  @ApiOperation({ summary: 'List conversations' })
-  @ApiQuery({ name: 'profileId', required: true })
+  @RequireTenant({ from: 'query', key: 'profileId', resource: 'profile', optional: true })
+  @ApiOperation({ summary: "List a profile's conversations, or those of every profile you can list" })
+  @ApiQuery({
+    name: 'profileId',
+    required: false,
+    description:
+      'The profile whose chats to list. Without it, the chats of every profile GET /profiles lists for you, the latest first ' +
+      'across them, each with its `profile` (`id`, `displayName`, `phoneNumber`); an API key with a scope list needs profiles:read too.',
+  })
   @ApiQuery({ name: 'type', required: false, enum: ['user', 'group', 'broadcast'] })
   @ApiQuery({ name: 'limit', required: false })
   @ApiQuery({ name: 'offset', required: false })
@@ -38,7 +45,7 @@ export class ConversationsController {
   @ApiQuery({ name: 'assignee', required: false, description: "Only the chats assigned to this user id, to the caller (`me`), or to nobody (`unassigned`)." })
   async findAll(
     @Request() req: any,
-    @Query('profileId') profileId: string,
+    @Query('profileId') profileId?: string,
     @Query('type') type?: string,
     @Query('limit') limit?: number,
     @Query('offset') offset?: number,
@@ -46,16 +53,23 @@ export class ConversationsController {
     @Query('status') status?: string,
     @Query('assignee') assignee?: string,
   ) {
-    return this.service.findAll(profileId, { type, limit, offset, search, status, assignee, userId: req.user?.id });
+    // Every profile's chats name the profiles, which an API key reads only with profiles:read (GET /profiles).
+    if (!profileId && apiKeyLacksScope(req.user, 'profiles:read')) {
+      throw new ForbiddenException('API key missing required scope(s): profiles:read');
+    }
+    return this.service.findAll(profileId || undefined, {
+      type, limit, offset, search, status, assignee, userId: req.user?.id, organizationId: req.user?.organizationId,
+    });
   }
 
   // NOTE: must be declared BEFORE @Get(':id') so the literal path isn't captured by :id.
   @Get('unread-count')
   @RequireScope('messages:read')
-  @ApiOperation({ summary: 'Total unread message count across the org' })
+  @ApiOperation({ summary: 'Unread message count across the org, and per profile (`byProfile`) for a caller who can list the profiles' })
   async unreadCount(@Request() req: any) {
-    const count = await this.service.getOrgUnreadCount(req.user.organizationId);
-    return { count };
+    const { count, byProfile } = await this.service.getOrgUnreadCount(req.user.organizationId);
+    // The profiles' ids, which an API key reads only with profiles:read (GET /profiles).
+    return apiKeyLacksScope(req.user, 'profiles:read') ? { count } : { count, byProfile };
   }
 
   @Get(':id')
