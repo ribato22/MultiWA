@@ -8835,8 +8835,9 @@
         "parameters": [
           {
             "name": "profileId",
-            "required": true,
+            "required": false,
             "in": "query",
+            "description": "The profile whose chats to list. Without it, the chats of every profile GET /profiles lists for you, the latest first across them, each with its `profile` (`id`, `displayName`, `phoneNumber`); an API key with a scope list needs profiles:read too.",
             "schema": {
               "type": "string"
             }
@@ -8944,7 +8945,7 @@
             "bearer": []
           }
         ],
-        "summary": "List conversations",
+        "summary": "List a profile's conversations, or those of every profile you can list",
         "tags": [
           "Conversations"
         ]
@@ -8994,7 +8995,7 @@
             "bearer": []
           }
         ],
-        "summary": "Total unread message count across the org",
+        "summary": "Unread message count across the org, and per profile (`byProfile`) for a caller who can list the profiles",
         "tags": [
           "Conversations"
         ]
