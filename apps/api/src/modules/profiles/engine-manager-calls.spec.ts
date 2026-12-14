@@ -21,6 +21,11 @@ vi.mock('../../../../../packages/engine-runtime/src/inbound-queue', () => ({
     constructor(public deps: (profileId: string) => any) { inboundQueues.push(this); }
   },
 }));
+// What the engine manager tells the sweep of interrupted sends: whether this process runs the engines.
+vi.mock('../../../../../packages/engine-runtime/src/outbound-send', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  setHostingEngines: vi.fn(),
+}));
 // The engine manager lives in @multiwa/engine-runtime and imports the calls runtime from its own module there.
 vi.mock('../../../../../packages/engine-runtime/src/calls', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -33,7 +38,7 @@ vi.mock('../../../../../packages/engine-runtime/src/calls', async (importOrigina
 import { prisma } from '@multiwa/database';
 import { EngineFactory } from '@multiwa/engines';
 import type { EngineConfig } from '@multiwa/engines';
-import { handleEngineCall, handleCallLog, closeStaleRingingCalls, rejectCallByAgent, toCallPayload, EngineHostLock } from '@multiwa/engine-runtime';
+import { handleEngineCall, handleCallLog, closeStaleRingingCalls, rejectCallByAgent, toCallPayload, EngineHostLock, setHostingEngines } from '@multiwa/engine-runtime';
 import { EngineManagerService } from './engine-manager.service';
 import { NotificationType } from '../notifications/notifications.service';
 
@@ -428,7 +433,9 @@ describe('the engine host lock', () => {
     vi.spyOn(EngineHostLock.prototype, 'tryTake').mockResolvedValue(tryTake);
     const take = vi.spyOn(EngineHostLock.prototype, 'take').mockReturnValue(new Promise((resolve) => (free = resolve)));
     const release = vi.spyOn(EngineHostLock.prototype, 'release').mockResolvedValue(undefined);
-    return { ...ctx, reconnect, take, release, free: (held: boolean) => free(held) };
+    const hosting = vi.mocked(setHostingEngines);
+    hosting.mockClear();
+    return { ...ctx, reconnect, take, release, hosting, free: (held: boolean) => free(held) };
   }
 
   it('starts the engines at once when it holds the lock, and frees it after they stop', async () => {
@@ -444,17 +451,20 @@ describe('the engine host lock', () => {
   });
 
   it('held by another process: the boot goes on, and nothing of the engines starts until the lock is free', async () => {
-    const { svc, reconnect, take, free } = boot(false);
+    const { svc, reconnect, take, free, hosting } = boot(false);
     await svc.onModuleInit();
     expect(take).toHaveBeenCalledTimes(1);
-    // Not even the reset of the profiles the other process has connected.
+    // Not even the reset of the profiles the other process has connected, nor the sweep of its sends.
     expect(db.profile.findMany).not.toHaveBeenCalled();
     expect(inboundQueues).toHaveLength(0);
     expect(reconnect).not.toHaveBeenCalled();
+    expect(hosting).toHaveBeenCalledTimes(0);
     free(true);
     await vi.waitFor(() => expect(reconnect).toHaveBeenCalledTimes(1));
     expect(db.profile.findMany).toHaveBeenCalled();
+    expect(hosting.mock.calls).toEqual([[true]]);
     await svc.onModuleDestroy();
+    expect(hosting.mock.calls).toEqual([[true], [false]]);
   });
 
   it('starts no engine once shutdown began, while it waited', async () => {

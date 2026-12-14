@@ -25,6 +25,7 @@ import { resolveEngineType as resolveEngineTypeShared } from './engine-type';
 import { handleInboundMessage as handleInboundMessageShared, type IncomingMessage, type InboundAutomationResult, type InboundMessageDeps } from './inbound-message';
 import { InboundQueue } from './inbound-queue';
 import { EngineHostLock } from './engine-host-lock';
+import { setHostingEngines } from './outbound-send';
 import { sessionsDir } from './sessions-dir';
 import { NotificationType } from './notification-type';
 import { InternalEngineEvents, type CallEngineSignalPayload, type EngineLostPayload } from './internal-engine-events';
@@ -560,6 +561,7 @@ export abstract class EngineManager {
   /** Starts the engines of this process: it is their host and holds the lock. */
   private async startHosting() {
     if (this.stopping) return;
+    setHostingEngines(true);
     this.logger.log(`${this.host === 'worker' ? 'Worker ' : ''}EngineManagerService initializing...`);
     // Before any engine starts, so that every incoming message has its copy.
     this.inboundQueue = new InboundQueue((profileId) => this.inboundDeps(profileId));
@@ -725,6 +727,7 @@ export abstract class EngineManager {
 
   async onModuleDestroy() {
     this.stopping = true;
+    setHostingEngines(false);
     if (this.reconnectSweepTimer) {
       clearInterval(this.reconnectSweepTimer);
       this.reconnectSweepTimer = null;

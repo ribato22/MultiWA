@@ -39,6 +39,15 @@ const INTERRUPTED_SENDS_PER_SWEEP = 200;
  */
 const liveSends = new Set<string>();
 
+/**
+ * Whether this process runs the engines: the engine manager sets it once it holds the engine host lock. A process that
+ * waits for the lock sweeps nothing, since the sends live in the other process are not in its liveSends.
+ */
+let hostingEngines = false;
+export function setHostingEngines(hosting: boolean): void {
+  hostingEngines = hosting;
+}
+
 /** A job on the `outbound-send` queue: a message row already stored as queued. */
 export interface OutboundSendJob {
   messageDbId: string;
@@ -368,6 +377,7 @@ async function failInterrupted(deps: Pick<SendDeps, 'events' | 'realtime'>, m: I
  * scheduled message its cron's. Returns how many it failed.
  */
 export async function failInterruptedSends(deps: Pick<SendDeps, 'events' | 'realtime'>, now = new Date()): Promise<number> {
+  if (!hostingEngines) return 0;
   // By profile, so that the (profileId, status) index finds the few pending rows among all the messages.
   const profiles = await prisma.profile.findMany({ select: { id: true } });
   const profileIds = profiles.map((p) => p.id);
