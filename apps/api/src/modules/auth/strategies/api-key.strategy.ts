@@ -11,6 +11,26 @@ import { withoutLookupSecret } from '../../customers/customer-settings';
 /** Persist lastUsedAt at most once per window (mirrors sessions TOUCH_THROTTLE_MS). */
 const LAST_USED_THROTTLE_MS = 5 * 60 * 1000;
 
+/**
+ * The keys this API accepted lately, by hash, the latest last. The rate limit runs before this strategy, so it counts
+ * a call against its key only when the key is in here (throttler.guard.ts); a key it has not seen, made up or not,
+ * counts against the caller's address, so sending made-up keys cannot get round the limit.
+ * ponytail: per process, like the rate limit's own counters.
+ */
+const ACCEPTED_KEYS_MAX = 10_000;
+const acceptedKeys = new Set<string>();
+
+function hashKey(apiKey: string): string {
+  return crypto.createHash('sha256').update(apiKey).digest('hex');
+}
+
+/** The hash of an `X-Api-Key` header's key when this API accepted that key lately, otherwise undefined. */
+export function acceptedApiKeyHash(header: unknown): string | undefined {
+  if (typeof header !== 'string' || !header) return undefined;
+  const hash = hashKey(header);
+  return acceptedKeys.has(hash) ? hash : undefined;
+}
+
 @Injectable()
 export class ApiKeyStrategy extends PassportStrategy(Strategy, 'api-key') {
   constructor() {
@@ -25,8 +45,8 @@ export class ApiKeyStrategy extends PassportStrategy(Strategy, 'api-key') {
     }
 
     // Hash the API key to find it
-    const keyHash = crypto.createHash('sha256').update(apiKey).digest('hex');
-    
+    const keyHash = hashKey(apiKey);
+
     const key = await prisma.apiKey.findUnique({
       where: { keyHash },
       include: {
@@ -35,6 +55,7 @@ export class ApiKeyStrategy extends PassportStrategy(Strategy, 'api-key') {
         },
       },
     });
+    acceptedKeys.delete(keyHash); // added back below, once the key passes every check
 
     if (!key) {
       throw new UnauthorizedException('Invalid API key');
@@ -58,6 +79,9 @@ export class ApiKeyStrategy extends PassportStrategy(Strategy, 'api-key') {
         data: { lastUsedAt: now },
       });
     }
+
+    acceptedKeys.add(keyHash);
+    if (acceptedKeys.size > ACCEPTED_KEYS_MAX) acceptedKeys.delete(acceptedKeys.values().next().value as string);
 
     return {
       id: key.user.id,

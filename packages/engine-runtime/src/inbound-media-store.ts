@@ -1,8 +1,8 @@
 // MultiWA Gateway - where a customer's media is kept (shared engine runtime)
 // packages/engine-runtime/src/inbound-media-store.ts
 //
-// Inbound media goes to the storage the server keeps uploads in (STORAGE_TYPE local or s3), under
-// inbound/<profileId>/<uuid>.<ext>, and is read through the API only, with a login (GET /messages/media/...).
+// Inbound media goes to the storage the server keeps uploads in (local or s3: Settings → Storage, else STORAGE_TYPE),
+// under inbound/<profileId>/<uuid>.<ext>, and is read through the API only, with a login (GET /messages/media/...).
 //
 // That storage is public for uploads: the API serves their folders to anyone holding a link, and puts S3 objects
 // public-read, because WhatsApp fetches the media of a send by URL. A customer's media is personal data, so it keeps out
@@ -18,6 +18,7 @@ import type { Readable } from 'stream';
 import { Logger } from '@nestjs/common';
 import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { trimSlashes } from './outbound-media';
+import { storageEnv } from './storage-settings';
 
 export interface StoredInboundMedia {
   stream: Readable;
@@ -214,7 +215,7 @@ let current: { at: number; store: Promise<InboundMediaStore | null> } | undefine
  * Checked once a process, and again 10 minutes after a check that failed.
  * ponytail: a bucket made public after the check is not seen until a restart; re-check nightly if that matters.
  */
-export function inboundMediaStore(env: NodeJS.ProcessEnv = process.env, now = Date.now()): Promise<InboundMediaStore | null> {
+export function inboundMediaStore(env: NodeJS.ProcessEnv = storageEnv(), now = Date.now()): Promise<InboundMediaStore | null> {
   if (current && (now - current.at < RECHECK_MS)) return current.store;
   const store = (async () => {
     const found = inboundMediaStoreFrom(env);

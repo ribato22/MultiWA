@@ -16,6 +16,7 @@
 
 import { HttpException, HttpStatus } from '@nestjs/common';
 import { safeFetch, WebhookUrlError } from './webhook-safety';
+import { storageEnv } from './storage-settings';
 
 /** Larger than any upload MultiWA takes (16 MB media, 20 MB documents), and still bounded. */
 export const MAX_MEDIA_BYTES = 64 * 1024 * 1024;
@@ -57,8 +58,8 @@ export function trimSlashes(base: string): string {
   return base.slice(0, end);
 }
 
-/** The URL prefixes of this server's own uploads, from the env the storage adapters read. */
-function ownUploadPrefixes(env: NodeJS.ProcessEnv = process.env): string[] {
+/** The URL prefixes of this server's own uploads, from the settings the storage adapters read (storageEnv). */
+function ownUploadPrefixes(env: NodeJS.ProcessEnv = storageEnv()): string[] {
   const bucket = env.S3_BUCKET || 'multiwa-media';
   const s3 = [env.S3_PUBLIC_URL, env.S3_ENDPOINT].filter((b): b is string => !!b).map((b) => `${trimSlashes(b)}/${bucket}/`);
   return [...s3, `${apiBaseUrl(env)}/uploads/file/`];
