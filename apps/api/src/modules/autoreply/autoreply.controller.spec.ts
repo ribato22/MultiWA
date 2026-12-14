@@ -15,6 +15,7 @@ describe('AutoreplyController', () => {
   it.each([
     ['createQuickReply', [QUICK], 'createQuickReply', [QUICK]],
     ['listQuickReplies', ['p1'], 'listQuickReplies', ['p1']],
+    ['updateQuickReply', ['q1', { title: 'Hours' }], 'updateQuickReply', ['q1', { title: 'Hours' }]],
     ['deleteQuickReply', ['q1'], 'deleteQuickReply', ['q1']],
     ['create', [RULE], 'create', [RULE]],
     ['findAll', ['p1'], 'findAll', ['p1']],

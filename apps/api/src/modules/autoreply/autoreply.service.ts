@@ -9,7 +9,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { prisma } from '@multiwa/database';
 import { aiHookOf, replyWebhookOf, type AiHook } from '@multiwa/engine-runtime';
 import { mergeProfileSettings } from '../profiles/profile-settings';
-import { AiHookConfigDto, CreateAutoreplyDto, UpdateAutoreplyDto, QuickReplyDto } from './dto';
+import { AiHookConfigDto, CreateAutoreplyDto, UpdateAutoreplyDto, QuickReplyDto, UpdateQuickReplyDto } from './dto';
 
 /** The automation rules that are keyword autoreplies. The :id routes refuse any other rule, as the list leaves them out. */
 const AUTOREPLY = { triggerType: 'keyword', name: { startsWith: 'Autoreply:' } };
@@ -22,18 +22,22 @@ export class AutoreplyService {
   // ============================================
 
   async createQuickReply(dto: QuickReplyDto) {
-    try {
-      return await prisma.quickReply.create({
+    return quickReplyWrite(
+      prisma.quickReply.create({
         data: { profileId: dto.profileId, shortcut: dto.shortcut, title: dto.title, message: dto.message },
-      });
-    } catch (e) {
-      if ((e as { code?: string }).code === 'P2002') throw new ConflictException('The profile already has a quick reply with this shortcut');
-      throw e;
-    }
+      }),
+    );
   }
 
   async listQuickReplies(profileId: string) {
     return prisma.quickReply.findMany({ where: { profileId }, orderBy: { shortcut: 'asc' } });
+  }
+
+  /** Changes the fields given; the others stay as they are. */
+  async updateQuickReply(id: string, dto: UpdateQuickReplyDto) {
+    return quickReplyWrite(
+      prisma.quickReply.update({ where: { id }, data: { shortcut: dto.shortcut, title: dto.title, message: dto.message } }),
+    );
   }
 
   async deleteQuickReply(id: string) {
@@ -173,6 +177,18 @@ export class AutoreplyService {
     const profile = await prisma.profile.findUnique({ where: { id: profileId }, select: { settings: true } });
     if (!profile) throw new NotFoundException('Profile not found');
     return profile.settings;
+  }
+}
+
+/** A write to a quick reply: a shortcut its profile already has answers 409, a row deleted meanwhile 404. */
+async function quickReplyWrite<T>(write: Promise<T>): Promise<T> {
+  try {
+    return await write;
+  } catch (e) {
+    const code = (e as { code?: string }).code;
+    if (code === 'P2002') throw new ConflictException('The profile already has a quick reply with this shortcut');
+    if (code === 'P2025') throw new NotFoundException('Quick reply not found');
+    throw e;
   }
 }
 

@@ -1,7 +1,7 @@
 // MultiWA Gateway - Autoreply DTOs
 // apps/api/src/modules/autoreply/dto/index.ts
 
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType, PartialType } from '@nestjs/swagger';
 import { ArrayNotEmpty, IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUrl, Matches, MaxLength, Min } from 'class-validator';
 
 // A blank keyword would match every message.
@@ -14,10 +14,12 @@ export class QuickReplyDto {
   @IsString()
   profileId: string;
 
-  @ApiProperty({ example: '/greeting', description: "Shortcut command, one per profile" })
+  // One word: the dashboard's composer looks a shortcut up as the agent types it after a `/`, and a space ends that.
+  @ApiProperty({ example: '/greeting', description: 'Shortcut command, one per profile, without spaces' })
   @IsString()
   @IsNotEmpty()
   @MaxLength(50)
+  @Matches(/^\S+$/, { message: 'shortcut cannot contain spaces' })
   shortcut: string;
 
   @ApiProperty({ example: 'Greeting Message' })
@@ -32,6 +34,9 @@ export class QuickReplyDto {
   @MaxLength(4096)
   message: string;
 }
+
+/** A quick reply's change: any of its fields, with the same rules. It stays with its profile. */
+export class UpdateQuickReplyDto extends PartialType(OmitType(QuickReplyDto, ['profileId'] as const)) {}
 
 // Simple Keyword Autoreply
 export class CreateAutoreplyDto {
