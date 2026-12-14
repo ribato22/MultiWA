@@ -257,7 +257,7 @@ Any condition takes `negate: true`: it must then not hold. The Flow Builder save
 
 | Action (`type`) | Fields |
 |-----------------|--------|
-| `reply` | `message`. `{{name}}`, `{{phone}}`, `{{message}}`, `{{time}}` and `{{date}}` are filled in |
+| `reply` | `message`. `{{name}}`, `{{phone}}`, `{{message}}`, `{{time}}` and `{{date}}` are filled in, the time and date in the organization's time zone |
 | `send_image`, `send_video`, `send_audio`, `send_document` | `url` or `base64`, and `mimetype`; `caption` (not for audio), `filename` (documents), `ptt` (audio as a voice note) |
 | `send_poll` | `question`, `options` |
 | `send_location` | `latitude`, `longitude`, `name`, `address` |

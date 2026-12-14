@@ -400,6 +400,22 @@ describe('the actions', () => {
     expect(sendText).toHaveBeenCalledWith(expect.objectContaining({ text: 'Ana Maria 628111 "hello there" {{nope}}' }));
   });
 
+  it("fills in the time and the date in the organization's time zone, not the server's", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-14T03:30:00Z')); // Monday 10:30 in Jakarta; Sunday 22:30 in New York
+    try {
+      vi.mocked(prisma.conversation.findUnique).mockResolvedValueOnce({
+        assignedUserId: null, profile: { workspace: { organization: { timezone: 'America/New_York' } } },
+      } as any);
+      await run({ type: 'reply', message: '{{time}} {{date}}' });
+      expect(sendText).toHaveBeenLastCalledWith(expect.objectContaining({ text: '22.30.00 13/12/2026' }));
+      await run({ type: 'reply', message: '{{time}} {{date}}' }); // an organization with no zone read: Asia/Jakarta
+      expect(sendText).toHaveBeenLastCalledWith(expect.objectContaining({ text: '10.30.00 14/12/2026' }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("adds and removes tags on the sender's contact, when the profile has one", async () => {
     vi.mocked(prisma.contact.findFirst).mockResolvedValue({ id: 'k1', tags: ['lead'] } as any);
     await run({ type: 'add_tag', tags: ['vip', 'lead'] });

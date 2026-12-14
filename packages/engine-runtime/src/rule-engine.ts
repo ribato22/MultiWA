@@ -169,7 +169,7 @@ export class RuleEngine {
       // Claimed with no await after the checks, so two messages at once from one contact get one run.
       if (!this.claimCooldown(automation, message.senderJid)) continue;
 
-      const actionResults = await this.executeActions(automation, message);
+      const actionResults = await this.executeActions(automation, message, timeZone);
       results.push(...actionResults);
 
       await this.countRun(automation.id, timeZone).catch((error) =>
@@ -183,7 +183,7 @@ export class RuleEngine {
       results.push(
         ...(await botReply(message, {
           sendText: (text) => this.messages.sendText({ profileId: message.profileId, to: message.senderJid, text }),
-          aiReply: (hook) => this.executeActions({ id: null, actions: [{ type: 'ai_reply', systemPrompt: hook.prompt, model: hook.model }] }, message),
+          aiReply: (hook) => this.executeActions({ id: null, actions: [{ type: 'ai_reply', systemPrompt: hook.prompt, model: hook.model }] }, message, timeZone),
         })),
       );
     }
@@ -306,7 +306,7 @@ export class RuleEngine {
     }
   }
 
-  private async executeActions(automation: { id: string | null; actions: unknown }, message: IncomingMessage): Promise<InboundAutomationResult[]> {
+  private async executeActions(automation: { id: string | null; actions: unknown }, message: IncomingMessage, timeZone: string): Promise<InboundAutomationResult[]> {
     const actions = Array.isArray(automation.actions) ? automation.actions : [];
     const results: InboundAutomationResult[] = [];
 
@@ -330,7 +330,7 @@ export class RuleEngine {
           await new Promise((resolve) => setTimeout(resolve, typingDuration));
         }
 
-        results.push(await this.executeAction(automation.id, action, message));
+        results.push(await this.executeAction(automation.id, action, message, timeZone));
       } catch (error: any) {
         this.logger.error(`Action ${String(action.type).replace(/[\r\n]/g, '')} failed: ${String(error.message).replace(/[\r\n]/g, '')}`);
         results.push({ action: action.type, success: false, error: error.message });
@@ -346,13 +346,13 @@ export class RuleEngine {
     return { action, success: true, data };
   }
 
-  private async executeAction(automationId: string | null, action: any, message: IncomingMessage): Promise<InboundAutomationResult> {
+  private async executeAction(automationId: string | null, action: any, message: IncomingMessage, timeZone: string): Promise<InboundAutomationResult> {
     const to = { profileId: message.profileId, to: message.senderJid };
-    const caption = async () => (action.caption ? this.interpolateVariables(action.caption, message) : undefined);
+    const caption = async () => (action.caption ? this.interpolateVariables(action.caption, message, timeZone) : undefined);
 
     switch (action.type) {
       case 'reply': {
-        const text = await this.interpolateVariables(action.message || '', message);
+        const text = await this.interpolateVariables(action.message || '', message, timeZone);
         return this.sent('reply', await this.messages.sendText({ ...to, text }), { message: text }, 'Failed to send reply');
       }
 
@@ -370,7 +370,7 @@ export class RuleEngine {
       }
 
       case 'send_poll': {
-        const question = await this.interpolateVariables(action.question || '', message);
+        const question = await this.interpolateVariables(action.question || '', message, timeZone);
         const result = await this.messages.sendPoll({ ...to, question, options: action.options || [] });
         return this.sent('send_poll', result, { question, options: action.options }, 'Failed to send poll');
       }
@@ -498,8 +498,8 @@ export class RuleEngine {
     }
   }
 
-  /** Fills in {{name}}, {{phone}}, {{message}}, {{time}} and {{date}}. */
-  private async interpolateVariables(template: string, message: IncomingMessage): Promise<string> {
+  /** Fills in {{name}}, {{phone}}, {{message}}, {{time}} and {{date}}: the time and date in the organization's `timeZone`. */
+  private async interpolateVariables(template: string, message: IncomingMessage, timeZone: string): Promise<string> {
     const phone = message.senderJid.split('@')[0];
     let contactName = message.senderName || phone;
     try {
@@ -513,8 +513,8 @@ export class RuleEngine {
       name: contactName,
       phone,
       message: message.content?.text || '',
-      time: new Date().toLocaleTimeString('id-ID'),
-      date: new Date().toLocaleDateString('id-ID'),
+      time: new Date().toLocaleTimeString('id-ID', { timeZone }),
+      date: new Date().toLocaleDateString('id-ID', { timeZone }),
     };
     return template.replace(/\{\{(\w+)\}\}/g, (match, name) => variables[name] ?? match);
   }
