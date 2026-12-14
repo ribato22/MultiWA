@@ -27,6 +27,41 @@ export interface WebhookAttempt {
   error?: unknown;
 }
 
+/** The message text fields that WEBHOOK_LOG_PAYLOAD_MAX_BYTES cuts in a logged payload, and the mark a cut one ends with. */
+const LOG_TEXT_FIELDS = ['body', 'text', 'caption', 'message'];
+const CUT_MARK = '…[truncated]';
+
+/**
+ * A payload as the WebhookLog keeps it, by WEBHOOK_LOG_PAYLOAD_MAX_BYTES:
+ *   0  -> {} (no payload)
+ *   -1 -> the full payload
+ *   N  -> each message text field cut to N characters (default 512)
+ * A deployment that must keep no message text in its webhook log sets it to 0.
+ */
+export function policedLogPayload(payload: any): any {
+  const max = parseInt(process.env.WEBHOOK_LOG_PAYLOAD_MAX_BYTES ?? '512', 10);
+  if (max === 0) return {};
+  if (Number.isNaN(max) || max < 0) return payload;
+  const clone = { ...(payload || {}) };
+  for (const key of LOG_TEXT_FIELDS) {
+    if (typeof clone[key] === 'string' && clone[key].length > max) {
+      clone[key] = clone[key].slice(0, max) + CUT_MARK;
+    }
+  }
+  return clone;
+}
+
+/**
+ * Whether a logged payload is the payload that was sent, so it can be sent again: the log kept one (every event's payload
+ * names its profile, so an empty one was left out) and cut none of its text.
+ */
+export function logKeptInFull(payload: unknown): boolean {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return false;
+  const fields = payload as Record<string, unknown>;
+  if (Object.keys(fields).length === 0) return false;
+  return !LOG_TEXT_FIELDS.some((key) => typeof fields[key] === 'string' && (fields[key] as string).endsWith(CUT_MARK));
+}
+
 /** How long an attempt waits for an answer: WEBHOOK_TIMEOUT_MS, 30 s by default. */
 export function webhookTimeoutMs(): number {
   const ms = parseInt(process.env.WEBHOOK_TIMEOUT_MS ?? '', 10);

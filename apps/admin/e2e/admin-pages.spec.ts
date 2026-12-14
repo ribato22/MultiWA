@@ -76,6 +76,39 @@ test('a webhook offers the events that are sent, and saving an older one drops a
   await expect.poll(() => sentBody(backend, 'PUT', '/webhooks/w1')?.events).toEqual(['message.received', 'connection.disconnected']);
 });
 
+test("a webhook's deliveries show each attempt, and one whose payload the log kept is sent again", async ({ page, backend }) => {
+  backend.route(get('/webhooks', [{ id: 'w1', profileId: 'p-1', url: 'https://example.com/hook', events: ['message.received'], enabled: true, createdAt: '2026-11-01T00:00:00.000Z' }]));
+  backend.route(get('/webhooks/w1/deliveries', {
+    deliveries: [
+      { id: 'l3', event: 'message.received', statusCode: 200, success: true, response: 'ok', payload: { profileId: 'p-1', id: 'm3', body: 'Hai' }, redeliverable: true, createdAt: '2026-11-01T04:00:00.000Z' },
+      { id: 'l2', event: 'message.received', statusCode: 503, success: false, response: 'Service Unavailable', payload: { profileId: 'p-1', id: 'm2', body: 'Halo' }, redeliverable: true, createdAt: '2026-11-01T03:00:00.000Z' },
+      // WEBHOOK_LOG_PAYLOAD_MAX_BYTES=0 kept no payload: nothing to send again.
+      { id: 'l1', event: 'message.sent', statusCode: null, success: false, response: 'connect ECONNREFUSED', payload: {}, redeliverable: false, createdAt: '2026-11-01T02:00:00.000Z' },
+    ],
+    nextCursor: null,
+  }));
+  backend.route(on('POST', '/webhooks/w1/deliveries/l2/redeliver', { json: { success: true, statusCode: 200, response: 'ok' } }));
+  await page.goto('/dashboard/webhooks');
+  await page.getByRole('button', { name: 'Deliveries', exact: true }).filter({ visible: true }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Deliveries' });
+  const rows = dialog.getByRole('list', { name: 'Deliveries' }).getByRole('listitem');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText('200');
+  await expect(rows.nth(1)).toContainText('503');
+  await expect(rows.nth(2)).toContainText('No answer');
+  await expect(rows.nth(2).getByRole('button', { name: 'Redeliver' })).toBeDisabled();
+  await expect(rows.nth(2)).toContainText('The log did not keep this payload in full');
+
+  await rows.nth(1).getByRole('button', { name: /message\.received/ }).click();
+  await expect(rows.nth(1).getByText('Service Unavailable')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length)).toBe(0);
+  await expectAccessible(page, '[role="dialog"]');
+
+  await rows.nth(1).getByRole('button', { name: 'Redeliver' }).click();
+  await expect.poll(() => backend.requests.filter((r) => r.method === 'POST').map((r) => r.path)).toContain('/webhooks/w1/deliveries/l2/redeliver');
+  await expect(dialog.getByRole('status')).toHaveText('Delivered again: the URL answered 200.');
+});
+
 test('the bell shows a call alert, a call notice and other system alerts each with its icon', async ({ page, backend }) => {
   const at = '2026-11-01T03:00:00.000Z';
   backend.route(get('/notifications', {

@@ -70,8 +70,8 @@ describe('WorkerWebhookDispatcherService', () => {
       { webhookId: 'wh_1', event: 'message.received', payload },
       expect.objectContaining({
         jobId: 'wh_1-message.received-MSG_1',
-        attempts: 5,
-        backoff: { type: 'exponential', delay: 30000 },
+        attempts: 10,
+        backoff: { type: 'exponential', delay: 60000 },
         removeOnComplete: 200,
         removeOnFail: 100,
       }),

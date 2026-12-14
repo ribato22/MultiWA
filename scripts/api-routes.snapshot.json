@@ -7,7 +7,7 @@
     "@ApiExcludeController()",
     "@ApiExcludeEndpoint()"
   ],
-  "routeCount": 243,
+  "routeCount": 245,
   "routes": [
     {
       "method": "DELETE",
@@ -956,6 +956,14 @@
     {
       "method": "PUT",
       "path": "/api/v1/webhooks/:id"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/webhooks/:id/deliveries"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/webhooks/:id/deliveries/:deliveryId/redeliver"
     },
     {
       "method": "POST",

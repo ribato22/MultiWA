@@ -91,7 +91,7 @@ tests:
           - exp_labels: { severity: warning }
             exp_annotations:
               summary: "Webhook deliveries are failing"
-              description: "Over 20% of webhook delivery attempts failed in 10 minutes (value: 50%). Each is tried again (WEBHOOK_RETRY_ATTEMPTS, default 5), then dropped. The webhook's delivery log shows what its URL answered."
+              description: "Over 20% of webhook delivery attempts failed in 10 minutes (value: 50%). Each is tried again (WEBHOOK_RETRY_ATTEMPTS, default 10, over about 8.5 hours), then dropped. Webhooks → Deliveries in the dashboard shows what its URL answered, and sends a delivery again."
 
   - name: one webhook attempt fails among a few
     interval: 1m

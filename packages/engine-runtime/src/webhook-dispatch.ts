@@ -16,6 +16,10 @@ export function positiveIntEnv(name: string, fallback: number): number {
   return Number.isFinite(v) && v > 0 ? v : fallback;
 }
 
+/** The default retry policy of a webhook delivery: 10 attempts, waiting 1, 2, 4 … 256 minutes between them. */
+export const WEBHOOK_RETRY_ATTEMPTS = 10;
+export const WEBHOOK_RETRY_DELAY_MS = 60_000;
+
 type EventBus = { onAny(listener: (event: string | string[], payload: unknown) => void): unknown };
 type WebhookQueue = { add(name: string, data: unknown, opts?: Record<string, unknown>): Promise<unknown> };
 
@@ -59,9 +63,10 @@ export class WebhookDispatch {
               // Idempotency: the same message to the same webhook is one job. A connection event has no message id,
               // so it gets a fresh job id.
               jobId: messageId ? `${webhook.id}-${event}-${messageId}` : undefined,
-              // WEBHOOK_RETRY_ATTEMPTS and WEBHOOK_RETRY_DELAY_MS; by default 5 attempts, from 30 s apart, doubling.
-              attempts: positiveIntEnv('WEBHOOK_RETRY_ATTEMPTS', 5),
-              backoff: { type: 'exponential', delay: positiveIntEnv('WEBHOOK_RETRY_DELAY_MS', 30000) },
+              // WEBHOOK_RETRY_ATTEMPTS and WEBHOOK_RETRY_DELAY_MS; by default 10 attempts, from 60 s apart, doubling:
+              // the last one about 8.5 hours after the first, so a target down for a night still gets the event.
+              attempts: positiveIntEnv('WEBHOOK_RETRY_ATTEMPTS', WEBHOOK_RETRY_ATTEMPTS),
+              backoff: { type: 'exponential', delay: positiveIntEnv('WEBHOOK_RETRY_DELAY_MS', WEBHOOK_RETRY_DELAY_MS) },
               removeOnComplete: 200,
               removeOnFail: 100,
             },

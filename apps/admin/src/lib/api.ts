@@ -128,6 +128,21 @@ export interface Webhook {
   createdAt: string;
 }
 
+/** One delivery attempt of a webhook, as its log keeps it. */
+export interface WebhookDelivery {
+  id: string;
+  event: string;
+  /** null: no answer came (refused, unreachable, timed out). */
+  statusCode: number | null;
+  success: boolean;
+  /** The start of the answer, or why none came. */
+  response: string | null;
+  payload: unknown;
+  /** False when the log did not keep the payload in full (WEBHOOK_LOG_PAYLOAD_MAX_BYTES). */
+  redeliverable: boolean;
+  createdAt: string;
+}
+
 export interface Conversation {
   id: string;
   profileId: string;
@@ -709,8 +724,18 @@ class ApiClient {
     return this.request<Array<{ id: string; name: string; email: string; role: string; isActive: boolean }>>('/organizations/members');
   }
 
-  async getWebhookLogs(id: string) {
-    return this.request<any[]>(`/webhooks/${id}/logs`);
+  /** A page of the webhook's delivery attempts, the latest first; `cursor` is the previous page's nextCursor. */
+  async getWebhookDeliveries(id: string, cursor?: string) {
+    const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+    return this.request<{ deliveries: WebhookDelivery[]; nextCursor: string | null }>(`/webhooks/${id}/deliveries${query}`);
+  }
+
+  /** Sends a logged delivery again, once, and answers what the target said. */
+  async redeliverWebhook(id: string, deliveryId: string) {
+    return this.request<{ success: boolean; statusCode: number | null; response: string | null }>(
+      `/webhooks/${id}/deliveries/${deliveryId}/redeliver`,
+      { method: 'POST', body: '{}' },
+    );
   }
 
   // Conversations: a page of the profile's chats, the latest first; with `search`, only the chats it matches.
