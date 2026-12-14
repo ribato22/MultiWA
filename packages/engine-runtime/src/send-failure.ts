@@ -10,7 +10,7 @@ export interface SendFailure {
    * A send-gate code (SEND_GATE_REJECTIONS: DAILY_LIMIT_REACHED, COLD_DAILY_LIMIT_REACHED, COLD_CIRCUIT_OPEN,
    * REPEAT_SUPPRESSED, SEND_TIMEOUT), MEDIA_URL_REFUSED or MEDIA_URL_UNAVAILABLE, PROFILE_DISCONNECTED, ACK_ERROR
    * (WhatsApp failed it after the send), INVALID_REQUEST, ENGINE_ERROR (the engine refused or threw), or SEND_INTERRUPTED
-   * (a queued send whose server stopped during the send).
+   * (a send whose server stopped during it).
    */
   code: string;
   /** What happened, in words; at most 500 characters. */
@@ -58,6 +58,12 @@ const failurePatch = (failure: SendFailure, at: Date) =>
 /** Marks the message failed, keeping the failure in metadata.failure beside the rest of its metadata, in one statement. */
 export async function markSendFailed(id: string, failure: SendFailure, at = new Date()): Promise<void> {
   await prisma.$executeRaw`UPDATE messages SET status = 'failed', metadata = (CASE WHEN jsonb_typeof(metadata) = 'object' THEN metadata ELSE '{}'::jsonb END) || ${failurePatch(failure, at)}::jsonb WHERE id = ${id}`;
+}
+
+/** As markSendFailed, while the message is still pending: false when something settled it first. */
+export async function markPendingSendFailed(id: string, failure: SendFailure, at = new Date()): Promise<boolean> {
+  const marked = await prisma.$executeRaw`UPDATE messages SET status = 'failed', metadata = (CASE WHEN jsonb_typeof(metadata) = 'object' THEN metadata ELSE '{}'::jsonb END) || ${failurePatch(failure, at)}::jsonb WHERE id = ${id} AND status = 'pending'`;
+  return marked > 0;
 }
 
 /** As markSendFailed, for the message an ack names by its WhatsApp id (an ack error). Returns how many rows it marked. */

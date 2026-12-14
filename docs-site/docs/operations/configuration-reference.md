@@ -416,6 +416,11 @@ message is stored as `failed`, but WhatsApp may still deliver it, so the gateway
 never retries a timed-out send. A normal send takes seconds; raise this for large
 media over a slow link.
 
+A message still `pending` twice this long after it was stored, and at least 10
+minutes, was left by a server that stopped during its send: it is failed as
+`SEND_INTERRUPTED` and not sent again ([10 - Messaging](<../features/messaging.md#send-gate-pacing--daily-limit>)).
+A scheduled message still `sending` that long fails the same way.
+
 ```env
 SEND_TIMEOUT_MS=60000
 ```

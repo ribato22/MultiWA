@@ -7,15 +7,28 @@
 import { HttpException, HttpStatus, Logger } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
 import { AppEvents, type RealtimeEmitter } from '@multiwa/core';
-import { failureOf, markSendFailed, sendFailure, type SendFailure } from './send-failure';
+import { failureOf, markPendingSendFailed, markSendFailed, sendFailure, type SendFailure } from './send-failure';
 import { resolveOutboundMedia } from './outbound-media';
 import { removeInboundMedia } from './inbound-media-store';
-import { repeatDedupeText, type SendGateService } from './send-gate.service';
+import { repeatDedupeText, SEND_TIMEOUT_MS, type SendGateService } from './send-gate.service';
 
 const logger = new Logger('OutboundSend');
 
 /** Delivery attempts per queued send before it is marked failed. */
 export const OUTBOUND_SEND_MAX_ATTEMPTS = 3;
+
+/**
+ * A send stored pending that is older than this, and not live in this process, was cut off: its server stopped in the
+ * middle of it, or an error left it unsettled. Twice SEND_TIMEOUT_MS and at least 10 minutes, as for a scheduled message
+ * left `sending`: far longer than the moment the API holds a send pending before it queues it for the worker.
+ */
+export const INTERRUPTED_SEND_MS = Math.max(10 * 60_000, 2 * SEND_TIMEOUT_MS);
+
+/**
+ * The sends this process took on and has not settled. Their rows can stay pending far longer than INTERRUPTED_SEND_MS
+ * (an automation reply waits at the gate behind every earlier send of its profile), so the sweep leaves them.
+ */
+const liveSends = new Set<string>();
 
 /** A job on the `outbound-send` queue: a message row already stored as queued. */
 export interface OutboundSendJob {
@@ -177,6 +190,15 @@ export type SendNowOutcome =
 
 /** Sends a stored message now, through the send gate. */
 export async function sendNow(deps: SendDeps, m: StoredSend): Promise<SendNowOutcome> {
+  liveSends.add(m.messageDbId);
+  try {
+    return await sendStored(deps, m);
+  } finally {
+    liveSends.delete(m.messageDbId);
+  }
+}
+
+async function sendStored(deps: SendDeps, m: StoredSend): Promise<SendNowOutcome> {
   const fail = async (failure: SendFailure, errorMsg?: string) => {
     await failSend(deps.events, m.messageDbId, m.profileId, m.jid, m.type, failure, errorMsg, m.conversationId);
     await showOutgoing(deps.realtime, m.profileId, m.messageDbId);
@@ -264,6 +286,7 @@ export async function deliverQueuedSend(deps: SendDeps, data: OutboundSendJob, i
   // no longer queued and fails it instead of sending it twice, since it may have gone out. A scheduled message is
   // handled the same way.
   let claimed = false;
+  liveSends.add(messageDbId);
   try {
     const result = await deps.sendGate.executeWithGate(
       profileId,
@@ -277,9 +300,9 @@ export async function deliverQueuedSend(deps: SendDeps, data: OutboundSendJob, i
       repeatDedupeText(type, content),
     );
     if (!claimed) {
-      const row = await prisma.message.findUnique({ where: { id: messageDbId }, select: { status: true } });
-      if (row?.status === 'pending') await fail(sendFailure('SEND_INTERRUPTED'), 'SEND_INTERRUPTED');
-      return; // else sent or failed by an earlier run, or deleted
+      // Failed if still pending (the sweep may have failed it first); else sent or failed by an earlier run, or deleted.
+      await failInterrupted(deps, { id: messageDbId, profileId, to, type });
+      return;
     }
     // The engine reports most failures by returning { success: false }. Fail it without retry: the error may be
     // ambiguous (a puppeteer timeout can still send).
@@ -299,7 +322,61 @@ export async function deliverQueuedSend(deps: SendDeps, data: OutboundSendJob, i
     // Queued again, so that the next attempt can claim it.
     if (claimed) await prisma.message.updateMany({ where: { id: messageDbId, status: 'pending' }, data: { status: 'queued' } });
     throw error; // transient: BullMQ tries again, with backoff
+  } finally {
+    liveSends.delete(messageDbId);
   }
+}
+
+/** A send its server stopped in the middle of, as the sweep and a stalled queued job find it. */
+type InterruptedSend = { id: string; profileId: string; to: string; type: string; conversationId?: string };
+
+/**
+ * Fails a send its server stopped in the middle of, with the row, message.failed and the realtime event failSend gives,
+ * unless something settled it first: the sweep and a queued job run again after a restart can both find it. True when
+ * it failed it.
+ */
+async function failInterrupted(deps: Pick<SendDeps, 'events' | 'realtime'>, m: InterruptedSend): Promise<boolean> {
+  if (!(await markPendingSendFailed(m.id, sendFailure('SEND_INTERRUPTED')))) return false;
+  deps.events.emit(AppEvents.MESSAGE.FAILED, {
+    profileId: m.profileId,
+    messageId: m.id,
+    to: m.to,
+    type: m.type,
+    ...(m.conversationId ? { conversationId: m.conversationId } : {}),
+    error: 'SEND_INTERRUPTED',
+    code: 'SEND_INTERRUPTED',
+  });
+  await showOutgoing(deps.realtime, m.profileId, m.id);
+  return true;
+}
+
+/**
+ * Fails, as SEND_INTERRUPTED, every send left pending: stored more than INTERRUPTED_SEND_MS ago and not live in this
+ * process, which hosts the engines. It may have gone out, so it is not sent again. A queued send is its queue's, and a
+ * scheduled message its cron's. Returns how many it failed.
+ */
+export async function failInterruptedSends(deps: Pick<SendDeps, 'events' | 'realtime'>, now = new Date()): Promise<number> {
+  // By profile, so that the (profileId, status) index finds the few pending rows among all the messages.
+  const profiles = await prisma.profile.findMany({ select: { id: true } });
+  const stuck = await prisma.message.findMany({
+    where: {
+      profileId: { in: profiles.map((p) => p.id) },
+      status: 'pending',
+      direction: 'outgoing',
+      // storeOutgoingMessage's placeholder, until the send takes WhatsApp's id: never a message an ack set pending.
+      messageId: { startsWith: 'pending_' },
+      createdAt: { lt: new Date(now.getTime() - INTERRUPTED_SEND_MS) },
+      id: { notIn: [...liveSends] },
+    },
+    select: { id: true, profileId: true, conversationId: true, type: true, conversation: { select: { jid: true } } },
+  });
+  let failed = 0;
+  for (const m of stuck) {
+    const send = { id: m.id, profileId: m.profileId, to: m.conversation.jid, type: m.type, conversationId: m.conversationId };
+    if (await failInterrupted(deps, send)) failed++;
+  }
+  if (failed) logger.warn(`Failed ${failed} send(s) left pending by a server that stopped during the send, as SEND_INTERRUPTED`);
+  return failed;
 }
 
 /**

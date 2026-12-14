@@ -15,6 +15,7 @@ vi.mock('@multiwa/database', () => ({
   prisma: {
     conversation: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
     message: { findUnique: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
+    profile: { findMany: vi.fn() },
     $executeRaw: vi.fn(),
   },
 }));
@@ -26,6 +27,8 @@ import { prisma } from '@multiwa/database';
 import { AppEvents } from '@multiwa/core';
 import {
   deliverQueuedSend,
+  failInterruptedSends,
+  INTERRUPTED_SEND_MS,
   inboundMediaStore,
   resetInboundMediaStore,
   sendNow,
@@ -44,6 +47,8 @@ function deps(engine: unknown = { sendText: vi.fn().mockResolvedValue({ success:
 }
 // The failure markSendFailed writes to the row: the raw UPDATE's parameters carry it as JSON.
 const failureWritten = () => JSON.parse(String(vi.mocked(prisma.$executeRaw).mock.lastCall?.[1])).failure;
+// Its statement, with ? for each parameter.
+const statementWritten = () => (vi.mocked(prisma.$executeRaw).mock.lastCall?.[0] as TemplateStringsArray).join('?');
 const failedEvent = (d: ReturnType<typeof deps>) => d.events.emit.mock.calls.find(([event]) => event === AppEvents.MESSAGE.FAILED)?.[1];
 
 beforeEach(() => {
@@ -152,22 +157,24 @@ describe('deliverQueuedSend', () => {
     const engine = { sendText: vi.fn() };
     const d = deps(engine);
     vi.mocked(prisma.message.updateMany).mockResolvedValue({ count: 0 });
-    vi.mocked(prisma.message.findUnique).mockResolvedValueOnce({ lane: 'cold' } as any).mockResolvedValueOnce({ status: 'pending' } as any);
     await deliverQueuedSend(d, JOB, false);
     expect(engine.sendText).not.toHaveBeenCalled();
     expect(failureWritten()).toMatchObject({ code: 'SEND_INTERRUPTED' });
-    expect(failedEvent(d)).toMatchObject({ messageId: 'm1', code: 'SEND_INTERRUPTED' });
+    // Only while it is still pending: the sweep of interrupted sends may have failed it first.
+    expect(statementWritten()).toContain("WHERE id = ? AND status = 'pending'");
+    expect(failedEvent(d)).toEqual({ profileId: 'p1', messageId: 'm1', to: JOB.to, type: 'text', error: 'SEND_INTERRUPTED', code: 'SEND_INTERRUPTED' });
+    expect(d.realtime.emitOutgoingMessage).toHaveBeenCalledTimes(1);
   });
 
-  it.each([['sent', 'sent'], ['failed', 'failed'], ['deleted', null]])('leaves a message that is %s as it is, unsent', async (_, status) => {
+  it('leaves a message an earlier run or the sweep settled, or that is gone, as it is, unsent', async () => {
     const engine = { sendText: vi.fn() };
     const d = deps(engine);
     vi.mocked(prisma.message.updateMany).mockResolvedValue({ count: 0 });
-    vi.mocked(prisma.message.findUnique).mockResolvedValueOnce({ lane: 'cold' } as any).mockResolvedValueOnce(status && ({ status } as any));
+    vi.mocked(prisma.$executeRaw).mockResolvedValue(0 as any); // no pending row to fail
     await deliverQueuedSend(d, JOB, false);
     expect(engine.sendText).not.toHaveBeenCalled();
-    expect(prisma.$executeRaw).not.toHaveBeenCalled();
     expect(d.events.emit).not.toHaveBeenCalled();
+    expect(d.realtime.emitOutgoingMessage).not.toHaveBeenCalled();
   });
 
   it('waits for a profile that is not connected, and fails the send on the last attempt', async () => {
@@ -384,5 +391,74 @@ describe('a settled send, live in the open chats', () => {
     const refused = deps({ sendText: vi.fn().mockResolvedValue({ success: false, error: 'client not ready' }) });
     await expect(sendNow(refused, SEND)).resolves.toMatchObject({ sent: false, code: 'ENGINE_ERROR' });
     expect(warn).toHaveBeenCalledWith('Message m1 not shown live: db gone');
+  });
+});
+
+// A send is stored pending, then sent. A server that stops in the middle of it left the message pending for good: the
+// process that hosts the engines fails it as SEND_INTERRUPTED, at start and each minute, without sending it again.
+describe('failInterruptedSends', () => {
+  const NOW = new Date('2026-12-14T08:00:00Z');
+  const STUCK = { id: 'm9', profileId: 'p1', conversationId: 'c1', type: 'text', conversation: { jid: JOB.to } };
+
+  beforeEach(() => {
+    vi.mocked(prisma.profile.findMany).mockReset().mockResolvedValue([{ id: 'p1' }, { id: 'p2' }] as any);
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("fails each outgoing send its server left pending, as failSend does, and leaves queued and acked rows", async () => {
+    vi.mocked(prisma.message.findMany).mockResolvedValue([STUCK] as any);
+    const d = deps();
+
+    await expect(failInterruptedSends(d, NOW)).resolves.toBe(1);
+
+    expect(prisma.message.findMany).toHaveBeenCalledWith({
+      where: {
+        profileId: { in: ['p1', 'p2'] },
+        status: 'pending',
+        direction: 'outgoing',
+        messageId: { startsWith: 'pending_' },
+        createdAt: { lt: new Date(NOW.getTime() - INTERRUPTED_SEND_MS) },
+        id: { notIn: [] },
+      },
+      select: { id: true, profileId: true, conversationId: true, type: true, conversation: { select: { jid: true } } },
+    });
+    expect(failureWritten()).toMatchObject({ code: 'SEND_INTERRUPTED' });
+    expect(statementWritten()).toContain("WHERE id = ? AND status = 'pending'");
+    expect(failedEvent(d)).toEqual({ profileId: 'p1', messageId: 'm9', to: JOB.to, type: 'text', conversationId: 'c1', error: 'SEND_INTERRUPTED', code: 'SEND_INTERRUPTED' });
+    expect(prisma.message.findUnique).toHaveBeenCalledWith({ where: { id: 'm9' } });
+    expect(d.realtime.emitOutgoingMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('announces nothing for a row settled since it was read', async () => {
+    vi.mocked(prisma.message.findMany).mockResolvedValue([STUCK] as any);
+    vi.mocked(prisma.$executeRaw).mockResolvedValue(0 as any);
+    const d = deps();
+    await expect(failInterruptedSends(d, NOW)).resolves.toBe(0);
+    expect(d.events.emit).not.toHaveBeenCalled();
+    expect(d.realtime.emitOutgoingMessage).not.toHaveBeenCalled();
+  });
+
+  // An automation reply waits at the gate behind every earlier send of its profile, and a queued send can be claimed
+  // long after it was stored: however old, a send this process is still on is left alone.
+  it('leaves the sends this process is still on, now or queued, and takes them in again once they settled', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const d = deps();
+    d.sendGate.executeWithGate.mockImplementation(async (_p: string, send: () => Promise<unknown>) => {
+      await held;
+      return send();
+    });
+    const SEND: StoredSend = { messageDbId: 'm-now', profileId: 'p1', conversationId: 'c1', jid: JOB.to, type: 'text', content: { text: 'Hi' }, isCold: false };
+    const sending = Promise.all([sendNow(d, SEND), deliverQueuedSend(d, { ...JOB, messageDbId: 'm-queued' }, false)]);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    await failInterruptedSends(deps(), NOW);
+    expect(vi.mocked(prisma.message.findMany).mock.lastCall?.[0]?.where?.id).toEqual({ notIn: ['m-now', 'm-queued'] });
+
+    release();
+    await sending;
+    await failInterruptedSends(deps(), NOW);
+    expect(vi.mocked(prisma.message.findMany).mock.lastCall?.[0]?.where?.id).toEqual({ notIn: [] });
   });
 });

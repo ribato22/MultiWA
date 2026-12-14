@@ -12,6 +12,7 @@ import { prisma } from '@multiwa/database';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.factory';
 import { EngineManagerService } from '../src/modules/profiles/engine-manager.service';
+import { InterruptedSendCron } from '../src/modules/messages/interrupted-send.cron';
 
 const tag = `sp${Date.now()}`;
 // Every request comes from its own address: registration allows 5 a minute per address, and every route 120.
@@ -216,6 +217,32 @@ describe('Send path (e2e, mock engine)', () => {
     await expect(engines.processAutomation(inbound)).resolves.toEqual([]);
     const reply = await engines.sendGatedText({ profileId, to: '6281234567030', text: 'Maaf, panggilan tidak bisa diterima' });
     expect(reply).toMatchObject({ success: true, status: 'sent' });
+  });
+
+  // A server that stopped in the middle of a send left its message pending for good. The API, which hosts the engines
+  // here, fails it as SEND_INTERRUPTED when it starts and each minute; a queued send and a send still young are left.
+  it('a send a stopped server left pending is failed as SEND_INTERRUPTED, and nothing else is', async () => {
+    const chat = await prisma.conversation.create({ data: { profileId, jid: '6281234567099@s.whatsapp.net', name: 'Terputus', type: 'user' } });
+    const hourAgo = new Date(Date.now() - 60 * 60_000);
+    const row = (status: string, createdAt: Date) =>
+      prisma.message.create({
+        data: {
+          profileId, conversationId: chat.id, messageId: `pending_${status}_${createdAt.getTime()}`, direction: 'outgoing',
+          senderJid: '6281234567890', type: 'text', content: { text: 'Terputus' }, status, timestamp: createdAt, createdAt,
+        },
+      });
+    const stuck = await row('pending', hourAgo);
+    const young = await row('pending', new Date());
+    const queued = await row('queued', hourAgo);
+
+    await app.get(InterruptedSendCron).sweep();
+
+    expect(await prisma.message.findUniqueOrThrow({ where: { id: stuck.id } })).toMatchObject({
+      status: 'failed',
+      metadata: { failure: { code: 'SEND_INTERRUPTED', reason: expect.stringContaining('may have gone out') } },
+    });
+    expect((await prisma.message.findUniqueOrThrow({ where: { id: young.id } })).status).toBe('pending');
+    expect((await prisma.message.findUniqueOrThrow({ where: { id: queued.id } })).status).toBe('queued');
   });
 
   it('once the profile is disconnected, a send answers 409 and its row is failed', async () => {

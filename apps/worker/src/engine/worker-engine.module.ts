@@ -16,6 +16,7 @@ import { SendGateService } from '@multiwa/engine-runtime';
 import { RealtimePublisherService } from './realtime-publisher.service';
 import { EngineManagerService } from './engine-manager.service';
 import { WorkerMessagesService } from './messages.service';
+import { InterruptedSendCron } from './interrupted-send.cron';
 import { WorkerRuleEngineService } from './rule-engine.service';
 import { AIService, EmailService, Notifier, PushService } from '@multiwa/engine-runtime';
 import { WorkerWebhookDispatcherService, WORKER_WEBHOOK_QUEUE } from './webhook-dispatcher.service';
@@ -32,6 +33,7 @@ import { WorkerWebhookDispatcherService, WORKER_WEBHOOK_QUEUE } from './webhook-
     SendGateService,
     EngineManagerService,
     WorkerMessagesService,
+    InterruptedSendCron,
     AIService,
     WorkerRuleEngineService,
     Notifier,

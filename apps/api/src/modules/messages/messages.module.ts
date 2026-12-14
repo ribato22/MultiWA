@@ -12,6 +12,7 @@ import { QuietProfileCron } from './quiet-profile.cron';
 import { SendGateService } from '@multiwa/engine-runtime';
 import { DailyResetCron } from './daily-reset.cron';
 import { InboundMediaSweepCron } from './inbound-media-sweep.cron';
+import { InterruptedSendCron } from './interrupted-send.cron';
 import { OutboundSendConsumer } from './outbound-send.consumer';
 import { OUTBOUND_SEND_QUEUE } from './outbound-send';
 import { ProfilesModule } from '../profiles/profiles.module';
@@ -29,6 +30,7 @@ import { EventsGateway } from '../events/events.gateway';
     SendGateService,
     DailyResetCron,
     InboundMediaSweepCron,
+    InterruptedSendCron,
     OutboundSendConsumer,
     // A settled send goes live through Socket.IO; EventsGateway (global) is the API's RealtimeEmitter.
     { provide: REALTIME_EMITTER, useExisting: EventsGateway },

@@ -151,6 +151,15 @@ twice. The gateway never retries one itself: with `DURABLE_SEND=true` it ends
 `failed` without another attempt, and a broadcast counts it failed even when
 `retryFailed` is on. It counts toward the daily limit only if it does go out later.
 
+A send the server stops in the middle of (a restart, a crash) leaves its message
+`pending`. The process that runs the engines (the API, or the worker with
+`ENGINE_HOST=worker`) fails such a message with the code `SEND_INTERRUPTED` when it
+starts and each minute, once the message is 10 minutes old (twice `SEND_TIMEOUT_MS`,
+if that is longer), with `message.failed` and the `message:outgoing` event, as any
+failed send. It is not sent again, since it may already have gone out. A send that
+process is still working on is never failed this way, however long it waits for
+its turn, and a queued message (`status: "queued"`) is left to its queue.
+
 ## Durable Sending (optional)
 
 By default, `POST /messages/...` sends synchronously and returns the result
