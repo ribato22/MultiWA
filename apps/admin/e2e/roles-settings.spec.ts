@@ -4,6 +4,7 @@ import { expectAccessible } from './support/axe';
 import type { Page } from '@playwright/test';
 
 const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true });
+const RESTART = 'Saved. Restart the api and worker to apply.';
 const person = (id: string, name: string, role: string) =>
   ({ id, name, email: `${id}@example.com`, role, isActive: true, lastLoginAt: null, createdAt: '2026-10-01T03:00:00.000Z' });
 const OWNER = person('u-olga', 'Olga Owner', 'owner');
@@ -87,14 +88,66 @@ test.describe('the server owner', () => {
   test.use({ user: { ...ME, role: 'owner', isServerOwner: true } });
 
   test('has the Storage tab and the SMTP settings, as the server stores them', async ({ page, backend }) => {
-    backend.route(get('/settings/storage', { type: 'local', source: 'database' }));
+    backend.route(get('/settings/storage', { type: 'local', source: 'database', inEffect: { source: 'database', problem: null, type: 'local' }, restartNeeded: false }));
     backend.route(get('/settings/smtp', { host: 'smtp.example.com', port: 587, user: '', pass: '', from: 'noreply@example.com', secure: false, source: 'database' }));
     await page.goto('/dashboard/settings?tab=storage');
     await expect(tab(page, 'Storage')).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByRole('tabpanel')).toContainText('values stored in database');
+    await expect(page.getByRole('tabpanel')).toContainText('In use since the API started: local storage, on the server, as saved here.');
+    await expect(page.getByText(RESTART)).toHaveCount(0);
     await tab(page, 'Notifications').click();
     await expect(page.getByRole('heading', { name: 'Email Server (SMTP)' })).toBeVisible();
     await expect(page.getByPlaceholder('smtp.gmail.com')).toHaveValue('smtp.example.com');
+  });
+
+  test('tests and saves the form, then says the saved storage waits for a restart', async ({ page, backend }) => {
+    const S3 = { type: 's3', s3Endpoint: 'https://s3.example.com', s3Bucket: 'media', s3AccessKey: 'key-1', s3SecretKey: 'secret-1' };
+    let saved: Record<string, unknown> = { type: 'local', source: 'env' };
+    // The API started on the environment's local storage; what is saved since applies at the next start.
+    backend.route(on('GET', '/settings/storage', () => ({
+      json: { ...saved, inEffect: { source: 'env', problem: null, type: 'local' }, restartNeeded: saved.type !== 'local' },
+    })));
+    backend.route(on('POST', '/settings/storage/test', { json: { success: true, message: 'Connected to bucket "media"' } }));
+    backend.route(on('PUT', '/settings/storage', (req) => {
+      saved = { ...JSON.parse(req.body!.toString()), s3AccessKey: 'key-••••', s3SecretKey: '••••', source: 'database' };
+      return { json: { success: true } };
+    }));
+    await page.goto('/dashboard/settings?tab=storage');
+    const panel = page.getByRole('tabpanel');
+    await expect(panel).toContainText('In use since the API started: local storage, on the server, from the environment variables.');
+    await expect(panel).toContainText('Saving moves no files');
+    await page.getByRole('button', { name: /S3 \/ MinIO/ }).click();
+    await page.getByPlaceholder('https://minio.example.com').fill(S3.s3Endpoint);
+    await page.getByPlaceholder('multiwa-uploads').fill(S3.s3Bucket);
+    await page.getByPlaceholder('your-access-key').fill(S3.s3AccessKey);
+    await page.getByPlaceholder('your-secret-key').fill(S3.s3SecretKey);
+    await page.getByRole('button', { name: 'Test Connection' }).click();
+    await expect(panel.getByRole('status')).toHaveText('Connected to bucket "media"');
+    expect(sentBody(backend, 'POST', '/settings/storage/test')).toEqual(S3); // the form, not what the server says about it
+    await expect(panel.getByText(RESTART)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Save Configuration' }).click();
+    await expect(panel.getByText(RESTART)).toBeVisible();
+    expect(sentBody(backend, 'PUT', '/settings/storage')).toEqual(S3);
+    await expect(page.getByPlaceholder('your-secret-key')).toHaveValue('••••'); // read again after the save
+    await expectAccessible(page, '[role="tabpanel"]');
+  });
+
+  test('says why the saved storage is not in use, and which one is', async ({ page, backend }) => {
+    backend.route(get('/settings/storage', {
+      type: 's3', s3Endpoint: 'https://s3.example.com', s3Bucket: 'media', s3AccessKey: 'key-••••', s3SecretKey: '••••', source: 'database',
+      inEffect: { source: 'env', problem: 'the S3 keys cannot be decrypted with this ENCRYPTION_KEY', type: 's3', s3Endpoint: 'https://s3.example.net', s3Bucket: 'uploads', s3Region: 'us-east-1' },
+      restartNeeded: false,
+    }));
+    backend.route(on('PUT', '/settings/storage', { status: 400, json: { message: 'Storage config not saved: the S3 keys cannot be decrypted with this ENCRYPTION_KEY' } }));
+    await page.goto('/dashboard/settings?tab=storage');
+    const panel = page.getByRole('tabpanel');
+    await expect(panel).toContainText('In use since the API started: S3 bucket uploads at https://s3.example.net (us-east-1), from the environment variables.');
+    await expect(panel).toContainText(
+      "The saved settings could not be used when the API started: the S3 keys cannot be decrypted with this ENCRYPTION_KEY. The environment's storage is in use.",
+    );
+    await expectAccessible(page, '[role="tabpanel"]');
+    await page.getByRole('button', { name: 'Save Configuration' }).click();
+    await expect(toasts(page).getByText('Storage config not saved: the S3 keys cannot be decrypted with this ENCRYPTION_KEY')).toBeVisible();
+    await expect(panel.getByText(RESTART)).toHaveCount(0);
   });
 
   test('cannot save the storage settings before they are read: a Save then would write the defaults over them', async ({ page, backend }) => {
