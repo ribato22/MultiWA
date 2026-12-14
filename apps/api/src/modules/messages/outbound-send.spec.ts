@@ -249,11 +249,17 @@ describe('sendNow', () => {
 
     await expect(sendNow(d, SEND)).resolves.toEqual({ sent: true, waMessageId: 'wa-1' });
 
-    expect(d.sendGate.executeWithGate).toHaveBeenCalledWith('p1', expect.any(Function), JOB.to, false, 'Hi');
+    expect(d.sendGate.executeWithGate).toHaveBeenCalledWith('p1', expect.any(Function), JOB.to, false, 'Hi', undefined);
     expect(prisma.message.update).toHaveBeenCalledWith({ where: { id: 'm1' }, data: { messageId: 'wa-1', status: 'sent' } });
     expect(d.events.emit).toHaveBeenCalledWith(AppEvents.MESSAGE.SENT, {
       profileId: 'p1', messageId: 'm1', waMessageId: 'wa-1', to: JOB.to, type: 'text', conversationId: 'c1',
     });
+  });
+
+  it('bounds the wait at the gate of a send its caller waits for', async () => {
+    const d = deps();
+    await sendNow(d, { ...SEND, maxWaitMs: 60_000 });
+    expect(d.sendGate.executeWithGate).toHaveBeenCalledWith('p1', expect.any(Function), JOB.to, false, 'Hi', 60_000);
   });
 
   it('marks it sent when a chat sync stored a copy under its WhatsApp id meanwhile, and keeps any other error', async () => {

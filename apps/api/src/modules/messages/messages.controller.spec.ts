@@ -8,6 +8,7 @@ import { BadRequestException, HttpException, ValidationPipe } from '@nestjs/comm
 vi.mock('@multiwa/database', () => ({ prisma: {} }));
 
 import { Readable } from 'stream';
+import { SEND_WAIT_MAX_MS } from '@multiwa/engine-runtime';
 import { MessagesController } from './messages.controller';
 import { API_KEY_SCOPE } from '../auth/decorators/require-scope.decorator';
 import { TENANT_CHECK } from '../../common/tenant/require-tenant.decorator';
@@ -71,11 +72,11 @@ describe('MessagesController: the routes', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it.each(['sendText', 'sendImage', 'sendVideo', 'sendAudio', 'sendDocument', 'sendLocation', 'sendContact', 'sendReaction', 'sendReply', 'sendPoll'])(
-    '%s sends the body as it came',
+    '%s sends the body as it came, waiting at most SEND_WAIT_MAX_MS for its turn',
     async (route) => {
       const dto = { profileId: 'p', to: '628111000111' };
       expect(await (controller as unknown as Record<string, (body: object) => Promise<unknown>>)[route](dto)).toEqual({ from: route });
-      expect(service[route]).toHaveBeenCalledWith(dto);
+      expect(service[route]).toHaveBeenCalledWith(dto, { maxWaitMs: SEND_WAIT_MAX_MS });
     },
   );
 

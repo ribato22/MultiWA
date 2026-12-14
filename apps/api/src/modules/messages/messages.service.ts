@@ -62,6 +62,12 @@ export function scheduledContentProblem(type: string, content: unknown): string 
 /** A stored media's file name: `<uuid>.<ext>`, nothing else. */
 const STORED_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]{1,5}$/;
 
+/** How a send waits for its turn at the send gate. */
+export interface SendOptions {
+  /** The longest it may wait for the profile's earlier sends; unset, as long as it takes. The HTTP routes set it. */
+  maxWaitMs?: number;
+}
+
 @Injectable()
 export class MessagesService {
   private readonly logger = new Logger(MessagesService.name);
@@ -80,36 +86,36 @@ export class MessagesService {
     private readonly realtime: RealtimeEmitter,
   ) {}
   // The content of each type is engine-runtime's outboundContent, which the worker's automation replies use too.
-  async sendText(dto: SendTextDto) {
-    return this.queueMessage(dto.profileId, dto.to, 'text', outboundContent.text(dto), dto.quotedMessageId);
+  async sendText(dto: SendTextDto, opts?: SendOptions) {
+    return this.queueMessage(dto.profileId, dto.to, 'text', outboundContent.text(dto), dto.quotedMessageId, opts);
   }
 
-  async sendImage(dto: SendImageDto) {
-    return this.queueMessage(dto.profileId, dto.to, 'image', outboundContent.image(dto));
+  async sendImage(dto: SendImageDto, opts?: SendOptions) {
+    return this.queueMessage(dto.profileId, dto.to, 'image', outboundContent.image(dto), undefined, opts);
   }
 
-  async sendVideo(dto: SendVideoDto) {
-    return this.queueMessage(dto.profileId, dto.to, 'video', outboundContent.video(dto));
+  async sendVideo(dto: SendVideoDto, opts?: SendOptions) {
+    return this.queueMessage(dto.profileId, dto.to, 'video', outboundContent.video(dto), undefined, opts);
   }
 
-  async sendAudio(dto: SendAudioDto) {
-    return this.queueMessage(dto.profileId, dto.to, 'audio', outboundContent.audio(dto));
+  async sendAudio(dto: SendAudioDto, opts?: SendOptions) {
+    return this.queueMessage(dto.profileId, dto.to, 'audio', outboundContent.audio(dto), undefined, opts);
   }
 
-  async sendDocument(dto: SendDocumentDto) {
-    return this.queueMessage(dto.profileId, dto.to, 'document', outboundContent.document(dto));
+  async sendDocument(dto: SendDocumentDto, opts?: SendOptions) {
+    return this.queueMessage(dto.profileId, dto.to, 'document', outboundContent.document(dto), undefined, opts);
   }
 
-  async sendLocation(dto: SendLocationDto) {
-    return this.queueMessage(dto.profileId, dto.to, 'location', outboundContent.location(dto));
+  async sendLocation(dto: SendLocationDto, opts?: SendOptions) {
+    return this.queueMessage(dto.profileId, dto.to, 'location', outboundContent.location(dto), undefined, opts);
   }
 
-  async sendContact(dto: SendContactDto) {
-    return this.queueMessage(dto.profileId, dto.to, 'contact', outboundContent.contact(dto));
+  async sendContact(dto: SendContactDto, opts?: SendOptions) {
+    return this.queueMessage(dto.profileId, dto.to, 'contact', outboundContent.contact(dto), undefined, opts);
   }
 
   // Send reaction
-  async sendReaction(dto: SendReactionDto) {
+  async sendReaction(dto: SendReactionDto, opts?: SendOptions) {
     // A message of the sending profile's chats: another profile's would name a chat this profile is not in.
     const message = await prisma.message.findFirst({
       where: { id: dto.messageId, profileId: dto.profileId },
@@ -125,12 +131,14 @@ export class MessagesService {
       {
         messageId: message.messageId,
         emoji: dto.emoji,
-      }
+      },
+      undefined,
+      opts,
     );
   }
 
   // Reply to message
-  async sendReply(dto: SendReplyDto) {
+  async sendReply(dto: SendReplyDto, opts?: SendOptions) {
     // A message of the sending profile's chats, as for a reaction.
     const quotedMessage = await prisma.message.findFirst({
       where: { id: dto.quotedMessageId, profileId: dto.profileId },
@@ -145,12 +153,13 @@ export class MessagesService {
       quotedMessage.conversation.jid,
       'text',
       { text: dto.text },
-      quotedMessage.messageId
+      quotedMessage.messageId,
+      opts,
     );
   }
 
   // Send poll
-  async sendPoll(dto: SendPollDto) {
+  async sendPoll(dto: SendPollDto, opts?: SendOptions) {
     if (dto.options.length < 2) {
       throw new BadRequestException('Poll must have at least 2 options');
     }
@@ -158,7 +167,7 @@ export class MessagesService {
       throw new BadRequestException('Poll cannot have more than 12 options');
     }
     
-    return this.queueMessage(dto.profileId, dto.to, 'poll', outboundContent.poll(dto));
+    return this.queueMessage(dto.profileId, dto.to, 'poll', outboundContent.poll(dto), undefined, opts);
   }
 
   // Core queue method
@@ -169,6 +178,7 @@ export class MessagesService {
     type: string,
     content: any,
     quotedMessageId?: string,
+    opts?: SendOptions,
   ) {
     const profile = await prisma.profile.findUnique({ where: { id: profileId } });
     if (!profile) throw new NotFoundException('Profile not found');
@@ -249,7 +259,7 @@ export class MessagesService {
     // worker runs for its automation replies. A message it did not send is already failed and logged; this answers.
     const outcome = await sendNow(
       { engines: this.engineManager, sendGate: this.sendGate, events: this.eventEmitter, realtime: this.realtime },
-      { messageDbId: message.id, profileId, conversationId: conversation.id, jid, type, content, quotedMessageId, isCold },
+      { messageDbId: message.id, profileId, conversationId: conversation.id, jid, type, content, quotedMessageId, isCold, maxWaitMs: opts?.maxWaitMs },
     );
     if (outcome.sent) {
       this.logger.log(`Message sent successfully: ${outcome.waMessageId}`);

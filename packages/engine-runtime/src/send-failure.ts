@@ -8,7 +8,7 @@ import { prisma } from '@multiwa/database';
 export interface SendFailure {
   /**
    * A send-gate code (SEND_GATE_REJECTIONS: DAILY_LIMIT_REACHED, COLD_DAILY_LIMIT_REACHED, COLD_CIRCUIT_OPEN,
-   * REPEAT_SUPPRESSED, SEND_TIMEOUT), MEDIA_URL_REFUSED or MEDIA_URL_UNAVAILABLE, PROFILE_DISCONNECTED, ACK_ERROR
+   * REPEAT_SUPPRESSED, SEND_QUEUE_FULL, SEND_TIMEOUT), MEDIA_URL_REFUSED or MEDIA_URL_UNAVAILABLE, PROFILE_DISCONNECTED, ACK_ERROR
    * (WhatsApp failed it after the send), INVALID_REQUEST, ENGINE_ERROR (the engine refused or threw), or SEND_INTERRUPTED
    * (a send whose server stopped during it).
    */
@@ -22,6 +22,7 @@ const REASONS: Record<string, string> = {
   COLD_DAILY_LIMIT_REACHED: 'The daily limit for messages that start a conversation was reached',
   COLD_CIRCUIT_OPEN: 'Messages that start a conversation are paused after failed deliveries',
   REPEAT_SUPPRESSED: 'The same text went to this chat moments ago',
+  SEND_QUEUE_FULL: "The profile's earlier sends would have held it too long; it was refused, not sent",
   SEND_TIMEOUT: 'WhatsApp did not confirm the send in time; it may still arrive',
   PROFILE_DISCONNECTED: 'The profile is not connected',
   ACK_ERROR: 'WhatsApp reported that the message failed',

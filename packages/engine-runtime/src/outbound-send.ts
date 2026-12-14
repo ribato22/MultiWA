@@ -177,6 +177,8 @@ export interface StoredSend {
   content: any;
   quotedMessageId?: string;
   isCold: boolean;
+  /** The longest it may wait for the profile's earlier sends, when a caller is waiting for it (send-gate.service.ts). */
+  maxWaitMs?: number;
 }
 
 /**
@@ -221,13 +223,14 @@ async function sendStored(deps: SendDeps, m: StoredSend): Promise<SendNowOutcome
       m.jid,
       m.isCold,
       repeatDedupeText(m.type, m.content),
+      m.maxWaitMs,
     );
   } catch (error: any) {
     const failure = failureOf(error);
     await fail(failure, error?.message);
     // The row keeps the code in metadata.failure; the log keeps the whole send-gate body (DAILY_LIMIT_REACHED,
-    // COLD_DAILY_LIMIT_REACHED, COLD_CIRCUIT_OPEN, REPEAT_SUPPRESSED, SEND_TIMEOUT, with its limit, count or retry
-    // time), which is our own object.
+    // COLD_DAILY_LIMIT_REACHED, COLD_CIRCUIT_OPEN, REPEAT_SUPPRESSED, SEND_QUEUE_FULL, SEND_TIMEOUT, with its limit,
+    // count or retry time), which is our own object.
     if (error instanceof HttpException) {
       logger.warn(`Send gate rejected message ${m.messageDbId}: ${JSON.stringify(error.getResponse())}`);
     } else {

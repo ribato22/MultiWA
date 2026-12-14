@@ -71,6 +71,8 @@ describe('MessagesService', () => {
         '628',
         'poll',
         expect.objectContaining({ question: 'Q', options: ['a', 'b'], allowMultipleAnswers: true }),
+        undefined,
+        undefined,
       );
     });
   });
@@ -111,7 +113,7 @@ describe('MessagesService', () => {
       const spy = vi.fn().mockResolvedValue({ status: 'queued' });
       (service as any).queueMessage = spy;
       await service.sendReply({ profileId: 'p', quotedMessageId: 'm-1', text: 'hi' } as any);
-      expect(spy).toHaveBeenCalledWith('p', '628111000111@s.whatsapp.net', 'text', { text: 'hi' }, 'false_628111000111@c.us_3EB0ABC');
+      expect(spy).toHaveBeenCalledWith('p', '628111000111@s.whatsapp.net', 'text', { text: 'hi' }, 'false_628111000111@c.us_3EB0ABC', undefined);
     });
 
     it("a reaction or a reply looks for the message in the sending profile's chats only", async () => {
@@ -131,9 +133,11 @@ describe('MessagesService', () => {
       (service as any).queueMessage = spy;
     });
 
-    it('sendText builds a text payload (with an undefined quote by default)', async () => {
+    it('sendText builds a text payload (with an undefined quote by default), and passes on how long it may wait', async () => {
       await service.sendText({ profileId: 'p', to: '628', text: 'hello' } as any);
-      expect(spy).toHaveBeenCalledWith('p', '628', 'text', { text: 'hello' }, undefined);
+      expect(spy).toHaveBeenCalledWith('p', '628', 'text', { text: 'hello' }, undefined, undefined);
+      await service.sendText({ profileId: 'p', to: '628', text: 'hello' } as any, { maxWaitMs: 5000 });
+      expect(spy).toHaveBeenLastCalledWith('p', '628', 'text', { text: 'hello' }, undefined, { maxWaitMs: 5000 });
     });
 
     it('sendImage defaults the mimetype to image/jpeg', async () => {
@@ -143,6 +147,8 @@ describe('MessagesService', () => {
         '628',
         'image',
         expect.objectContaining({ url: 'http://x/y.jpg', mimetype: 'image/jpeg' }),
+        undefined,
+        undefined,
       );
     });
 
@@ -153,6 +159,8 @@ describe('MessagesService', () => {
         '628',
         'audio',
         expect.objectContaining({ ptt: false, mimetype: 'audio/mpeg' }),
+        undefined,
+        undefined,
       );
     });
   });
@@ -191,7 +199,7 @@ describe('MessagesService: the other sends', () => {
     await service.sendDocument({ profileId: 'p', to: '628', base64: 'QUJD', filename: 'a.pdf' } as any);
     await service.sendDocument({ profileId: 'p', to: '628', url: 'https://example.com/a.pdf', mimetype: 'application/pdf' } as any);
     await service.sendLocation({ profileId: 'p', to: '628', latitude: 1.1, longitude: 104, name: 'Office', address: 'Street 1' } as any);
-    expect(queued.mock.calls).toEqual([
+    expect(queued.mock.calls.map((call) => call.slice(0, 4))).toEqual([
       ['p', '628', 'video', { url: 'https://example.com/v.mp4', base64: undefined, caption: 'c', mimetype: 'video/mp4' }],
       ['p', '628', 'document', { url: undefined, base64: 'QUJD', filename: 'a.pdf', caption: undefined, mimetype: 'application/octet-stream' }],
       ['p', '628', 'document', expect.objectContaining({ mimetype: 'application/pdf' })],
@@ -217,7 +225,7 @@ describe('MessagesService: the other sends', () => {
 
   it('a voice note is sent as one when asked', async () => {
     await service.sendAudio({ profileId: 'p', to: '628', base64: 'QUJD', mimetype: 'audio/ogg', ptt: true } as any);
-    expect(queued).toHaveBeenCalledWith('p', '628', 'audio', { url: undefined, base64: 'QUJD', mimetype: 'audio/ogg', ptt: true });
+    expect(queued).toHaveBeenCalledWith('p', '628', 'audio', { url: undefined, base64: 'QUJD', mimetype: 'audio/ogg', ptt: true }, undefined, undefined);
   });
 });
 

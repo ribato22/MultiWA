@@ -145,6 +145,27 @@ twice. The gateway never retries one itself: with `DURABLE_SEND=true` it ends
 `failed` without another attempt, and a broadcast counts it failed even when
 `retryFailed` is on. It counts toward the daily limit only if it does go out later.
 
+A send through the API (`POST /messages/text` and the other single-send routes)
+waits its turn behind the profile's earlier sends for at most **`SEND_WAIT_MAX_MS`**
+(`SEND_TIMEOUT_MS` by default). The gate estimates the wait when the send arrives:
+the pacing still owed since the profile's last send, plus `messageDelayMs` and the
+most `messageDelayJitterMs` can add for each send already waiting. A send that would
+wait longer is refused at once with **HTTP 429**, and its message is stored as
+`failed` with the code `SEND_QUEUE_FULL`:
+
+```json
+{ "error": "SEND_QUEUE_FULL", "message": "The profile's earlier sends would hold this one for about 75 s, longer than the 60 s a send through the API may wait", "retryInMs": 15000 }
+```
+
+Without the bound, a client or a proxy could give up on a held request and send it
+again while the first one still went out. Sends that no request waits for (bulk,
+broadcast, scheduled, automation replies, and every send with `DURABLE_SEND=true`)
+wait their turn however long it takes, and so do OTPs.
+
+Every 429 of the send gate carries a **`Retry-After`** header: the seconds until
+`resetAt` (a daily limit), `retryAt` (the cold circuit) or `retryInMs` (a repeated
+reply, a full queue) has passed.
+
 A send the server stops in the middle of (a restart, a crash) leaves its message
 `pending`. The process that runs the engines (the API, or the worker with
 `ENGINE_HOST=worker`) fails such a message with the code `SEND_INTERRUPTED` when it

@@ -30,6 +30,7 @@ Under Docker Compose, the API and the worker read every variable in the `.env` n
 | `DURABLE_SEND` | ❌ | `false` | Enqueue outbound sends in Redis (BullMQ) with retry |
 | `OUTBOUND_SEND_CONCURRENCY` | ❌ | `10` | Max concurrent durable send deliveries |
 | `SEND_TIMEOUT_MS` | ❌ | `60000` | The longest one WhatsApp send may take before it fails with `504 SEND_TIMEOUT` |
+| `SEND_WAIT_MAX_MS` | ❌ | `SEND_TIMEOUT_MS` | The longest a send through the API may wait for its profile's earlier sends; past it, `429 SEND_QUEUE_FULL` at once |
 | `SEND_REPEAT_SUPPRESS_MS` | ❌ | `60000` | A text identical to one sent to the same recipient within this long is refused with `429`; `0` = off |
 | `OTP_FALLBACK_URL` | ❌ | - | The second channel of `POST /messages/otp`; unset, there is none |
 | `WWEBJS_MEMORY_LIMIT_MB` | ❌ | `2500` | Memory (MB) above which a profile's Chromium is restarted from its session; `0` = off |
@@ -429,6 +430,15 @@ Every send goes through its profile's send gate ([10 - Messaging](./10-messaging
 **Optional** | Number (milliseconds) | Default: `60000`
 
 A text identical to one the profile sent the same recipient within this long is refused with `429` `{ "error": "REPEAT_SUPPRESSED", "retryInMs": … }`, so an automation that answers every message with the same text cannot use up the daily limit. Only plain text counts, and only a send that went out. `0`, or a value that is not a number, turns it off. Each process keeps its own memory of recent texts, and a restart clears it.
+
+### `SEND_WAIT_MAX_MS`
+**Optional** | Number (milliseconds) | Default: `SEND_TIMEOUT_MS`
+
+The longest a send through the API (`POST /messages/text` and the other single-send routes) may wait for its turn behind the profile's earlier sends. The gate estimates the wait when the send arrives, from the profile's `messageDelayMs` and `messageDelayJitterMs` and the sends already waiting; a send that would wait longer is refused at once with `429` `{ "error": "SEND_QUEUE_FULL", "retryInMs": … }` and a `Retry-After` header, and its message is stored as `failed`. Keep it below the time your clients and proxies wait for an answer: a client that gives up on a held request may send it again while the first one still goes out. Bulk, broadcast, scheduled, automation and queued sends, and OTPs, are not bounded. A value below 1, or one that is not a number, means the default.
+
+```env
+SEND_WAIT_MAX_MS=30000
+```
 
 ### Cold sends
 

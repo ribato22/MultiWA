@@ -245,6 +245,25 @@ describe('Send path (e2e, mock engine)', () => {
     expect((await prisma.message.findUniqueOrThrow({ where: { id: queued.id } })).status).toBe('queued');
   });
 
+  // A send through the API waited its turn however long the pacing took, past the time a client or a proxy waits.
+  it("a send the profile's pacing would hold past SEND_WAIT_MAX_MS is refused at once with 429 and Retry-After", async () => {
+    const { messageDelayMs } = await prisma.profile.findUniqueOrThrow({ where: { id: profileId } });
+    await prisma.profile.update({ where: { id: profileId }, data: { messageDelayMs: 120_000 } });
+    try {
+      const started = Date.now();
+      const res = await send('POST', '/messages/text', { profileId, to: '6281234567002', text: 'Terlalu lama menunggu' });
+      expect(Date.now() - started).toBeLessThan(5_000);
+      expect(res.statusCode, res.body).toBe(429);
+      expect(res.json()).toMatchObject({ error: 'SEND_QUEUE_FULL', retryInMs: expect.any(Number) });
+      expect(Number(res.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+      expect(Number(res.headers['retry-after'])).toBeLessThanOrEqual(60);
+      const row = await prisma.message.findFirstOrThrow({ where: { profileId, conversation: { jid: '6281234567002@s.whatsapp.net' } } });
+      expect(row).toMatchObject({ status: 'failed', metadata: { failure: { code: 'SEND_QUEUE_FULL' } } });
+    } finally {
+      await prisma.profile.update({ where: { id: profileId }, data: { messageDelayMs } });
+    }
+  });
+
   it('once the profile is disconnected, a send answers 409 and its row is failed', async () => {
     const disconnect = await send('POST', `/profiles/${profileId}/disconnect`);
     expect(disconnect.statusCode, disconnect.body).toBe(201);

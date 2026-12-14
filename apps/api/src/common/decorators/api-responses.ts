@@ -50,10 +50,12 @@ export function ApiNotFound(resource = 'Resource') {
   });
 }
 
-/** 429 — per-profile daily send limit reached. */
+/** 429 — the send gate refused the send, and Retry-After says when to try again. */
 export function ApiRateLimited() {
   return ApiTooManyRequestsResponse({
-    description: 'Per-profile daily send limit reached. Retry after the limit resets (00:00 WIB).',
-    schema: { example: { statusCode: 429, message: 'Daily message limit reached', error: 'Too Many Requests' } },
+    description:
+      "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, 00:00 WIB), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
+    headers: { 'Retry-After': { description: 'Seconds to wait before sending it again.', schema: { type: 'integer' } } },
+    schema: { example: { error: 'DAILY_LIMIT_REACHED', lane: 'service', limit: 1000, count: 1000, resetAt: '2026-12-14T17:00:00.000Z' } },
   });
 }

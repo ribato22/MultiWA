@@ -100,7 +100,7 @@ An error has its HTTP status, and a body with the status, a message and the stat
 - On the routes of your workspaces' resources (profiles, contacts, conversations, calls and the like), an id outside your organization, or of nothing at all, is this `403`: the API does not say which.
 - The customer routes (`/customers/...`) answer `404` instead, for an id outside your organization as for an id of nothing.
 - A validation error (`400`) lists every problem in `message`.
-- Some errors carry a code of their own in `error`: a send through a disconnected profile is `409` `PROFILE_DISCONNECTED`, and the send gate's `429` is `{ "error": "DAILY_LIMIT_REACHED", … }` without `statusCode` (see [Messaging](./10-messaging.md)).
+- Some errors carry a code of their own in `error`: a send through a disconnected profile is `409` `PROFILE_DISCONNECTED`, and the send gate's `429` is `{ "error": "DAILY_LIMIT_REACHED", … }` without `statusCode`, with a `Retry-After` header in seconds (see [Messaging](./10-messaging.md)).
 - A refusal with reasons is `409` `{ "message": "…", "reasons": ["…"] }`, from the call settings and the announcement (see [Calls](#calls-calls)).
 
 ---
@@ -232,6 +232,8 @@ A scheduled message is `pending` until it is due, `sending` while it goes out, t
 >
 > The message is stored with `status: "failed"` and a `message.failed` event is emitted. Nothing is retried automatically, so reconnect the profile and send again. `POST /messages/otp` does not return the 409: it fails over to its secondary channel, or answers `502 OTP_DELIVERY_FAILED` when no channel delivers. Bulk batches, broadcasts and scheduled messages record the message as `failed` instead of returning an error. With `DURABLE_SEND=true` a send is enqueued instead and retried a bounded number of times before it ends `failed` (see [Durable Sending](./10-messaging.md#durable-sending-optional)).
 
+> **Wait bound.** The same endpoints answer **`429 Too Many Requests`** with `"error": "SEND_QUEUE_FULL"` at once when the profile's earlier sends would hold the send longer than `SEND_WAIT_MAX_MS` (`SEND_TIMEOUT_MS`, 60 s, by default). Nothing was sent, and the message is stored as `failed`. Send it again after the `Retry-After` header's seconds. See [Send Gate](./10-messaging.md#send-gate-pacing--daily-limit).
+
 > **Send timeout.** The same endpoints answer **`504 Gateway Timeout`** with `"error": "SEND_TIMEOUT"` when the WhatsApp engine has not finished the send after `SEND_TIMEOUT_MS` (60 s by default). The message is stored as `failed` and `message.failed` is emitted, but WhatsApp may still deliver it, so a retry can send it twice. See [Send Gate](./10-messaging.md#send-gate-pacing--daily-limit).
 
 > **Why a message failed.** A failed message keeps the reason in `metadata.failure`, which `GET /messages/:id` and the message lists return:
@@ -240,7 +242,7 @@ A scheduled message is `pending` until it is due, `sending` while it goes out, t
 > { "failure": { "code": "DAILY_LIMIT_REACHED", "reason": "The profile's daily message limit was reached", "at": "2026-12-12T08:00:00.000Z" } }
 > ```
 >
-> `code` is one of: a send-gate code (`DAILY_LIMIT_REACHED`, `COLD_DAILY_LIMIT_REACHED`, `COLD_CIRCUIT_OPEN`, `REPEAT_SUPPRESSED`, `SEND_TIMEOUT`); `MEDIA_URL_REFUSED` or `MEDIA_URL_UNAVAILABLE` (a media URL MultiWA would not fetch, or could not); `PROFILE_DISCONNECTED`; `INVALID_REQUEST`; `ENGINE_ERROR` (the engine refused the send or threw, and `reason` is its error); `SEND_INTERRUPTED` (a send whose server stopped during it: it may have gone out, so it is not sent again; see [Send Gate](./10-messaging.md#send-gate-pacing--daily-limit)); or `ACK_ERROR` (WhatsApp reported the message failed after it was sent). The message's other metadata is kept. A message that went out after all, such as a timed-out send that WhatsApp delivered later, keeps its `failure` but has the newer status. Messages that failed before this was added have no `failure`.
+> `code` is one of: a send-gate code (`DAILY_LIMIT_REACHED`, `COLD_DAILY_LIMIT_REACHED`, `COLD_CIRCUIT_OPEN`, `REPEAT_SUPPRESSED`, `SEND_QUEUE_FULL`, `SEND_TIMEOUT`); `MEDIA_URL_REFUSED` or `MEDIA_URL_UNAVAILABLE` (a media URL MultiWA would not fetch, or could not); `PROFILE_DISCONNECTED`; `INVALID_REQUEST`; `ENGINE_ERROR` (the engine refused the send or threw, and `reason` is its error); `SEND_INTERRUPTED` (a send whose server stopped during it: it may have gone out, so it is not sent again; see [Send Gate](./10-messaging.md#send-gate-pacing--daily-limit)); or `ACK_ERROR` (WhatsApp reported the message failed after it was sent). The message's other metadata is kept. A message that went out after all, such as a timed-out send that WhatsApp delivered later, keeps its `failure` but has the newer status. Messages that failed before this was added have no `failure`.
 
 ### Bulk Messaging (`/bulk`)
 
