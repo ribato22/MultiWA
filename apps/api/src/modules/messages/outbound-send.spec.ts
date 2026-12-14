@@ -14,14 +14,25 @@ import { HttpException, HttpStatus, Logger } from '@nestjs/common';
 vi.mock('@multiwa/database', () => ({
   prisma: {
     conversation: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
-    message: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
+    message: { findUnique: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
     $executeRaw: vi.fn(),
   },
 }));
 
+import { existsSync, mkdtempSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import { prisma } from '@multiwa/database';
 import { AppEvents } from '@multiwa/core';
-import { deliverQueuedSend, sendNow, storeOutgoingMessage, type OutboundSendJob, type StoredSend } from '@multiwa/engine-runtime';
+import {
+  deliverQueuedSend,
+  inboundMediaStore,
+  resetInboundMediaStore,
+  sendNow,
+  storeOutgoingMessage,
+  type OutboundSendJob,
+  type StoredSend,
+} from '@multiwa/engine-runtime';
 
 const JOB: OutboundSendJob = { messageDbId: 'm1', profileId: 'p1', to: '628123@s.whatsapp.net', type: 'text', content: { text: 'Hi' } };
 
@@ -37,6 +48,7 @@ const failedEvent = (d: ReturnType<typeof deps>) => d.events.emit.mock.calls.fin
 
 beforeEach(() => {
   vi.mocked(prisma.message.findUnique).mockReset().mockResolvedValue({ lane: 'cold' } as any);
+  vi.mocked(prisma.message.findMany).mockReset().mockResolvedValue([]);
   vi.mocked(prisma.message.update).mockReset().mockResolvedValue({} as any);
   vi.mocked(prisma.message.updateMany).mockReset().mockResolvedValue({ count: 1 });
   vi.mocked(prisma.$executeRaw).mockReset().mockResolvedValue(1 as any);
@@ -69,6 +81,34 @@ describe('deliverQueuedSend', () => {
     ]);
     expect(d.engines.getEngine('p1').sendText).toHaveBeenCalledOnce();
     expect(d.events.emit).toHaveBeenCalledWith(AppEvents.MESSAGE.SENT, expect.objectContaining({ messageId: 'm1', waMessageId: 'wa-1' }));
+  });
+
+  // A message this number sent is read from the engine too (handleInboundMessage). A send slower than its wait has its
+  // echo stored first, media and all: that copy gives way the same, and the media it kept goes with it.
+  it("drops the engine's echo of the send, stored first, with the media it kept", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'echo-'));
+    vi.stubEnv('STORAGE_PATH', dir);
+    resetInboundMediaStore();
+    try {
+      await (await inboundMediaStore())!.put('inbound/p1/echo.jpg', Buffer.from('x'), 'image/jpeg');
+      expect(existsSync(join(dir, 'inbound/p1/echo.jpg'))).toBe(true);
+      vi.mocked(prisma.message.update)
+        .mockRejectedValueOnce(Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }))
+        .mockResolvedValueOnce({} as any);
+      vi.mocked(prisma.message.findMany).mockResolvedValueOnce([{ content: { mediaKey: 'inbound/p1/echo.jpg' } }] as any);
+      vi.mocked(prisma.message.deleteMany).mockResolvedValue({ count: 1 });
+
+      await deliverQueuedSend(deps(), JOB, false);
+
+      const copies = { profileId: 'p1', messageId: 'wa-1', NOT: { id: 'm1' } };
+      expect(prisma.message.findMany).toHaveBeenCalledWith({ where: copies, select: { content: true } });
+      expect(prisma.message.deleteMany).toHaveBeenCalledWith({ where: copies });
+      expect(existsSync(join(dir, 'inbound/p1/echo.jpg'))).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+      resetInboundMediaStore();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('fails a send the engine refuses, without a retry: the engine may have sent it anyway', async () => {

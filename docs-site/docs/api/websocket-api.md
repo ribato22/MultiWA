@@ -69,7 +69,7 @@ Socket.IO keeps the connection alive itself, so there is no application-level pi
 | `qr:update` | A new QR code is shown while the profile links (owners and admins only) | `{ profileId, qrCode }` |
 | `connection:status` | The engine connects, disconnects, retries or fails | `{ profileId, status, phoneNumber?, phone?, reason? }` |
 | `message` | An incoming message was stored | `{ type: "message:received", message, conversation }` |
-| `message:outgoing` | A message to a chat was sent, or failed, whatever sent it | `{ message }` |
+| `message:outgoing` | A message to a chat was sent, or failed, whatever sent it, the phone too | `{ message }` |
 | `message:ack` | WhatsApp reports a new status for an outgoing message | `{ profileId, messageId, status }` |
 | `conversation:update` | A chat's team-inbox status or assignee changes, or its snooze ends | `{ id, profileId, status, snoozedUntil, assignedUserId, assignedUser }` |
 | `call:update` | An incoming call rings, is rejected or ends, or its outcome, follow-up or assignee changes | The call, plus `profileId` |
@@ -143,7 +143,7 @@ A message to a chat once its send settled: sent, or failed. It comes for every s
 }
 ```
 
-A message that is still queued, waiting for the send gate or another try, has not settled: it comes once it does. Messages written on the phone itself do not come.
+A message that is still queued, waiting for the send gate or another try, has not settled: it comes once it does. A message written on the phone, WhatsApp Desktop or another linked device comes too, about 5 seconds after it went, stored as outgoing with `status: "sent"` ([Incoming Messages](<../features/messaging.md#incoming-messages>)).
 
 ### message:ack
 
