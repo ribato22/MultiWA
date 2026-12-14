@@ -87,6 +87,7 @@ describe('the storage in effect', () => {
     await start({ type: 'local', s3Endpoint: 'https://s3.example.com', s3AccessKeyEnc: 'not-encrypted' });
     expect(storageInEffect()).toEqual({ source: 'database', problem: null, vars: { STORAGE_TYPE: 'local' } });
     expect(storageEnv()).toMatchObject({ STORAGE_TYPE: 'local', S3_ENDPOINT: 'https://s3.env.example.com' });
+    expect(errors).not.toHaveBeenCalled(); // nor decrypted: a worker without the API's ENCRYPTION_KEY logs no failure
   });
 
   it.each([

@@ -68,6 +68,7 @@ export interface StorageInEffect {
 }
 
 const FROM_ENV: StorageInEffect = { source: 'env', problem: null, vars: {} };
+const SAVED_LOCAL: StorageInEffect = { source: 'database', problem: null, vars: { STORAGE_TYPE: 'local' } };
 
 /** Why these saved settings cannot be used, or null. */
 function problemOf(row: SavedStorage, config: StorageConfig): string | null {
@@ -89,15 +90,16 @@ function problemOf(row: SavedStorage, config: StorageConfig): string | null {
  */
 export function resolveStorage(saved: unknown, env: NodeJS.ProcessEnv = process.env): StorageInEffect {
   if (!saved) return FROM_ENV;
+  // Local storage reads no key: none is decrypted, so a worker without the API's ENCRYPTION_KEY logs no failure.
+  if ((saved as SavedStorage).type === 'local') return SAVED_LOCAL;
   const config = storageConfig(saved, env);
   const problem = problemOf(saved as SavedStorage, config);
   if (problem) return { ...FROM_ENV, problem };
-  const vars: Record<string, string> = config.type === 's3'
-    ? {
-      STORAGE_TYPE: 's3', S3_ENDPOINT: config.s3Endpoint, S3_BUCKET: config.s3Bucket, S3_REGION: config.s3Region,
-      S3_ACCESS_KEY: config.s3AccessKey, S3_SECRET_KEY: config.s3SecretKey,
-    }
-    : { STORAGE_TYPE: 'local' };
+  if (config.type === 'local') return SAVED_LOCAL;
+  const vars: Record<string, string> = {
+    STORAGE_TYPE: 's3', S3_ENDPOINT: config.s3Endpoint, S3_BUCKET: config.s3Bucket, S3_REGION: config.s3Region,
+    S3_ACCESS_KEY: config.s3AccessKey, S3_SECRET_KEY: config.s3SecretKey,
+  };
   return { source: 'database', problem: null, vars };
 }
 
