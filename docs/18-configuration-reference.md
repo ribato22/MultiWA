@@ -22,7 +22,7 @@ Under Docker Compose, the API and the worker read every variable in the `.env` n
 | `DEMO_MODE` | ❌ | `false` | Read-only API for a public demo: every write except signing in answers `403` |
 | `CORS_ORIGINS` | ❌ | `http://localhost:3001,http://localhost:3333` (Docker) | Comma-separated allowed origins |
 | `ADMIN_URL` | ❌ | `http://localhost:3001` | The dashboard's address, as people open it: password reset links point at it |
-| `TRUST_PROXY` | ❌ | - (`172.16.0.0/12` in `docker-compose.production.yml`) | Address of the reverse proxy in front of the API, so rate limits and logins see the client's address |
+| `TRUST_PROXY` | ❌ | - (`172.16.0.0/12` in both compose files) | Address of the reverse proxy in front of the API, so rate limits and logins see the client's address |
 | `NEXT_PUBLIC_API_URL` | ❌ | `http://localhost:3333` | Where a dashboard opened on `localhost` opens its realtime connection. **Build-time**: only for an admin image you build |
 | `DEFAULT_ENGINE` | ❌ | `whatsapp-web-js` | WhatsApp engine (`whatsapp-web-js` or `baileys`) |
 | `DEFAULT_COUNTRY_CODE` | ❌ | `62` | Country code a phone number's local `0` prefix stands for |
@@ -187,7 +187,7 @@ CORS_ORIGINS=https://admin.yourdomain.com,https://app.yourdomain.com
 ```
 
 ### `TRUST_PROXY`
-**Optional** | String (comma-separated IP addresses or CIDRs) | Default: unset (`172.16.0.0/12` in `docker-compose.production.yml`)
+**Optional** | String (comma-separated IP addresses or CIDRs) | Default: unset (`172.16.0.0/12` in `docker-compose.yml` and `docker-compose.production.yml`, whose Caddy is the only way in)
 
 The address of the reverse proxy in front of the API. Without it, behind a proxy every request comes from the proxy's address: every client shares one rate limit, and logins record the proxy's address. With it, the API takes the client address that proxy appended to `X-Forwarded-For`.
 
@@ -903,8 +903,8 @@ Read by the compose files, not by MultiWA ([16 - Docker Deployment](./16-deploym
 | `REDIS_PORT` | `docker-compose.yml` | `6380` | The host port of Redis, on `127.0.0.1` |
 | `REDIS_PASSWORD` | `docker-compose.production.yml` | required | Redis's password, and part of the `REDIS_URL` the compose file builds |
 | `REDIS_MAXMEMORY` | `docker-compose.production.yml` | `512mb` | Redis's memory limit. Past it Redis refuses writes (`noeviction`) instead of dropping queued jobs |
-| `API_PORT` | `docker-compose.yml` | `3333` | The host port of the API; inside its container the API always listens on 3333 |
-| `ADMIN_PORT` | `docker-compose.yml` | `3001` | The host port of the dashboard |
+| `API_PORT` | `docker-compose.yml` | `3333` | The host port Caddy serves the API on; inside its container the API always listens on 3333 |
+| `ADMIN_PORT` | `docker-compose.yml` | `3001` | The host port Caddy serves the dashboard on, with the API under `/api/` |
 
 ---
 

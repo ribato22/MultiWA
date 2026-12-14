@@ -7,10 +7,10 @@
 # checkout instead: docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 # For a server that other machines reach, over HTTPS, use docker-compose.production.yml (docs/16).
 #
-# Access:
+# Access, through Caddy (docker/caddy/Caddyfile.local), the only service that publishes ports:
 #   Admin Dashboard: http://localhost:3001
 #   API Swagger:     http://localhost:3333/api/docs
-#   API Endpoint:    http://localhost:3333/api/v1
+#   API Endpoint:    http://localhost:3333/api/v1 (also http://localhost:3001/api/v1)
 
 services:
   # ─── Database ──────────────────────────────
@@ -90,8 +90,8 @@ services:
       # Sign-up is open only to the first account (the server's owner), unless exactly true.
       ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3001,http://localhost:3333}
-      # The API port is published, so no proxy is trusted unless set (behind a proxy on this network: 172.16.0.0/12).
-      TRUST_PROXY: ${TRUST_PROXY:-}
+      # Caddy, on this file's Docker network, is the only way in: the api takes the client's address from it.
+      TRUST_PROXY: ${TRUST_PROXY:-172.16.0.0/12}
       # Where the WhatsApp engines run. The api and the worker must agree: with 'worker' the api hands its engine work
       # to the worker, and must not open the sessions itself (each profile would run twice, on the same sessions volume).
       ENGINE_HOST: ${ENGINE_HOST:-api}
@@ -137,8 +137,7 @@ services:
       # Recordings in progress, on a volume of their own too: a restart in the middle of a call leaves its recording
       # to be stored (partial) at the next start.
       CALL_RECORDINGS_TMP: ${CALL_RECORDINGS_TMP:-/data/call-recordings-tmp}
-    ports:
-      - "${API_PORT:-3333}:3333"
+    # No port of its own: Caddy serves it on API_PORT.
     volumes:
       - sessions_data:/data/sessions
       - media_data:/data/media
@@ -241,8 +240,7 @@ services:
     restart: unless-stopped
     environment:
       NODE_ENV: production
-    ports:
-      - "${ADMIN_PORT:-3001}:3001"
+    # No port of its own: Caddy serves it on ADMIN_PORT.
     depends_on:
       api:
         condition: service_started
@@ -252,6 +250,27 @@ services:
       timeout: 10s
       retries: 3
       start_period: 40s
+    networks:
+      - multiwa
+
+  # ─── Reverse Proxy (Caddy) ─────────────────
+  # The only service that publishes ports, the same two as before: the dashboard on ADMIN_PORT, with the API under
+  # /api/ and /socket.io/, and the API alone on API_PORT (docker/caddy/Caddyfile.local). Plain HTTP, for this machine;
+  # a server that others reach over HTTPS runs docker-compose.production.yml.
+  caddy:
+    image: caddy:2-alpine
+    container_name: multiwa-caddy
+    restart: unless-stopped
+    ports:
+      - "${ADMIN_PORT:-3001}:3001"
+      - "${API_PORT:-3333}:3333"
+    volumes:
+      - ./docker/caddy/Caddyfile.local:/etc/caddy/Caddyfile:ro
+    depends_on:
+      api:
+        condition: service_started
+      admin:
+        condition: service_started
     networks:
       - multiwa
 
