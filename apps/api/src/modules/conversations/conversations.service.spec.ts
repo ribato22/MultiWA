@@ -3,7 +3,7 @@
 // and GroupsService is stubbed so the WhatsApp engine chain never loads on Node.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 
 vi.mock('@multiwa/database', () => ({
   prisma: {
@@ -11,7 +11,7 @@ vi.mock('@multiwa/database', () => ({
     profile: { findMany: vi.fn(), findUnique: vi.fn() },
     user: { findFirst: vi.fn() },
     conversation: {
-      aggregate: vi.fn(),
+      groupBy: vi.fn(),
       findMany: vi.fn(),
       count: vi.fn(),
       findUnique: vi.fn(),
@@ -46,7 +46,7 @@ describe('ConversationsService', () => {
   beforeEach(() => {
     vi.mocked(prisma.workspace.findMany).mockReset();
     vi.mocked(prisma.profile.findMany).mockReset();
-    vi.mocked(prisma.conversation.aggregate).mockReset();
+    vi.mocked(prisma.conversation.groupBy).mockReset();
     vi.mocked(prisma.conversation.findMany).mockReset();
     vi.mocked(prisma.conversation.count).mockReset();
     vi.mocked(prisma.conversation.findUnique).mockReset();
@@ -58,30 +58,24 @@ describe('ConversationsService', () => {
   });
 
   describe('getOrgUnreadCount (tenant scoping)', () => {
-    it('returns 0 and never aggregates when the org has no workspaces', async () => {
-      vi.mocked(prisma.workspace.findMany).mockResolvedValueOnce([] as any);
+    it("adds up the unread messages of ONLY the org's profiles, in all and per profile", async () => {
+      vi.mocked(prisma.conversation.groupBy).mockResolvedValueOnce([
+        { profileId: 'p1', _sum: { unreadCount: 40 } },
+        { profileId: 'p2', _sum: { unreadCount: 2 } },
+      ] as any);
 
-      const total = await makeService().getOrgUnreadCount('org-1');
+      const unread = await makeService().getOrgUnreadCount('org-1');
 
-      expect(total).toBe(0);
-      expect(prisma.profile.findMany).not.toHaveBeenCalled();
-      expect(prisma.conversation.aggregate).not.toHaveBeenCalled();
+      expect(unread).toEqual({ count: 42, byProfile: { p1: 40, p2: 2 } });
+      expect(prisma.conversation.groupBy).toHaveBeenCalledWith(
+        expect.objectContaining({ by: ['profileId'], where: { profile: { workspace: { organizationId: 'org-1' } }, unreadCount: { gt: 0 } } }),
+      );
     });
 
-    it('sums unreadCount over ONLY the org profiles (scoped `in` filter)', async () => {
-      vi.mocked(prisma.workspace.findMany).mockResolvedValueOnce([{ id: 'w1' }, { id: 'w2' }] as any);
-      vi.mocked(prisma.profile.findMany).mockResolvedValueOnce([{ id: 'p1' }, { id: 'p2' }] as any);
-      vi.mocked(prisma.conversation.aggregate).mockResolvedValueOnce({ _sum: { unreadCount: 42 } } as any);
+    it('is 0 with no unread message', async () => {
+      vi.mocked(prisma.conversation.groupBy).mockResolvedValueOnce([] as any);
 
-      const total = await makeService().getOrgUnreadCount('org-1');
-
-      expect(total).toBe(42);
-      expect(prisma.profile.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { workspaceId: { in: ['w1', 'w2'] } } }),
-      );
-      expect(prisma.conversation.aggregate).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { profileId: { in: ['p1', 'p2'] } } }),
-      );
+      expect(await makeService().getOrgUnreadCount('org-1')).toEqual({ count: 0, byProfile: {} });
     });
   });
 
@@ -249,13 +243,13 @@ describe('ConversationsService', () => {
       };
       vi.mocked(prisma.conversation.findMany).mockResolvedValueOnce([conv] as any);
       vi.mocked(prisma.conversation.count).mockResolvedValueOnce(1 as any);
-      vi.mocked(prisma.contact.findMany).mockResolvedValueOnce([{ phone: '628111', name: 'Alice' }] as any);
+      vi.mocked(prisma.contact.findMany).mockResolvedValueOnce([{ profileId: 'prof-1', phone: '628111', name: 'Alice' }] as any);
 
       const { conversations } = await makeService().findAll('prof-1', {});
       const row = conversations[0] as any;
 
       expect(prisma.contact.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { profileId: 'prof-1', phone: { in: ['628111'] } } }),
+        expect.objectContaining({ where: { profileId: { in: ['prof-1'] }, phone: { in: ['628111'] } } }),
       );
       expect(row.contactName).toBe('Alice');
       expect(row.contactPhone).toBe('628111');
@@ -283,6 +277,73 @@ describe('ConversationsService', () => {
 
       expect(getById).toHaveBeenCalledWith('prof-1', gid);
       expect(row.contactName).toBe('Group Chat');
+    });
+  });
+
+  describe('findAll (every profile of the organization)', () => {
+    it("lists only the organization's profiles' chats, with the same filters, each naming its profile", async () => {
+      vi.mocked(prisma.conversation.findMany).mockResolvedValueOnce([] as any);
+      vi.mocked(prisma.conversation.count).mockResolvedValueOnce(0 as any);
+
+      await makeService().findAll(undefined, { organizationId: 'org-1', status: 'open', assignee: 'unassigned', offset: 50 });
+
+      const where = { profile: { workspace: { organizationId: 'org-1' } }, status: 'open', assignedUserId: null };
+      expect(prisma.conversation.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where, skip: 50, orderBy: { lastMessageAt: 'desc' } }),
+      );
+      expect(prisma.conversation.count).toHaveBeenCalledWith({ where });
+      const listArgs = vi.mocked(prisma.conversation.findMany).mock.calls[0][0] as any;
+      expect(listArgs.include.profile).toEqual({ select: { id: true, displayName: true, phoneNumber: true } });
+    });
+
+    it('a list of one profile names no profile: the caller chose it', async () => {
+      vi.mocked(prisma.conversation.findMany).mockResolvedValueOnce([] as any);
+      vi.mocked(prisma.conversation.count).mockResolvedValueOnce(0 as any);
+
+      await makeService().findAll('prof-1', { organizationId: 'org-1' });
+
+      const listArgs = vi.mocked(prisma.conversation.findMany).mock.calls[0][0] as any;
+      expect(listArgs.where).toEqual({ profileId: 'prof-1' });
+      expect(listArgs.include).not.toHaveProperty('profile');
+    });
+
+    // Prisma reads `undefined` as no filter at all: that would be every organization's chats.
+    it('refuses a list with neither a profile nor an organization, and reads nothing', async () => {
+      await expect(makeService().findAll(undefined, {})).rejects.toBeInstanceOf(ForbiddenException);
+      expect(prisma.conversation.findMany).not.toHaveBeenCalled();
+    });
+
+    it("names an unlinked chat from its own profile's contacts, not another number's", async () => {
+      const conv = (id: string, profileId: string) => ({
+        id, profileId, jid: '628111@s.whatsapp.net', type: 'user', name: null, unreadCount: 0, _count: { messages: 0 }, contact: null,
+      });
+      vi.mocked(prisma.conversation.findMany).mockResolvedValueOnce([conv('c1', 'p1'), conv('c2', 'p2')] as any);
+      vi.mocked(prisma.conversation.count).mockResolvedValueOnce(2 as any);
+      vi.mocked(prisma.contact.findMany).mockResolvedValueOnce([
+        { profileId: 'p1', phone: '628111', name: 'Alice' },
+        { profileId: 'p2', phone: '628111', name: 'Ibu Alice' },
+      ] as any);
+
+      const { conversations } = await makeService().findAll(undefined, { organizationId: 'org-1' });
+
+      expect(prisma.contact.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { profileId: { in: ['p1', 'p2'] }, phone: { in: ['628111', '628111'] } } }),
+      );
+      expect(conversations.map((c: any) => [c.id, c.contactName])).toEqual([['c1', 'Alice'], ['c2', 'Ibu Alice']]);
+    });
+
+    it("asks a group's name of the group chat's own profile", async () => {
+      const gid = '120363-abc@g.us';
+      vi.mocked(prisma.conversation.findMany).mockResolvedValueOnce([
+        { id: 'c3', profileId: 'p2', jid: gid, type: 'group', name: gid, unreadCount: 0, _count: { messages: 1 }, contact: null },
+      ] as any);
+      vi.mocked(prisma.conversation.count).mockResolvedValueOnce(1 as any);
+      const getById = vi.fn().mockResolvedValue({ name: 'Team' });
+
+      const { conversations } = await makeService({ getById }).findAll(undefined, { organizationId: 'org-1' });
+
+      expect(getById).toHaveBeenCalledWith('p2', gid);
+      expect((conversations[0] as any).contactName).toBe('Team');
     });
   });
 

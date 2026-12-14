@@ -17,7 +17,7 @@ import { prisma } from '@multiwa/database';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { Verify2FADto } from './dto';
-import { FailedSignIns } from './failed-sign-ins';
+import { FailedSignIns, KnownAddresses } from './failed-sign-ins';
 
 const SECRETS: Record<string, string> = { JWT_SECRET: 'test-access-secret', JWT_REFRESH_SECRET: 'test-refresh-secret' };
 const config = { get: (key: string, def?: unknown) => SECRETS[key] ?? def };
@@ -139,14 +139,33 @@ describe('wrong passwords', () => {
   const email = 'target@example.com';
   const TARGET = { ...USER, id: 'user-3', email, twoFactorEnabled: false };
 
-  it('twenty for one email, from any address, stop its sign-in for 15 minutes, the right password too', async () => {
+  it('twenty for one email from one address stop that address for 15 minutes, the right password too, and no other', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ ...TARGET, passwordHash } as any);
-    for (let i = 0; i < 20; i++) await expect(auth.login({ email, password: `guess ${i}` })).rejects.toMatchObject({ status: 401 });
-    await expect(auth.login({ email, password: 'the right password' })).rejects.toMatchObject({ status: 429 });
+    for (let i = 0; i < 20; i++) await expect(auth.login({ email, password: `guess ${i}` }, '203.0.113.9')).rejects.toMatchObject({ status: 401 });
+    await expect(auth.login({ email, password: 'the right password' }, '203.0.113.9')).rejects.toMatchObject({ status: 429 });
+    await expect(auth.login({ email, password: 'the right password' }, '198.51.100.7')).resolves.toHaveProperty('accessToken');
 
     vi.setSystemTime(Date.now() + 15 * 60_000);
-    await expect(auth.login({ email, password: 'the right password' })).resolves.toHaveProperty('accessToken');
+    await expect(auth.login({ email, password: 'the right password' }, '203.0.113.9')).resolves.toHaveProperty('accessToken');
+  });
+
+  it('a hundred in an hour from addresses new to the account stop every new address, never one it signed in from', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const crowd = 'crowd@example.com';
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ ...TARGET, email: crowd, passwordHash } as any);
+    // The owner's usual address; as a new address then, its sign-in counted as the first of the hundred.
+    await expect(auth.login({ email: crowd, password: 'the right password' }, '192.0.2.1')).resolves.toHaveProperty('accessToken');
+    for (let i = 0; i < 99; i++) {
+      await expect(auth.login({ email: crowd, password: 'a guess' }, `203.0.113.${i % 50}`)).rejects.toMatchObject({ status: 401 });
+    }
+    await expect(auth.login({ email: crowd, password: 'the right password' }, '198.51.100.7')).rejects.toMatchObject({
+      status: 429, response: { error: 'TOO_MANY_FAILED_SIGN_INS' },
+    });
+    await expect(auth.login({ email: crowd, password: 'the right password' }, '192.0.2.1')).resolves.toHaveProperty('accessToken');
+
+    vi.setSystemTime(Date.now() + 60 * 60_000);
+    await expect(auth.login({ email: crowd, password: 'the right password' }, '198.51.100.7')).resolves.toHaveProperty('accessToken');
   });
 
   it('the right password clears them, and other emails are not affected', async () => {
@@ -155,6 +174,15 @@ describe('wrong passwords', () => {
     await expect(auth.login({ email: 'other@example.com', password: 'the right password' })).resolves.toHaveProperty('accessToken');
     for (let i = 0; i < 19; i++) await expect(auth.login({ email: 'other@example.com', password: 'a guess' })).rejects.toMatchObject({ status: 401 });
     await expect(auth.login({ email: 'other@example.com', password: 'the right password' })).resolves.toHaveProperty('accessToken');
+  });
+
+  it('an account keeps the last 5 addresses it signed in from', () => {
+    const known = new KnownAddresses();
+    for (let i = 1; i <= 6; i++) known.add('a@example.com', `192.0.2.${i}`);
+    expect(known.has('a@example.com', '192.0.2.1')).toBe(false);
+    expect(known.has('a@example.com', '192.0.2.2')).toBe(true);
+    expect(known.has('a@example.com', '192.0.2.6')).toBe(true);
+    expect(known.has('b@example.com', '192.0.2.6')).toBe(false);
   });
 
   it('forget the oldest of the 10,000 emails they keep, so made-up emails cannot fill memory', () => {

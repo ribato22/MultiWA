@@ -66,6 +66,19 @@ proxied '/socket.io/?EIO=4&transport=polling' | grep '"sid"' >/dev/null
 proxied / | grep -i '<html' >/dev/null
 echo "✓ caddy: serves the API under /api/ and /socket.io/, its health at /health, and the dashboard at /, over HTTPS"
 
+# Caddy as docker-compose.yml runs it (docker/caddy/Caddyfile.local), with the image that file names: plain HTTP, the
+# dashboard with the API under /api/ on 3001, and the API alone on 3333.
+local_caddy_image=$(sed -n 's/^ *image: \(caddy:[^ ]*\)$/\1/p' docker-compose.yml)
+start caddy-local --add-host "api:$(address api)" --add-host "admin:$(address admin)" \
+  -v "$PWD/docker/caddy/Caddyfile.local:/etc/caddy/Caddyfile:ro" -p 127.0.0.1::3001 -p 127.0.0.1::3333 "$local_caddy_image"
+local_proxied() { curl -fsS "http://127.0.0.1:$(port caddy-local "$1")$2"; }
+within 60 local_proxied 3333 /api/v1/health/ready
+local_proxied 3001 /api/v1/health/ready >/dev/null
+local_proxied 3001 /health | grep '"status":"ok"' >/dev/null
+local_proxied 3333 '/socket.io/?EIO=4&transport=polling' | grep '"sid"' >/dev/null
+local_proxied 3001 / | grep -i '<html' >/dev/null
+echo "✓ caddy (docker-compose.yml): the dashboard and the API on 3001, the API alone on 3333, over HTTP"
+
 # An upgrade: a database that 2.2.0 to 2.3.0 kept with `prisma db push` has the tables of 0_init and rows, but no
 # migration history. The api baselines it on its first start and runs the later migrations (docker/entrypoint-api.sh).
 start db-old -e POSTGRES_USER=multiwa -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=multiwa postgres:16-alpine

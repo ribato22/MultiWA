@@ -36,10 +36,17 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its older run. Every other run (a push to main, a schedule) has a group of its
+# own and runs to the end: a commit's result on main gates its publishing (ci-passed.yml).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   commit-policy:
     name: Commit and PR policy
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Checkout
