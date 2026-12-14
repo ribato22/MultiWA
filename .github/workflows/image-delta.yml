@@ -25,7 +25,7 @@ on:
       tag:
         description: Image tag the two runs exported
         type: string
-        default: wagw
+        default: airgap
 
 permissions:
   contents: read
