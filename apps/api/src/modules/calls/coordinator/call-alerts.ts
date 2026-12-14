@@ -29,7 +29,8 @@ export type RecordingFailure = 'recorder_failed' | 'announcement_failed' | 'uplo
 @Injectable()
 export class CallAlerts {
   private readonly logger = new Logger(CallAlerts.name);
-  // The quiet-profile alarm's time zone, so that both alerts read the same clock.
+  // QUIET_ALARM_TIMEZONE: one clock for this server's alert, the same text to every organization. The quiet-profile alarm
+  // reads each organization's own time zone.
   private readonly timeZone = parseActiveWindow(process.env.QUIET_ALARM_ACTIVE_HOURS, process.env.QUIET_ALARM_TIMEZONE).timeZone;
   // Each organization's last bell that was sent, on the deaths' own clock (`at`): a bell lost to a database outage
   // starts no quiet window.

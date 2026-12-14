@@ -3607,7 +3607,7 @@
             "description": "This Idempotency-Key came with a different request, another body or route (`IDEMPOTENCY_KEY_REUSED`)."
           },
           "429": {
-            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, 00:00 WIB), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
+            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, midnight in the organization's time zone), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before sending it again.",
@@ -3715,7 +3715,7 @@
             }
           },
           "429": {
-            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, 00:00 WIB), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
+            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, midnight in the organization's time zone), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before sending it again.",
@@ -3839,7 +3839,7 @@
             "description": "This Idempotency-Key came with a different request, another body or route (`IDEMPOTENCY_KEY_REUSED`)."
           },
           "429": {
-            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, 00:00 WIB), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
+            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, midnight in the organization's time zone), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before sending it again.",
@@ -3963,7 +3963,7 @@
             "description": "This Idempotency-Key came with a different request, another body or route (`IDEMPOTENCY_KEY_REUSED`)."
           },
           "429": {
-            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, 00:00 WIB), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
+            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, midnight in the organization's time zone), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before sending it again.",
@@ -4087,7 +4087,7 @@
             "description": "This Idempotency-Key came with a different request, another body or route (`IDEMPOTENCY_KEY_REUSED`)."
           },
           "429": {
-            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, 00:00 WIB), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
+            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, midnight in the organization's time zone), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before sending it again.",
@@ -4211,7 +4211,7 @@
             "description": "This Idempotency-Key came with a different request, another body or route (`IDEMPOTENCY_KEY_REUSED`)."
           },
           "429": {
-            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, 00:00 WIB), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
+            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, midnight in the organization's time zone), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before sending it again.",
@@ -4335,7 +4335,7 @@
             "description": "This Idempotency-Key came with a different request, another body or route (`IDEMPOTENCY_KEY_REUSED`)."
           },
           "429": {
-            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, 00:00 WIB), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
+            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, midnight in the organization's time zone), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before sending it again.",
@@ -4459,7 +4459,7 @@
             "description": "This Idempotency-Key came with a different request, another body or route (`IDEMPOTENCY_KEY_REUSED`)."
           },
           "429": {
-            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, 00:00 WIB), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
+            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, midnight in the organization's time zone), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before sending it again.",
@@ -4583,7 +4583,7 @@
             "description": "This Idempotency-Key came with a different request, another body or route (`IDEMPOTENCY_KEY_REUSED`)."
           },
           "429": {
-            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, 00:00 WIB), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
+            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, midnight in the organization's time zone), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before sending it again.",
@@ -4707,7 +4707,7 @@
             "description": "This Idempotency-Key came with a different request, another body or route (`IDEMPOTENCY_KEY_REUSED`)."
           },
           "429": {
-            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, 00:00 WIB), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
+            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, midnight in the organization's time zone), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before sending it again.",
@@ -4831,7 +4831,7 @@
             "description": "This Idempotency-Key came with a different request, another body or route (`IDEMPOTENCY_KEY_REUSED`)."
           },
           "429": {
-            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, 00:00 WIB), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
+            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, midnight in the organization's time zone), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before sending it again.",
@@ -13439,7 +13439,7 @@
             }
           },
           "429": {
-            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, 00:00 WIB), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
+            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, midnight in the organization's time zone), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before sending it again.",
@@ -18310,7 +18310,7 @@
             }
           },
           "429": {
-            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, 00:00 WIB), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
+            "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, midnight in the organization's time zone), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before sending it again.",
@@ -18662,6 +18662,11 @@
           "organizationName": {
             "type": "string",
             "example": "My Company"
+          },
+          "timezone": {
+            "type": "string",
+            "example": "Asia/Jakarta",
+            "description": "The new organization's IANA time zone, the browser's. One this server does not know leaves Asia/Jakarta."
           }
         },
         "required": [
@@ -19042,6 +19047,11 @@
           },
           "settings": {
             "type": "object"
+          },
+          "timezone": {
+            "type": "string",
+            "example": "Asia/Jakarta",
+            "description": "The organization's IANA time zone. Its profiles' daily limits reset at its midnight, and its automation hours and days, the quiet-profile alarm's hours and the dashboard's \"today\" follow it."
           }
         }
       },

@@ -22,6 +22,9 @@ model Organization {
   slug      String   @unique
   plan      String   @default("free") // free, pro, enterprise
   settings  Json     @default("{}")
+  // The organization's IANA time zone: its profiles' daily limits reset at its midnight, and its automation hours and
+  // days, the quiet-profile alarm's active hours and the dashboard's "today" follow it.
+  timezone  String   @default("Asia/Jakarta")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -153,7 +156,7 @@ model Profile {
   dailyResetAt    DateTime?
   // Warm-up ramp: when enabled, the effective daily cap climbs from
   // warmupStartPerDay up to dailyMessageLimit over warmupRampDays days, anchored
-  // at warmupStartedAt (WIB day boundaries). Reduces cold-outreach risk for new
+  // at warmupStartedAt (days of the organization's time zone). Reduces cold-outreach risk for new
   // or recovering numbers. All nullable, so existing rows need no backfill.
   warmupEnabled     Boolean  @default(false)
   warmupStartPerDay Int?

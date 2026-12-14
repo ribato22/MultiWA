@@ -5,7 +5,8 @@
 // authenticated principal in the controller, never from the body.
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEmail, IsNotEmpty, IsObject, IsOptional, IsString } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsObject, IsOptional, IsString, IsTimeZone } from 'class-validator';
+import { HasValue } from '../../../common/validators/has-value';
 import { ASSIGNABLE_ROLES } from '../../auth/roles';
 
 export class UpdateOrganizationDto {
@@ -19,6 +20,15 @@ export class UpdateOrganizationDto {
   @IsOptional()
   @IsObject()
   settings?: Record<string, any>;
+
+  @ApiPropertyOptional({
+    example: 'Asia/Jakarta',
+    description:
+      "The organization's IANA time zone. Its profiles' daily limits reset at its midnight, and its automation hours and days, the quiet-profile alarm's hours and the dashboard's \"today\" follow it.",
+  })
+  @HasValue()
+  @IsTimeZone()
+  timezone?: string;
 }
 
 export class AddMemberDto {

@@ -1,5 +1,5 @@
 // Registration closes after the server's first user, unless the server allows more: the pages offer it only while open.
-import { test, expect, gate, get, on, rendered, requestEnded, type FakeBackend } from './support/fixtures';
+import { test, expect, gate, get, on, rendered, requestEnded, ME, type FakeBackend } from './support/fixtures';
 import { expectAccessible } from './support/axe';
 
 /** `/auth/registration` held until the test opens the gate, then answering `open`. */
@@ -100,4 +100,24 @@ test('the register page keeps its form when the check fails', async ({ page, bac
   await page.goto('/auth/register');
   await answered;
   await expect(page.getByRole('button', { name: 'Create account' })).toBeVisible();
+});
+
+test.describe('in a browser in New York', () => {
+  test.use({ timezoneId: 'America/New_York' });
+
+  test("a sign-up sends the browser's time zone, the new organization's", async ({ page, backend }) => {
+    backend.route(get('/auth/registration', { open: true }));
+    backend.route(on('POST', '/auth/register', { json: { accessToken: 'test-token', refreshToken: 'test-refresh', user: ME } }));
+    await page.goto('/auth/register');
+    await page.getByLabel('Organization name').fill('Acme');
+    await page.getByLabel('Full name').fill('Ada Agent');
+    await page.getByLabel('Email address').fill('ada@example.com');
+    await page.getByLabel('Password').fill('a-long-passphrase');
+    await page.getByRole('button', { name: 'Create account' }).click();
+    const sent = () => backend.requests.find((r) => r.method === 'POST' && r.path === '/auth/register')?.body?.toString();
+    await expect.poll(sent).toBeTruthy();
+    expect(JSON.parse(sent()!)).toEqual({
+      name: 'Ada Agent', email: 'ada@example.com', password: 'a-long-passphrase', organizationName: 'Acme', timezone: 'America/New_York',
+    });
+  });
 });

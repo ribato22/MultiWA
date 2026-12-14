@@ -174,7 +174,7 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "Sends are refused: {{ $labels.reason }}"
-          description: "The send gate refused {{ $value | humanize }} sends in 15 minutes. DAILY_LIMIT_REACHED (replies too) and COLD_DAILY_LIMIT_REACHED (sends to contacts outside the service window) last until the counters reset at 00:00 WIB. COLD_CIRCUIT_OPEN pauses those sends while their delivery fails."
+          description: "The send gate refused {{ $value | humanize }} sends in 15 minutes. DAILY_LIMIT_REACHED (replies too) and COLD_DAILY_LIMIT_REACHED (sends to contacts outside the service window) last until the counters reset at midnight in the organization's time zone. COLD_CIRCUIT_OPEN pauses those sends while their delivery fails."
 
       - alert: WhatsAppSendTimeouts
         expr: sum(increase(multiwa_send_gate_rejections_total{reason="SEND_TIMEOUT"}[15m])) > 2

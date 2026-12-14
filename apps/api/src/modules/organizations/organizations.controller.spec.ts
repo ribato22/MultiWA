@@ -44,6 +44,15 @@ describe('organizations request bodies', () => {
     expect(await refused(UpdateOrganizationDto, { settings: { theme: 'dark' } })).toEqual([]);
   });
 
+  it('a time zone, when sent, is one Intl knows', async () => {
+    expect(await refused(UpdateOrganizationDto, { timezone: 'America/New_York' })).toEqual([]);
+    expect(await refused(UpdateOrganizationDto, { timezone: 'Asia/Kathmandu', name: 'Acme' })).toEqual([]);
+    expect(await refused(UpdateOrganizationDto, { name: 'Acme' })).toEqual([]);
+    for (const timezone of ['Mars/Olympus_Mons', 'Etc/Unknown', '', 7, null]) {
+      expect(await refused(UpdateOrganizationDto, { timezone })).toEqual(['timezone']);
+    }
+  });
+
   it('documents the roles the team routes give, and no other', () => {
     const documented = (dto: object) => Reflect.getMetadata('swagger/apiModelProperties', dto, 'role').enum;
     expect(documented(AddMemberDto.prototype)).toEqual(['admin', 'member', 'viewer']);

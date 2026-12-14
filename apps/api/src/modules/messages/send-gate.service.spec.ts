@@ -13,7 +13,7 @@ vi.mock('@multiwa/database', () => ({
 }));
 
 import { prisma } from '@multiwa/database';
-import { SendGateService, nextMidnightWIB, SEND_TIMEOUT_MS, sendGateRejections } from '@multiwa/engine-runtime';
+import { SendGateService, SEND_TIMEOUT_MS, sendGateRejections } from '@multiwa/engine-runtime';
 
 /** The codes the gate reports while `run` runs. */
 async function reported(run: () => Promise<unknown>): Promise<string[]> {
@@ -321,16 +321,58 @@ describe('SendGateService wait bound', () => {
   });
 });
 
-describe('nextMidnightWIB', () => {
-  it('returns the next 00:00 Asia/Jakarta as a UTC instant', () => {
-    // 2026-06-16T05:00:00Z = 12:00 WIB → next WIB midnight = 2026-06-17T00:00 WIB = 2026-06-16T17:00:00Z
-    const out = nextMidnightWIB(new Date('2026-06-16T05:00:00.000Z'));
-    expect(out.toISOString()).toBe('2026-06-16T17:00:00.000Z');
+// The lazy reset: the counters' reset when the cron has not run yet, at the same midnight, of the organization's zone.
+describe('SendGateService daily reset', () => {
+  let gate: SendGateService;
+  const NOW = new Date('2026-12-14T05:00:00Z'); // 00:00 in New York
+  const resets = () => vi.mocked(prisma.profile.update).mock.calls.map(([a]: any[]) => a).filter((a) => a.data.dailyResetAt);
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+    vi.mocked(prisma.profile.findUnique).mockReset();
+    vi.mocked(prisma.profile.update).mockReset().mockResolvedValue({} as any);
+    gate = new SendGateService();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("resets a due profile's counters until the next midnight of its organization's time zone, only while still due", async () => {
+    vi.mocked(prisma.profile.findUnique).mockResolvedValue(
+      profileRow({ dailyMessageCount: 7, dailyResetAt: new Date('2026-12-14T05:00:00Z'), workspace: { organization: { timezone: 'America/New_York' } } }) as any,
+    );
+    await expect(gate.executeWithGate('p1', async () => 'ok')).resolves.toBe('ok');
+    expect(resets()).toEqual([
+      {
+        where: { id: 'p1', OR: [{ dailyResetAt: null }, { dailyResetAt: { lte: NOW } }] },
+        data: { dailyMessageCount: 0, coldMessageCount: 0, dailyResetAt: new Date('2026-12-15T05:00:00Z') },
+      },
+    ]);
+    expect(vi.mocked(prisma.profile.findUnique).mock.calls[0][0]).toMatchObject({
+      select: { workspace: { select: { organization: { select: { timezone: true } } } } },
+    });
   });
 
-  it('rolls to the following day when already past WIB midnight boundary', () => {
-    // 2026-06-16T18:00:00Z = 2026-06-17T01:00 WIB → next WIB midnight = 2026-06-18T00:00 WIB = 2026-06-17T17:00:00Z
-    const out = nextMidnightWIB(new Date('2026-06-16T18:00:00.000Z'));
-    expect(out.toISOString()).toBe('2026-06-17T17:00:00.000Z');
+  it("counts from 0 after the reset, and a refusal names the organization's next midnight", async () => {
+    vi.mocked(prisma.profile.findUnique).mockResolvedValue(
+      profileRow({ dailyMessageLimit: 1, dailyMessageCount: 1, dailyResetAt: null, workspace: { organization: { timezone: 'Asia/Kolkata' } } }) as any,
+    );
+    await expect(gate.executeWithGate('p1', async () => 'ok')).resolves.toBe('ok'); // 1 of 1 was yesterday's
+
+    vi.mocked(prisma.profile.findUnique).mockResolvedValue(
+      profileRow({ dailyMessageLimit: 1, dailyMessageCount: 1, dailyResetAt: new Date('2026-12-14T18:30:00Z') }) as any,
+    );
+    const refused = await gate.executeWithGate('p1', async () => 'ok').catch((e: HttpException) => e.getResponse());
+    expect(refused).toMatchObject({ error: 'DAILY_LIMIT_REACHED', resetAt: new Date('2026-12-14T18:30:00Z') });
+    expect(resets()[0].data.dailyResetAt).toEqual(new Date('2026-12-14T18:30:00Z')); // 00:00 in Kolkata
+  });
+
+  it('sends on when the cron reset the profile first, and fails on any other error of the reset', async () => {
+    vi.mocked(prisma.profile.findUnique).mockResolvedValue(profileRow({ dailyResetAt: null }) as any);
+    vi.mocked(prisma.profile.update).mockRejectedValueOnce(Object.assign(new Error('No record'), { code: 'P2025' }));
+    await expect(gate.executeWithGate('p1', async () => 'ok')).resolves.toBe('ok');
+
+    vi.mocked(prisma.profile.update).mockRejectedValueOnce(new Error('connection lost'));
+    const send = vi.fn();
+    await expect(gate.executeWithGate('p1', send)).rejects.toThrow('connection lost');
+    expect(send).not.toHaveBeenCalled();
   });
 });
