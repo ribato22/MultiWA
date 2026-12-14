@@ -229,11 +229,12 @@ const MessageStatus = ({ status }: { status: string }) => {
 };
 
 /**
- * A settled outgoing message (message:outgoing) into the open chat: it replaces its own row, or else this tab's
- * optimistic row of the same send, whose answer it can beat, or else joins the end.
+ * A settled outgoing message (message:outgoing) into the open chat: it replaces its own row, or a row of the same
+ * WhatsApp message (the phone's copy of a send, stored before the send settled), or else this tab's optimistic row of
+ * the same send, whose answer it can beat, or else joins the end.
  */
 const placeOutgoing = (prev: Message[], msg: Message): Message[] => {
-  let i = prev.findIndex(m => m.id === msg.id);
+  let i = prev.findIndex(m => m.id === msg.id || (!!msg.messageId && m.messageId === msg.messageId));
   if (i < 0) i = prev.findIndex(m => m.id.startsWith('temp-') && m.type === msg.type && (msg.type !== 'text' || m.content?.text === msg.content?.text));
   return i < 0 ? [...prev, msg] : prev.map((m, j) => (j === i ? msg : m));
 };

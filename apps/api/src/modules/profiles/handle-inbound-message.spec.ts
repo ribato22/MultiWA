@@ -26,13 +26,13 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { prisma } from '@multiwa/database';
-import { apiBaseUrl, resetInboundMediaStore, saveInboundMessage, type InboundJob } from '@multiwa/engine-runtime';
+import { OWN_MESSAGE_WAIT_MS, apiBaseUrl, resetInboundMediaStore, saveInboundMessage, type InboundJob } from '@multiwa/engine-runtime';
 import { EngineManagerService } from './engine-manager.service';
 
 const PROFILE = '1eb28399-5fe1-40ed-bd0a-39a4b8ad4858';
 
 function makeService() {
-  const realtime = { emitMessage: vi.fn(), emitConnectionStatus: vi.fn(), emitMessageAck: vi.fn(), emitQR: vi.fn() };
+  const realtime = { emitMessage: vi.fn(), emitOutgoingMessage: vi.fn(), emitConnectionStatus: vi.fn(), emitMessageAck: vi.fn(), emitQR: vi.fn() };
   const ruleEngine = { processMessage: vi.fn().mockResolvedValue([]) };
   const notifications = { createForOrg: vi.fn() };
   const eventEmitter = { emit: vi.fn() };
@@ -70,11 +70,68 @@ describe('EngineManagerService.handleInboundMessage (characterization)', () => {
   });
   afterEach(() => vi.unstubAllEnvs());
 
-  it('1) skips own (fromMe) messages — nothing persisted', async () => {
-    const { service } = makeService();
-    await call(service, dm({ fromMe: true }));
-    expect(prisma.message.create).not.toHaveBeenCalled();
-    expect(prisma.conversation.findFirst).not.toHaveBeenCalled();
+  // A message this number sent, from the phone or another linked device, shows in its chat as outgoing. It waits
+  // OWN_MESSAGE_WAIT_MS first: MultiWA's own send has stored its WhatsApp id by then, and its echo is skipped.
+  describe('1) own (fromMe) messages', () => {
+    const ID = 'true_628123456789@c.us_3EB0AA';
+    const own = (overrides: Record<string, any> = {}) =>
+      dm({ fromMe: true, id: ID, from: '628111@c.us', to: '628123456789@c.us', ...overrides });
+    const afterWait = async (svc: any, message: any) => {
+      vi.useFakeTimers();
+      try {
+        const done = call(svc, message);
+        await vi.advanceTimersByTimeAsync(OWN_MESSAGE_WAIT_MS);
+        await done;
+      } finally {
+        vi.useRealTimers();
+      }
+    };
+
+    it('one typed on the phone is stored once as outgoing and sent, in its chat, and nothing runs after it', async () => {
+      const { service, realtime, emitEvent, notifyOrgUsers, ruleEngine } = makeService();
+      await afterWait(service, own());
+      expect(prisma.message.findFirst).toHaveBeenCalledWith({ where: { profileId: PROFILE, messageId: ID }, select: { id: true } });
+      expect(created(prisma.conversation.create)).toMatchObject({ jid: '628123456789@s.whatsapp.net', name: '628123456789', type: 'user' });
+      expect(created(prisma.message.create)).toMatchObject({
+        messageId: ID,
+        direction: 'outgoing',
+        status: 'sent',
+        senderJid: '628111@s.whatsapp.net',
+        content: { text: 'hello' },
+      });
+      // The chat moves up; its unread count and status stay.
+      expect((prisma.conversation.update as any).mock.calls[0][0].data).toEqual({ lastMessageAt: expect.any(Date) });
+      expect(realtime.emitOutgoingMessage).toHaveBeenCalledWith(PROFILE, expect.objectContaining({ id: 'msg-1', direction: 'outgoing' }));
+      expect(realtime.emitMessage).not.toHaveBeenCalled();
+      expect(emitEvent).not.toHaveBeenCalled();
+      expect(notifyOrgUsers).not.toHaveBeenCalled();
+      expect(prisma.contact.create).not.toHaveBeenCalled();
+      expect(ruleEngine.processMessage).not.toHaveBeenCalled();
+    });
+
+    it("MultiWA's own send, whose id the send stored during the wait, is not stored again", async () => {
+      const { service, realtime } = makeService();
+      (prisma.message.findFirst as any).mockResolvedValueOnce({ id: 'the-send' });
+      await afterWait(service, own());
+      expect(prisma.message.create).not.toHaveBeenCalled();
+      expect(realtime.emitOutgoingMessage).not.toHaveBeenCalled();
+    });
+
+    it('a status post, a broadcast list, a channel post, or one with no id to tell it from a send, is not stored', async () => {
+      const { service } = makeService();
+      await afterWait(service, own({ to: 'status@broadcast' }));
+      await afterWait(service, own({ to: '1234@broadcast' }));
+      await afterWait(service, own({ to: '120363999@newsletter' }));
+      await afterWait(service, own({ id: undefined }));
+      expect(prisma.message.create).not.toHaveBeenCalled();
+    });
+
+    it('one in a group is from this number, without the device a Baileys id carries', async () => {
+      const { service } = makeService();
+      await afterWait(service, own({ from: '628111:12@s.whatsapp.net', to: '120363@g.us' }));
+      expect(created(prisma.conversation.create)).toMatchObject({ jid: '120363@g.us', type: 'group', name: 'Group Subject' });
+      expect(created(prisma.message.create)).toMatchObject({ direction: 'outgoing', senderJid: '628111@s.whatsapp.net' });
+    });
   });
 
   it('2) skips WhatsApp system/protocol messages', async () => {

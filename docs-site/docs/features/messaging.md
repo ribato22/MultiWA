@@ -187,6 +187,7 @@ The process that runs the engine (the API, or the worker with `ENGINE_HOST=worke
 - **Once per profile.** A message is stored once per profile, by its WhatsApp id. One that WhatsApp delivers twice is saved once, and nothing runs for it a second time.
 - **Saved later rather than lost.** Before the save, a copy goes to the Redis queue `inbound`, due in 30 seconds. A saved message takes its copy out. One that was not saved, because the database refused it or the server stopped first, is saved from the copy, with up to 10 tries over about 43 minutes; its webhook and automation run then. A copy still in Redis survives a restart.
 - **Without Redis**, a message is saved as before, without the copy, and the log says so.
+- **Messages written on the phone.** A message the number sends from the phone, WhatsApp Desktop or another linked device is stored too, as outgoing and sent, in its chat, about 5 seconds after it went, so the dashboard shows the whole conversation (`message:outgoing`). Nothing else runs for it: no webhook, notification or automation. A message sent through MultiWA is stored once, as its send's own row. Status posts, broadcast lists and channel posts are not stored.
 
 ## Global Rate Limit
 

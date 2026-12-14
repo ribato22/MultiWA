@@ -40,6 +40,20 @@ test("an automation's reply shows up in the open chat, and its mark follows the 
   await expect(chat.getByLabel('Read')).toBeVisible();
 });
 
+test("a message typed on the phone shows up, and a send's own row of the same WhatsApp message takes its place", async ({ page, backend }) => {
+  await openChat(page, backend);
+  const chat = page.getByRole('main');
+
+  backend.emitToProfile(PROFILE.id, 'message:outgoing', settled({ id: 'own-1', messageId: 'wa-7', status: 'sent', content: { text: 'Typed on the phone' } }));
+  await expect(chat.getByText('Typed on the phone', { exact: true })).toBeVisible();
+
+  // A send slower than the wait for its echo: the echo was stored as the phone's copy, and the send's row replaces it.
+  backend.emitToProfile(PROFILE.id, 'message:outgoing', settled({ id: 'm-7', messageId: 'wa-7', status: 'sent', content: { text: 'Typed on the phone' } }));
+  backend.emitToProfile(PROFILE.id, 'message:outgoing', settled({ id: 'm-8', messageId: 'wa-8', status: 'sent', content: { text: 'Next one' } }));
+  await expect(chat.getByText('Next one', { exact: true })).toBeVisible(); // events come in order: m-7 is in by now
+  await expect(chat.getByText('Typed on the phone', { exact: true })).toHaveCount(1);
+});
+
 test('a send whose live update beats its answer shows once', async ({ page, backend }) => {
   await openChat(page, backend);
   const answer = gate();

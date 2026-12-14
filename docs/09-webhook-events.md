@@ -77,7 +77,7 @@ MultiWA generates the signing secret itself; a `secret` field in the request is 
 
 ### Incoming messages
 
-`message.received` is sent once per WhatsApp message: a message WhatsApp delivers twice is stored once, and nothing is sent for it again. A message the server could not save at once (the database was away, or the server stopped) is saved from its copy in Redis within about 43 minutes, and its `message.received` comes then ([Incoming Messages](./10-messaging.md#incoming-messages)).
+`message.received` is sent once per WhatsApp message: a message WhatsApp delivers twice is stored once, and nothing is sent for it again. A message the server could not save at once (the database was away, or the server stopped) is saved from its copy in Redis within about 43 minutes, and its `message.received` comes then ([Incoming Messages](./10-messaging.md#incoming-messages)). A message the number writes on the phone or another linked device sends no webhook: it is stored as outgoing, and shows in the dashboard.
 
 ### Failed messages
 
