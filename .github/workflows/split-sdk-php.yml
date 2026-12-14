@@ -33,6 +33,7 @@ jobs:
     needs: ci-passed
     name: Push packages/sdk-php to ribato22/multiwa-php
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       TAG: ${{ github.ref_name }}
     steps:

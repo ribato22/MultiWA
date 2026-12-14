@@ -1,6 +1,7 @@
 // ConversationsController: each route hands its request to ConversationsService, with the caller where it needs one.
 import 'reflect-metadata';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { ForbiddenException } from '@nestjs/common';
 
 vi.mock('@multiwa/database', () => ({ prisma: {} }));
 vi.mock('./conversations.service', () => ({ ConversationsService: class {} }));
@@ -25,7 +26,7 @@ describe('ConversationsController', () => {
     await controller.getMessages('c1', 30, 'm9');
 
     expect(service.findAll).toHaveBeenCalledWith('p1', {
-      type: 'group', limit: 20, offset: 40, search: 'Ana', status: 'open', assignee: 'me', userId: 'u1',
+      type: 'group', limit: 20, offset: 40, search: 'Ana', status: 'open', assignee: 'me', userId: 'u1', organizationId: 'o1',
     });
     expect(service.findOne).toHaveBeenCalledWith('c1', 10);
     expect(service.update).toHaveBeenCalledWith('c1', { status: 'resolved' }, 'u1');
@@ -35,9 +36,26 @@ describe('ConversationsController', () => {
     expect(service.getMessages).toHaveBeenCalledWith('c1', { limit: 30, before: 'm9' });
   });
 
-  it("counts the unread messages of the caller's organization", async () => {
-    service.getOrgUnreadCount.mockResolvedValueOnce(7);
-    expect(await controller.unreadCount(req)).toEqual({ count: 7 });
+  // GET /profiles needs profiles:read of a key with a scope list: the list of every profile's chats does too.
+  it("lists every profile's chats for a login, or a key that may list the profiles", async () => {
+    for (const user of [req.user, { ...req.user, apiKeyScopes: [] }, { ...req.user, apiKeyScopes: ['messages:read', 'profiles:read'] }]) {
+      expect(await controller.findAll({ user })).toEqual({ from: 'findAll' });
+    }
+    expect(service.findAll).toHaveBeenCalledTimes(3);
+    expect(service.findAll).toHaveBeenLastCalledWith(undefined, expect.objectContaining({ organizationId: 'o1' }));
+
+    await expect(controller.findAll({ user: { ...req.user, apiKeyScopes: ['messages:read'] } })).rejects.toBeInstanceOf(ForbiddenException);
+    expect(service.findAll).toHaveBeenCalledTimes(3);
+    // One profile's chats need no more than today.
+    await controller.findAll({ user: { ...req.user, apiKeyScopes: ['messages:read'] } }, 'p1');
+    expect(service.findAll).toHaveBeenLastCalledWith('p1', expect.objectContaining({ organizationId: 'o1' }));
+  });
+
+  it("counts the unread messages of the caller's organization, per profile for a caller who may list the profiles", async () => {
+    service.getOrgUnreadCount.mockResolvedValue({ count: 7, byProfile: { p1: 7 } });
+    expect(await controller.unreadCount(req)).toEqual({ count: 7, byProfile: { p1: 7 } });
+    expect(await controller.unreadCount({ user: { ...req.user, apiKeyScopes: ['messages:read', 'profiles:read'] } })).toEqual({ count: 7, byProfile: { p1: 7 } });
+    expect(await controller.unreadCount({ user: { ...req.user, apiKeyScopes: ['messages:read'] } })).toEqual({ count: 7 });
     expect(service.getOrgUnreadCount).toHaveBeenCalledWith('o1');
   });
 });

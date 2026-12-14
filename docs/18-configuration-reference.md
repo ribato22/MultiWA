@@ -22,7 +22,7 @@ Under Docker Compose, the API and the worker read every variable in the `.env` n
 | `DEMO_MODE` | ❌ | `false` | Read-only API for a public demo: every write except signing in answers `403` |
 | `CORS_ORIGINS` | ❌ | `http://localhost:3001,http://localhost:3333` (Docker) | Comma-separated allowed origins |
 | `ADMIN_URL` | ❌ | `http://localhost:3001` | The dashboard's address, as people open it: password reset links point at it |
-| `TRUST_PROXY` | ❌ | - (`172.16.0.0/12` in `docker-compose.production.yml`) | Address of the reverse proxy in front of the API, so rate limits and logins see the client's address |
+| `TRUST_PROXY` | ❌ | - (`172.16.0.0/12` in both compose files) | Address of the reverse proxy in front of the API, so rate limits and logins see the client's address |
 | `NEXT_PUBLIC_API_URL` | ❌ | `http://localhost:3333` | Where a dashboard opened on `localhost` opens its realtime connection. **Build-time**: only for an admin image you build |
 | `DEFAULT_ENGINE` | ❌ | `whatsapp-web-js` | WhatsApp engine (`whatsapp-web-js` or `baileys`) |
 | `DEFAULT_COUNTRY_CODE` | ❌ | `62` | Country code a phone number's local `0` prefix stands for |
@@ -44,6 +44,8 @@ Under Docker Compose, the API and the worker read every variable in the `.env` n
 | `MEDIA_ALLOW_PRIVATE_TARGETS` | ❌ | `false` | Allow the `url` of a media send to be on a private network (SSRF guard) |
 | `OPENAI_API_KEY` | for AI | - | The server's OpenAI key: AI routes, AI Reply actions and the auto-reply AI hook |
 | `OPENAI_BASE_URL` | ❌ | `https://api.openai.com/v1` | An OpenAI-compatible API to use instead |
+| `OPENAI_ALLOWED_MODELS` | ❌ | `gpt-4o-mini` | The models a caller of `POST /ai/complete` may pick, comma-separated |
+| `OPENAI_MAX_TOKENS` | ❌ | `2000` | The longest answer a caller of `POST /ai/complete` may ask for, in tokens |
 | `SMTP_HOST` | for email | - | The mail server for password reset and notification emails, with `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM` ([Email](#email-smtp)) |
 | `WORKER_HEALTH_PORT` | ❌ | `3002` | The worker's health check and metrics port |
 | `QUIET_ALARM_ACTIVE_HOURS` | ❌ | `07:00-22:00` | Daily window in which a connected profile's silence counts toward its quiet-profile alarm |
@@ -187,9 +189,9 @@ CORS_ORIGINS=https://admin.yourdomain.com,https://app.yourdomain.com
 ```
 
 ### `TRUST_PROXY`
-**Optional** | String (comma-separated IP addresses or CIDRs) | Default: unset (`172.16.0.0/12` in `docker-compose.production.yml`)
+**Optional** | String (comma-separated IP addresses or CIDRs) | Default: unset (`172.16.0.0/12` in `docker-compose.yml` and `docker-compose.production.yml`, whose Caddy is the only way in)
 
-The address of the reverse proxy in front of the API. Without it, behind a proxy every request comes from the proxy's address: every client shares one rate limit, and logins record the proxy's address. With it, the API takes the client address that proxy appended to `X-Forwarded-For`.
+The address of the reverse proxy in front of the API. Without it, behind a proxy every request comes from the proxy's address: every signed-out client shares one rate limit, wrong passwords from any client count as the proxy's, and logins record the proxy's address. With it, the API takes the client address that proxy appended to `X-Forwarded-For`.
 
 Only the hop that connects to the API is trusted, and only from a listed address, so a client cannot choose its address by sending its own `X-Forwarded-For`. Keep client networks out of the list: a client that connects to the API port directly from a listed address is taken for the proxy. A value that is not an address list, such as `1` or `true`, stops the API at boot.
 
@@ -253,13 +255,28 @@ DEFAULT_COUNTRY_CODE=62
 
 ## Rate Limiting
 
-The API allows **120 requests per minute per route and client address** (the global
-`ThrottlerGuard`). Signing up, signing in and every route that checks a password allow
-5: `POST /auth/register`, `/auth/login`, `/auth/2fa/verify`, `/auth/change-password`,
-`/auth/2fa/disable` and `/auth/2fa/backup-codes`, `DELETE /auth/account` and
-`DELETE /account/delete`. `POST /auth/refresh` allows 10. The limits are not set by
-environment variables. Behind a reverse proxy, set
+The API allows **120 requests per minute per route** to each signed-in user and to each
+API key (the global `ThrottlerGuard`), wherever the calls come from: users behind one
+proxy or office network do not share a limit. A call that carries neither, such as signing
+up or signing in, counts against its client address, and so does a token or key the API
+did not accept: a made-up one cannot get round the limit. A new API key's first call
+counts against the address too. Signing up, signing in and every route that checks a
+password allow 5: `POST /auth/register`, `/auth/login`, `/auth/2fa/verify`,
+`/auth/change-password`, `/auth/2fa/disable` and `/auth/2fa/backup-codes`,
+`DELETE /auth/account` and `DELETE /account/delete`. `POST /auth/refresh` allows 10. The
+limits are not set by environment variables. Behind a reverse proxy, set
 [`TRUST_PROXY`](#trust_proxy) so the client address is the caller's, not the proxy's.
+
+Wrong passwords lock an account's sign-in in two ways, neither of which locks its owner out
+of an address they signed in from before:
+
+- **20 from one address in 15 minutes** stop sign-ins to that account from that address
+  until the 15 minutes end, the right password too.
+- **100 from addresses new to the account in an hour** (OWASP ASVS 2.2.1) stop sign-ins to
+  it from every address it has not signed in from lately (its last 5), until the hour ends.
+
+The API answers `429` with `TOO_MANY_FAILED_SIGN_INS`. Both counts, and the addresses an
+account signed in from, are kept in memory: a restart clears them.
 
 `GET /metrics` has no limit. `GET /api/v1/uploads/file/...`, the route that serves uploaded files, allows 1200 a
 minute: MultiWA fetches an upload from it when it sends one, and the dashboard's chat shows uploads through it.
@@ -597,6 +614,23 @@ Without it they answer nothing, and `GET /ai/status` says so.
 An OpenAI-compatible API (its chat completions endpoint is `<OPENAI_BASE_URL>/chat/completions`). A profile's model
 name must be one it serves.
 
+### `OPENAI_ALLOWED_MODELS`
+**Optional** | Comma-separated model names | Default: `gpt-4o-mini`
+
+The models a caller of `POST /ai/complete` may name in `model`; without `model` it gets `gpt-4o-mini`. Any member and
+any API key can call the route, and the server's key pays, so another model answers `400`. With an
+`OPENAI_BASE_URL` that does not serve `gpt-4o-mini`, list the models it serves.
+
+```env
+OPENAI_ALLOWED_MODELS=gpt-4o-mini,gpt-4o
+```
+
+### `OPENAI_MAX_TOKENS`
+**Optional** | Integer | Default: `2000`
+
+The largest `maxTokens` a caller of `POST /ai/complete` may ask for; a larger one answers `400`. Without `maxTokens`
+an answer is at most 500 tokens.
+
 ---
 
 ## Quiet-Profile Alarm
@@ -903,8 +937,8 @@ Read by the compose files, not by MultiWA ([16 - Docker Deployment](./16-deploym
 | `REDIS_PORT` | `docker-compose.yml` | `6380` | The host port of Redis, on `127.0.0.1` |
 | `REDIS_PASSWORD` | `docker-compose.production.yml` | required | Redis's password, and part of the `REDIS_URL` the compose file builds |
 | `REDIS_MAXMEMORY` | `docker-compose.production.yml` | `512mb` | Redis's memory limit. Past it Redis refuses writes (`noeviction`) instead of dropping queued jobs |
-| `API_PORT` | `docker-compose.yml` | `3333` | The host port of the API; inside its container the API always listens on 3333 |
-| `ADMIN_PORT` | `docker-compose.yml` | `3001` | The host port of the dashboard |
+| `API_PORT` | `docker-compose.yml` | `3333` | The host port Caddy serves the API on; inside its container the API always listens on 3333 |
+| `ADMIN_PORT` | `docker-compose.yml` | `3001` | The host port Caddy serves the dashboard on, with the API under `/api/` |
 
 ---
 

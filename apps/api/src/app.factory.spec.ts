@@ -1,7 +1,7 @@
 // TRUST_PROXY: which address the API takes as the client's.
 //
-// The global ThrottlerGuard keys on req.ip. Behind nginx without trustProxy that is
-// nginx's address for every caller, so all apps shared one 120/min bucket per route.
+// The global ThrottlerGuard keys a signed-out call, and the sign-in lockout every wrong password, on req.ip. Behind
+// nginx without trustProxy that is nginx's address for every caller, so all of them shared one count.
 // Trusting X-Forwarded-For too far is worse: the caller could pick its own address.
 
 import { describe, it, expect } from 'vitest';

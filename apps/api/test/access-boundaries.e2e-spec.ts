@@ -1,7 +1,8 @@
 // Who may do what around API keys and automation order, through the real app (HTTP → guards → Prisma →
 // Postgres), tried as someone inside one organization would try them:
 //   - an API key making a wider key;
-//   - an order naming another organization's rule.
+//   - an order naming another organization's rule;
+//   - one user using up the rate limit for everyone behind the same address.
 // The unit specs pin the same rules with Prisma mocked.
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { Test } from '@nestjs/testing';
@@ -114,5 +115,18 @@ describe('Access boundaries (e2e)', () => {
     const changed = await send('PUT', `/automation/${saved.json().id}`, owner, { priority: 0.5 });
     expect([changed.statusCode, changed.json().message]).toEqual([400, ['priority must be an integer number']]);
     expect(await prisma.automation.findUniqueOrThrow({ where: { id: saved.json().id } })).toMatchObject({ priority: 1, cooldownSecs: 30 });
+  });
+
+  // Last: it uses up the owner's limit on GET /profiles for a minute.
+  it("counts the rate limit per user: one user's 121st call in a minute is refused, another user's from the same address is not, and made-up tokens count against the address", async () => {
+    const call = (authorization: string) =>
+      app.inject({ method: 'GET', url: '/api/v1/profiles', remoteAddress: '10.78.0.1', headers: { authorization } });
+    for (let i = 0; i < 120; i++) expect((await call(`Bearer ${owner.token}`)).statusCode).toBe(200);
+    expect((await call(`Bearer ${owner.token}`)).statusCode).toBe(429);
+    expect((await call(`Bearer ${stranger.token}`)).statusCode).toBe(200);
+
+    for (let i = 0; i < 120; i++) expect((await call('Bearer made-up')).statusCode).toBe(401);
+    expect((await call('Bearer made-up')).statusCode).toBe(429);
+    expect((await call(`Bearer ${stranger.token}`)).statusCode).toBe(200);
   });
 });
