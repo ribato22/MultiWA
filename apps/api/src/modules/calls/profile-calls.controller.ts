@@ -53,8 +53,8 @@ export class ProfileCallsController {
   }
 
   @Post(':id/calls-announcement')
-  // No throttle of its own: the global ThrottlerGuard keys on req.ip, which behind a proxy without TRUST_PROXY is the proxy's
-  // for every organization. The two-readers limit of announcement-audio.ts bounds the cost.
+  // No throttle of its own beyond the global one (120 a minute per user or API key). The two-readers limit of
+  // announcement-audio.ts bounds the cost.
   @Roles('owner', 'admin')
   @RequireScope('profiles:write')
   @RequireTenant({ from: 'param', key: 'id', resource: 'profile' })
