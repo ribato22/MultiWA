@@ -134,6 +134,8 @@ Uploaded media stays on the `media_data` volume unless you set `STORAGE_TYPE=s3`
 | `S3_ACCESS_KEY` / `S3_SECRET_KEY` | Required with `s3` |
 | `S3_BUCKET` | Defaults to `multiwa-media` |
 
+The server's owner can set the storage in Settings → Storage instead. It applies when the api and the worker restart, and moves no files. With `ENGINE_HOST=worker`, set `ENCRYPTION_KEY` in `.env`, so that the worker can read the saved keys too.
+
 The full reference is in [18-configuration-reference.md](<configuration-reference.md>).
 
 ---
