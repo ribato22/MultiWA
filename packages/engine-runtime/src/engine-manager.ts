@@ -24,6 +24,8 @@ import { ConnectWatchdog, type StuckPhase } from './connect-watchdog';
 import { resolveEngineType as resolveEngineTypeShared } from './engine-type';
 import { handleInboundMessage as handleInboundMessageShared, type IncomingMessage, type InboundAutomationResult, type InboundMessageDeps } from './inbound-message';
 import { InboundQueue } from './inbound-queue';
+import { EngineHostLock } from './engine-host-lock';
+import { setHostingEngines } from './outbound-send';
 import { sessionsDir } from './sessions-dir';
 import { NotificationType } from './notification-type';
 import { InternalEngineEvents, type CallEngineSignalPayload, type EngineLostPayload } from './internal-engine-events';
@@ -149,6 +151,10 @@ export abstract class EngineManager {
   private manuallyDisconnected = new Set<string>();
   // The inbound queue (a copy of each incoming message, saved from it when the save fails); only where the engines run.
   private inboundQueue?: InboundQueue;
+  // Held while this process runs the engines, so that no other process runs them too (ENGINE_HOST_LOCK=off: none).
+  private hostLock?: EngineHostLock;
+  // Set once shutdown began: engines that would start after it do not.
+  private stopping = false;
 
   private clearReadyTimer(profileId: string): void {
     this.watchdog.clear(profileId);
@@ -528,7 +534,7 @@ export abstract class EngineManager {
   }
 
   /**
-   * On module init:
+   * On module init, where ENGINE_HOST points, once this process holds the engine host lock:
    * 1. Reset stale 'connected' profiles to 'disconnected'
    * 2. Auto-reconnect profiles that have valid session data
    */
@@ -539,7 +545,23 @@ export abstract class EngineManager {
       if (this.host === 'api') this.logger.warn('ENGINE_HOST=worker: API EngineManagerService skipping autoReconnect (worker owns sessions)');
       return;
     }
+    // Two processes ENGINE_HOST names (two replicas, or an api and a worker that disagree on it): the lock lets one
+    // run the engines. The other serves the rest meanwhile, and starts them when the first one stops.
+    if (process.env.ENGINE_HOST_LOCK !== 'off') {
+      const lock = (this.hostLock = new EngineHostLock(this.logger));
+      if (!(await lock.tryTake())) {
+        void lock.take().then((held) => (held ? this.startHosting() : undefined))
+          .catch((error) => this.logger.error(`Starting the engines failed: ${(error as Error).message}`));
+        return;
+      }
+    }
+    await this.startHosting();
+  }
 
+  /** Starts the engines of this process: it is their host and holds the lock. */
+  private async startHosting() {
+    if (this.stopping) return;
+    setHostingEngines(true);
     this.logger.log(`${this.host === 'worker' ? 'Worker ' : ''}EngineManagerService initializing...`);
     // Before any engine starts, so that every incoming message has its copy.
     this.inboundQueue = new InboundQueue((profileId) => this.inboundDeps(profileId));
@@ -581,7 +603,7 @@ export abstract class EngineManager {
 
       // Step 3: Start the periodic reconnect sweep (safety net for outages that
       // outlast the inline retries). API mode only — the worker path returned early.
-      if (this.RECONNECT_SWEEP_INTERVAL_MS > 0) {
+      if (this.RECONNECT_SWEEP_INTERVAL_MS > 0 && !this.stopping) {
         this.reconnectSweepTimer = setInterval(() => {
           this.reconnectSweep().catch(err =>
             this.logger.warn(`Reconnect sweep tick error: ${(err as Error).message}`));
@@ -590,7 +612,7 @@ export abstract class EngineManager {
       }
 
     } catch (error) {
-      this.logger.error('Error in onModuleInit:', error);
+      this.logger.error('Error in startHosting:', error);
     }
   }
 
@@ -647,6 +669,7 @@ export abstract class EngineManager {
       let reconnectedCount = 0;
       
       for (const profile of profiles) {
+        if (this.stopping) break; // shutting down: start no more
         if (profile.manuallyDisconnectedAt) continue; // someone disconnected it: a restart does not undo that
         if (!(await hasValidSession(profile.id))) {
           this.logger.debug(`No session found for profile: ${profile.displayName || profile.id}`);
@@ -703,6 +726,8 @@ export abstract class EngineManager {
 
 
   async onModuleDestroy() {
+    this.stopping = true;
+    setHostingEngines(false);
     if (this.reconnectSweepTimer) {
       clearInterval(this.reconnectSweepTimer);
       this.reconnectSweepTimer = null;
@@ -721,6 +746,8 @@ export abstract class EngineManager {
     this.engines.clear();
     // After the engines: no message comes in any more, and the copies being saved are waited for.
     await this.inboundQueue?.close().catch((error) => this.logger.warn(`Inbound queue close: ${(error as Error).message}`));
+    // Last: a process that waits for the lock starts its engines only once these are stopped.
+    await this.hostLock?.release();
   }
 
   /**

@@ -28,6 +28,7 @@ import { AppEvents } from '@multiwa/core';
 import {
   deliverQueuedSend,
   failInterruptedSends,
+  setHostingEngines,
   INTERRUPTED_SEND_EVENT_WINDOW_MS,
   INTERRUPTED_SEND_MS,
   inboundMediaStore,
@@ -410,8 +411,22 @@ describe('failInterruptedSends', () => {
   beforeEach(() => {
     vi.mocked(prisma.profile.findMany).mockReset().mockResolvedValue([{ id: 'p1' }, { id: 'p2' }] as any);
     vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    setHostingEngines(true); // the engine manager sets it once it holds the engine host lock
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    setHostingEngines(false);
+    vi.restoreAllMocks();
+  });
+
+  it('fails nothing in a process that waits for the engine host lock: the sends live in the other one are not its', async () => {
+    setHostingEngines(false);
+    vi.mocked(prisma.message.findMany).mockClear();
+    vi.mocked(prisma.$executeRaw).mockClear();
+    await expect(failInterruptedSends(deps(), NOW)).resolves.toBe(0);
+    expect(prisma.profile.findMany).not.toHaveBeenCalled();
+    expect(prisma.message.findMany).not.toHaveBeenCalled();
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
+  });
 
   it("fails each outgoing send its server left pending, as failSend does, and leaves queued and acked rows", async () => {
     vi.mocked(prisma.message.findMany).mockResolvedValue([STUCK] as any);

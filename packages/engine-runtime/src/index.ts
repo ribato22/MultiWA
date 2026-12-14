@@ -26,6 +26,7 @@ export * from './storage-settings';
 export * from './calls';
 export * from './wa-message-id';
 export * from './system-message';
+export * from './engine-host-lock';
 export * from './engine-type';
 export * from './inbound-message';
 export * from './inbound-queue';
