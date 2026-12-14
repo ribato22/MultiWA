@@ -33,6 +33,7 @@ import {
   SendOtpDto,
 } from './dto';
 import { OtpService } from './otp.service';
+import { Idempotent } from './idempotency';
 import { AuditService, AuditAction } from '../audit/audit.service';
 
 // Composite for the send endpoints: operation summary + the queued 201 response +
@@ -75,6 +76,7 @@ export class MessagesController {
   @Roles(...AGENT_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiSend('Send text message', 'Queue a plain-text WhatsApp message.')
+  @Idempotent()
   async sendText(@Body() dto: SendTextDto) {
     return this.service.sendText(dto, HTTP_SEND);
   }
@@ -112,6 +114,7 @@ export class MessagesController {
   @Roles(...AGENT_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiSend('Send image message', 'Queue an image by URL or base64, with an optional caption.')
+  @Idempotent()
   async sendImage(@Body() dto: SendImageDto) {
     return this.service.sendImage(dto, HTTP_SEND);
   }
@@ -121,6 +124,7 @@ export class MessagesController {
   @Roles(...AGENT_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiSend('Send video message', 'Queue a video by URL or base64, with an optional caption.')
+  @Idempotent()
   async sendVideo(@Body() dto: SendVideoDto) {
     return this.service.sendVideo(dto, HTTP_SEND);
   }
@@ -130,6 +134,7 @@ export class MessagesController {
   @Roles(...AGENT_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiSend('Send audio/voice note', 'Queue an audio clip; set ptt=true for a push-to-talk voice note.')
+  @Idempotent()
   async sendAudio(@Body() dto: SendAudioDto) {
     return this.service.sendAudio(dto, HTTP_SEND);
   }
@@ -139,6 +144,7 @@ export class MessagesController {
   @Roles(...AGENT_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiSend('Send document/file', 'Queue a document (PDF, DOCX, …) by URL or base64.')
+  @Idempotent()
   async sendDocument(@Body() dto: SendDocumentDto) {
     return this.service.sendDocument(dto, HTTP_SEND);
   }
@@ -148,6 +154,7 @@ export class MessagesController {
   @Roles(...AGENT_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiSend('Send location', 'Queue a location pin (latitude/longitude, optional name/address).')
+  @Idempotent()
   async sendLocation(@Body() dto: SendLocationDto) {
     return this.service.sendLocation(dto, HTTP_SEND);
   }
@@ -157,6 +164,7 @@ export class MessagesController {
   @Roles(...AGENT_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiSend('Send contact card (vCard)', 'Queue a contact as a vCard: the first of `contacts`.')
+  @Idempotent()
   async sendContact(@Body() dto: SendContactDto) {
     return this.service.sendContact(dto, HTTP_SEND);
   }
@@ -166,6 +174,7 @@ export class MessagesController {
   @Roles(...AGENT_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiSend('React to a message', 'Add or change an emoji reaction on a message.')
+  @Idempotent()
   async sendReaction(@Body() dto: SendReactionDto) {
     return this.service.sendReaction(dto, HTTP_SEND);
   }
@@ -175,6 +184,7 @@ export class MessagesController {
   @Roles(...AGENT_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiSend('Reply to a message', 'Send a message that quotes an existing one.')
+  @Idempotent()
   async sendReply(@Body() dto: SendReplyDto) {
     return this.service.sendReply(dto, HTTP_SEND);
   }
@@ -184,6 +194,7 @@ export class MessagesController {
   @Roles(...AGENT_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiSend('Send interactive poll', 'Queue a poll with options and single/multi-select.')
+  @Idempotent()
   async sendPoll(@Body() dto: SendPollDto) {
     return this.service.sendPoll(dto, HTTP_SEND);
   }

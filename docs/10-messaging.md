@@ -105,6 +105,28 @@ that is not connected answers `409` with `"error": "PROFILE_DISCONNECTED"`. A
 queued send ([Durable Sending](#durable-sending-optional)) answers
 `"status": "queued"` and has no `waMessageId` yet.
 
+### Retrying a send safely
+
+A send with no answer (a timeout, a dropped connection) may still have gone
+out. Give each message an `Idempotency-Key` header of your own, such as a UUID,
+and retry with the same key: within 24 hours, the retry sends nothing and gets
+the first answer, with `Idempotent-Replayed: true`. The same key with a
+different message is refused with `422`, and while the first request still runs
+with `409`. See [Messages](./07-api-specification.md#messages-messages) for the
+details.
+
+```bash
+curl -X POST http://localhost:3333/api/v1/messages/text \
+  -H "Content-Type: application/json" \
+  -H "x-api-key: YOUR_KEY" \
+  -H "Idempotency-Key: 5f0c7a4e-2b1d-4c8e-9a6f-1d2e3f4a5b6c" \
+  -d '{
+    "profileId": "profile-123",
+    "to": "628123456789",
+    "text": "Hello from MultiWA!"
+  }'
+```
+
 ---
 
 ## Send Gate (pacing & daily limit)

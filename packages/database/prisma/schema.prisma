@@ -683,6 +683,25 @@ model ScheduledMessage {
 }
 
 // ============================================
+// Idempotency keys of the single-send routes
+// ============================================
+
+// An Idempotency-Key a caller sent with a send, and the answer to the first request that carried it, kept for 24 hours
+// (apps/api/src/modules/messages/idempotency.ts). The unique index lets one request of several with a key claim it.
+model IdempotencyKey {
+  id          String   @id @default(uuid())
+  scope       String   // whose key: the organization, and the API key or the user
+  key         String
+  fingerprint String   // sha256 of the route and the body of the first request
+  response    Json?    // { status, body } of the first request's answer; null while it runs
+  createdAt   DateTime @default(now())
+
+  @@unique([scope, key])
+  @@index([createdAt])
+  @@map("idempotency_keys")
+}
+
+// ============================================
 // Active Sessions
 // ============================================
 

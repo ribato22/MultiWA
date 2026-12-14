@@ -264,6 +264,34 @@ describe('Send path (e2e, mock engine)', () => {
     }
   });
 
+  // A client that got no answer to a send could not send it again without risking a second message.
+  it('a send repeated with its Idempotency-Key gets the first answer and goes out once, at the same moment too', async () => {
+    const withKey = (key: string, payload: object) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/messages/text',
+        remoteAddress: nextAddress(),
+        headers: { authorization: `Bearer ${token}`, 'idempotency-key': key },
+        payload,
+      });
+    const rows = (jid: string) => prisma.message.count({ where: { profileId, conversation: { jid } } });
+    const once = { profileId, to: '6281234567003', text: 'Sekali saja' };
+
+    const first = await withKey(`${tag}-a`, once);
+    expect(first.statusCode, first.body).toBe(201);
+    const again = await withKey(`${tag}-a`, once);
+    expect([again.statusCode, again.json(), again.headers['idempotent-replayed']]).toEqual([201, first.json(), 'true']);
+    expect(await rows('6281234567003@s.whatsapp.net')).toBe(1);
+    const other = await withKey(`${tag}-a`, { ...once, text: 'Pesan lain' });
+    expect([other.statusCode, other.json().error]).toEqual([422, 'IDEMPOTENCY_KEY_REUSED']);
+
+    // One of two at once sends; the other hears that it has not finished, or its answer when it has.
+    const twice = { ...once, to: '6281234567004' };
+    const both = await Promise.all([withKey(`${tag}-b`, twice), withKey(`${tag}-b`, twice)]);
+    expect([[201, 201], [201, 409]]).toContainEqual(both.map((res) => res.statusCode).sort());
+    expect(await rows('6281234567004@s.whatsapp.net')).toBe(1);
+  });
+
   it('once the profile is disconnected, a send answers 409 and its row is failed', async () => {
     const disconnect = await send('POST', `/profiles/${profileId}/disconnect`);
     expect(disconnect.statusCode, disconnect.body).toBe(201);

@@ -3525,7 +3525,17 @@
       "post": {
         "description": "Queue a plain-text WhatsApp message.",
         "operationId": "MessagesController_sendText",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A key of your own for this message, such as a UUID: 1 to 255 printable ASCII characters. Sent again with the same key within 24 hours, the request sends nothing and gets the first answer, with `Idempotent-Replayed: true`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -3589,6 +3599,12 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "The profile is not connected (`PROFILE_DISCONNECTED`), or the request with this Idempotency-Key has not finished (`IDEMPOTENCY_KEY_IN_USE`)."
+          },
+          "422": {
+            "description": "This Idempotency-Key came with a different request, another body or route (`IDEMPOTENCY_KEY_REUSED`)."
           },
           "429": {
             "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, 00:00 WIB), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
@@ -3741,7 +3757,17 @@
       "post": {
         "description": "Queue an image by URL or base64, with an optional caption.",
         "operationId": "MessagesController_sendImage",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A key of your own for this message, such as a UUID: 1 to 255 printable ASCII characters. Sent again with the same key within 24 hours, the request sends nothing and gets the first answer, with `Idempotent-Replayed: true`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -3806,6 +3832,12 @@
               }
             }
           },
+          "409": {
+            "description": "The profile is not connected (`PROFILE_DISCONNECTED`), or the request with this Idempotency-Key has not finished (`IDEMPOTENCY_KEY_IN_USE`)."
+          },
+          "422": {
+            "description": "This Idempotency-Key came with a different request, another body or route (`IDEMPOTENCY_KEY_REUSED`)."
+          },
           "429": {
             "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, 00:00 WIB), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
             "headers": {
@@ -3849,7 +3881,17 @@
       "post": {
         "description": "Queue a video by URL or base64, with an optional caption.",
         "operationId": "MessagesController_sendVideo",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A key of your own for this message, such as a UUID: 1 to 255 printable ASCII characters. Sent again with the same key within 24 hours, the request sends nothing and gets the first answer, with `Idempotent-Replayed: true`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -3914,6 +3956,12 @@
               }
             }
           },
+          "409": {
+            "description": "The profile is not connected (`PROFILE_DISCONNECTED`), or the request with this Idempotency-Key has not finished (`IDEMPOTENCY_KEY_IN_USE`)."
+          },
+          "422": {
+            "description": "This Idempotency-Key came with a different request, another body or route (`IDEMPOTENCY_KEY_REUSED`)."
+          },
           "429": {
             "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, 00:00 WIB), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
             "headers": {
@@ -3957,7 +4005,17 @@
       "post": {
         "description": "Queue an audio clip; set ptt=true for a push-to-talk voice note.",
         "operationId": "MessagesController_sendAudio",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A key of your own for this message, such as a UUID: 1 to 255 printable ASCII characters. Sent again with the same key within 24 hours, the request sends nothing and gets the first answer, with `Idempotent-Replayed: true`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -4022,6 +4080,12 @@
               }
             }
           },
+          "409": {
+            "description": "The profile is not connected (`PROFILE_DISCONNECTED`), or the request with this Idempotency-Key has not finished (`IDEMPOTENCY_KEY_IN_USE`)."
+          },
+          "422": {
+            "description": "This Idempotency-Key came with a different request, another body or route (`IDEMPOTENCY_KEY_REUSED`)."
+          },
           "429": {
             "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, 00:00 WIB), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
             "headers": {
@@ -4065,7 +4129,17 @@
       "post": {
         "description": "Queue a document (PDF, DOCX, …) by URL or base64.",
         "operationId": "MessagesController_sendDocument",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A key of your own for this message, such as a UUID: 1 to 255 printable ASCII characters. Sent again with the same key within 24 hours, the request sends nothing and gets the first answer, with `Idempotent-Replayed: true`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -4130,6 +4204,12 @@
               }
             }
           },
+          "409": {
+            "description": "The profile is not connected (`PROFILE_DISCONNECTED`), or the request with this Idempotency-Key has not finished (`IDEMPOTENCY_KEY_IN_USE`)."
+          },
+          "422": {
+            "description": "This Idempotency-Key came with a different request, another body or route (`IDEMPOTENCY_KEY_REUSED`)."
+          },
           "429": {
             "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, 00:00 WIB), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
             "headers": {
@@ -4173,7 +4253,17 @@
       "post": {
         "description": "Queue a location pin (latitude/longitude, optional name/address).",
         "operationId": "MessagesController_sendLocation",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A key of your own for this message, such as a UUID: 1 to 255 printable ASCII characters. Sent again with the same key within 24 hours, the request sends nothing and gets the first answer, with `Idempotent-Replayed: true`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -4238,6 +4328,12 @@
               }
             }
           },
+          "409": {
+            "description": "The profile is not connected (`PROFILE_DISCONNECTED`), or the request with this Idempotency-Key has not finished (`IDEMPOTENCY_KEY_IN_USE`)."
+          },
+          "422": {
+            "description": "This Idempotency-Key came with a different request, another body or route (`IDEMPOTENCY_KEY_REUSED`)."
+          },
           "429": {
             "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, 00:00 WIB), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
             "headers": {
@@ -4281,7 +4377,17 @@
       "post": {
         "description": "Queue a contact as a vCard: the first of `contacts`.",
         "operationId": "MessagesController_sendContact",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A key of your own for this message, such as a UUID: 1 to 255 printable ASCII characters. Sent again with the same key within 24 hours, the request sends nothing and gets the first answer, with `Idempotent-Replayed: true`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -4346,6 +4452,12 @@
               }
             }
           },
+          "409": {
+            "description": "The profile is not connected (`PROFILE_DISCONNECTED`), or the request with this Idempotency-Key has not finished (`IDEMPOTENCY_KEY_IN_USE`)."
+          },
+          "422": {
+            "description": "This Idempotency-Key came with a different request, another body or route (`IDEMPOTENCY_KEY_REUSED`)."
+          },
           "429": {
             "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, 00:00 WIB), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
             "headers": {
@@ -4389,7 +4501,17 @@
       "post": {
         "description": "Add or change an emoji reaction on a message.",
         "operationId": "MessagesController_sendReaction",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A key of your own for this message, such as a UUID: 1 to 255 printable ASCII characters. Sent again with the same key within 24 hours, the request sends nothing and gets the first answer, with `Idempotent-Replayed: true`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -4454,6 +4576,12 @@
               }
             }
           },
+          "409": {
+            "description": "The profile is not connected (`PROFILE_DISCONNECTED`), or the request with this Idempotency-Key has not finished (`IDEMPOTENCY_KEY_IN_USE`)."
+          },
+          "422": {
+            "description": "This Idempotency-Key came with a different request, another body or route (`IDEMPOTENCY_KEY_REUSED`)."
+          },
           "429": {
             "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, 00:00 WIB), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
             "headers": {
@@ -4497,7 +4625,17 @@
       "post": {
         "description": "Send a message that quotes an existing one.",
         "operationId": "MessagesController_sendReply",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A key of your own for this message, such as a UUID: 1 to 255 printable ASCII characters. Sent again with the same key within 24 hours, the request sends nothing and gets the first answer, with `Idempotent-Replayed: true`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -4562,6 +4700,12 @@
               }
             }
           },
+          "409": {
+            "description": "The profile is not connected (`PROFILE_DISCONNECTED`), or the request with this Idempotency-Key has not finished (`IDEMPOTENCY_KEY_IN_USE`)."
+          },
+          "422": {
+            "description": "This Idempotency-Key came with a different request, another body or route (`IDEMPOTENCY_KEY_REUSED`)."
+          },
           "429": {
             "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, 00:00 WIB), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
             "headers": {
@@ -4605,7 +4749,17 @@
       "post": {
         "description": "Queue a poll with options and single/multi-select.",
         "operationId": "MessagesController_sendPoll",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A key of your own for this message, such as a UUID: 1 to 255 printable ASCII characters. Sent again with the same key within 24 hours, the request sends nothing and gets the first answer, with `Idempotent-Replayed: true`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -4669,6 +4823,12 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "The profile is not connected (`PROFILE_DISCONNECTED`), or the request with this Idempotency-Key has not finished (`IDEMPOTENCY_KEY_IN_USE`)."
+          },
+          "422": {
+            "description": "This Idempotency-Key came with a different request, another body or route (`IDEMPOTENCY_KEY_REUSED`)."
           },
           "429": {
             "description": "The send gate refused the send, by the code in `error`: `DAILY_LIMIT_REACHED` or `COLD_DAILY_LIMIT_REACHED` (until `resetAt`, 00:00 WIB), `COLD_CIRCUIT_OPEN` (until `retryAt`), `REPEAT_SUPPRESSED`, or `SEND_QUEUE_FULL` (the profile's earlier sends would hold it longer than `SEND_WAIT_MAX_MS`). Nothing was sent.",
