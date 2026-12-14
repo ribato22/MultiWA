@@ -4,11 +4,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { prisma } from '@multiwa/database';
-import { SEND_TIMEOUT_MS } from '@multiwa/engine-runtime';
+import { INTERRUPTED_SEND_MS } from '@multiwa/engine-runtime';
 import { MessagesService } from './messages.service';
 
 /** A row still `sending` after this long was left by a server that stopped in the middle of its send. */
-const STALE_SENDING_MS = Math.max(10 * 60_000, 2 * SEND_TIMEOUT_MS);
+const STALE_SENDING_MS = INTERRUPTED_SEND_MS;
 
 @Injectable()
 export class ScheduledMessageCron {

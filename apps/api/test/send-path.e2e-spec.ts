@@ -12,6 +12,7 @@ import { prisma } from '@multiwa/database';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.factory';
 import { EngineManagerService } from '../src/modules/profiles/engine-manager.service';
+import { InterruptedSendCron } from '../src/modules/messages/interrupted-send.cron';
 
 const tag = `sp${Date.now()}`;
 // Every request comes from its own address: registration allows 5 a minute per address, and every route 120.
@@ -216,6 +217,82 @@ describe('Send path (e2e, mock engine)', () => {
     await expect(engines.processAutomation(inbound)).resolves.toEqual([]);
     const reply = await engines.sendGatedText({ profileId, to: '6281234567030', text: 'Maaf, panggilan tidak bisa diterima' });
     expect(reply).toMatchObject({ success: true, status: 'sent' });
+  });
+
+  // A server that stopped in the middle of a send left its message pending for good. The API, which hosts the engines
+  // here, fails it as SEND_INTERRUPTED when it starts and each minute; a queued send and a send still young are left.
+  it('a send a stopped server left pending is failed as SEND_INTERRUPTED, and nothing else is', async () => {
+    const chat = await prisma.conversation.create({ data: { profileId, jid: '6281234567099@s.whatsapp.net', name: 'Terputus', type: 'user' } });
+    const hourAgo = new Date(Date.now() - 60 * 60_000);
+    const row = (status: string, createdAt: Date) =>
+      prisma.message.create({
+        data: {
+          profileId, conversationId: chat.id, messageId: `pending_${status}_${createdAt.getTime()}`, direction: 'outgoing',
+          senderJid: '6281234567890', type: 'text', content: { text: 'Terputus' }, status, timestamp: createdAt, createdAt,
+        },
+      });
+    const stuck = await row('pending', new Date(Date.now() - 20 * 60_000)); // within the hour: failed with its events
+    const old = await row('pending', new Date(Date.now() - 2 * 24 * 60 * 60_000)); // days ago: failed with none
+    const young = await row('pending', new Date());
+    const queued = await row('queued', hourAgo);
+
+    await app.get(InterruptedSendCron).sweep();
+
+    for (const { id } of [stuck, old]) {
+      expect(await prisma.message.findUniqueOrThrow({ where: { id } })).toMatchObject({
+        status: 'failed',
+        metadata: { failure: { code: 'SEND_INTERRUPTED', reason: expect.stringContaining('may have gone out') } },
+      });
+    }
+    expect((await prisma.message.findUniqueOrThrow({ where: { id: young.id } })).status).toBe('pending');
+    expect((await prisma.message.findUniqueOrThrow({ where: { id: queued.id } })).status).toBe('queued');
+  });
+
+  // A send through the API waited its turn however long the pacing took, past the time a client or a proxy waits.
+  it("a send the profile's pacing would hold past SEND_WAIT_MAX_MS is refused at once with 429 and Retry-After", async () => {
+    const { messageDelayMs } = await prisma.profile.findUniqueOrThrow({ where: { id: profileId } });
+    await prisma.profile.update({ where: { id: profileId }, data: { messageDelayMs: 120_000 } });
+    try {
+      const started = Date.now();
+      const res = await send('POST', '/messages/text', { profileId, to: '6281234567002', text: 'Terlalu lama menunggu' });
+      expect(Date.now() - started).toBeLessThan(5_000);
+      expect(res.statusCode, res.body).toBe(429);
+      expect(res.json()).toMatchObject({ error: 'SEND_QUEUE_FULL', retryInMs: expect.any(Number) });
+      expect(Number(res.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+      expect(Number(res.headers['retry-after'])).toBeLessThanOrEqual(60);
+      const row = await prisma.message.findFirstOrThrow({ where: { profileId, conversation: { jid: '6281234567002@s.whatsapp.net' } } });
+      expect(row).toMatchObject({ status: 'failed', metadata: { failure: { code: 'SEND_QUEUE_FULL' } } });
+    } finally {
+      await prisma.profile.update({ where: { id: profileId }, data: { messageDelayMs } });
+    }
+  });
+
+  // A client that got no answer to a send could not send it again without risking a second message.
+  it('a send repeated with its Idempotency-Key gets the first answer and goes out once, at the same moment too', async () => {
+    const withKey = (key: string, payload: object) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/messages/text',
+        remoteAddress: nextAddress(),
+        headers: { authorization: `Bearer ${token}`, 'idempotency-key': key },
+        payload,
+      });
+    const rows = (jid: string) => prisma.message.count({ where: { profileId, conversation: { jid } } });
+    const once = { profileId, to: '6281234567003', text: 'Sekali saja' };
+
+    const first = await withKey(`${tag}-a`, once);
+    expect(first.statusCode, first.body).toBe(201);
+    const again = await withKey(`${tag}-a`, once);
+    expect([again.statusCode, again.json(), again.headers['idempotent-replayed']]).toEqual([201, first.json(), 'true']);
+    expect(await rows('6281234567003@s.whatsapp.net')).toBe(1);
+    const other = await withKey(`${tag}-a`, { ...once, text: 'Pesan lain' });
+    expect([other.statusCode, other.json().error]).toEqual([422, 'IDEMPOTENCY_KEY_REUSED']);
+
+    // One of two at once sends; the other hears that it has not finished, or its answer when it has.
+    const twice = { ...once, to: '6281234567004' };
+    const both = await Promise.all([withKey(`${tag}-b`, twice), withKey(`${tag}-b`, twice)]);
+    expect([[201, 201], [201, 409]]).toContainEqual(both.map((res) => res.statusCode).sort());
+    expect(await rows('6281234567004@s.whatsapp.net')).toBe(1);
   });
 
   it('once the profile is disconnected, a send answers 409 and its row is failed', async () => {
