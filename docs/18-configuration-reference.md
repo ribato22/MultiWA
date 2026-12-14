@@ -822,9 +822,10 @@ The least severe level the API and the worker log: `debug`, `info`, `warn` or `e
 lines, to what the WhatsApp engines print, to Fastify's request log and to the worker's job log. Any other value stops
 the API and the worker at start, with a message naming the four.
 
-`debug` adds lines that name phone numbers and email addresses (a send's recipient, a notification's address): turn it
-on to diagnose something, then off again. `warn` leaves out the request log and progress lines such as a history sync
-or a reconnect.
+Only `debug` lines name phone numbers and email addresses (a send's recipient, a notification's address): turn it on
+to diagnose something, then off again. In every `info`, `warn` and `error` line, the engines' and the request log's
+included, a phone number, chat id or email reads `<number>`, `<chat-id>` or `<email>`, and no line carries a
+message's text. `warn` leaves out the request log and progress lines such as a history sync or a reconnect.
 
 ```env
 LOG_LEVEL=info

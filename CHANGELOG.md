@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Log lines above `debug` name no phone number, chat id or email, and no line carries a message's text.** The API's and the worker's `info`, `warn` and `error` lines, what the WhatsApp engines print, and the url in Fastify's request log (`GET /customers/by-phone/:phone`) now read `<number>`, `<chat-id>` and `<email>` instead, as the logging docs promised; only `LOG_LEVEL=debug` lines name them. The incoming-message line no longer prints the start of the message, an automation's line no longer prints its reply, and the 2FA lines name the user by id ([18](docs/18-configuration-reference.md#log_level)).
+
 - **A failed webhook delivery is tried for about 8.5 hours.** It was tried 5 times over about 7.5 minutes, so a target down for longer lost the event. It is now tried 10 times, 1 minute after the first failure and twice as long after each next one. Each attempt that waits holds its event in Redis. `WEBHOOK_RETRY_ATTEMPTS=5` and `WEBHOOK_RETRY_DELAY_MS=30000` keep the old policy ([18](docs/18-configuration-reference.md#webhook_retry_attempts)).
 
 - **Notifications are kept for 30 days.** Every incoming message writes a bell notification for each active user of its organization, and none was ever deleted. Each night at 03:30 server time the API deletes the ones older than `NOTIFICATION_RETENTION_DAYS` (30 days; `0` keeps them all) ([18](docs/18-configuration-reference.md#notification_retention_days)).
