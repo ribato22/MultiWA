@@ -33,6 +33,8 @@ export default function RegisterPage() {
       email: formData.get('email') as string,
       password: formData.get('password') as string,
       organizationName: formData.get('organizationName') as string,
+      // The new organization's time zone, the browser's; the server keeps its default for one it does not know.
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     };
 
     try {

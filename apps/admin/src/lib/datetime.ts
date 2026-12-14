@@ -10,7 +10,8 @@
 // these helpers — never call toLocale* inline.
 //
 // The formatters pass `undefined` as the locale (the browser's language) and no
-// `timeZone` (the browser's time zone).
+// `timeZone` (the browser's time zone), except where a caller names the
+// organization's zone: the clock its daily limits and automation hours follow.
 
 type DateInput = Date | string | number | null | undefined;
 
@@ -23,9 +24,25 @@ function toDate(input: DateInput): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-// Calendar-day key (YYYY-MM-DD) in the browser's time zone — for same-day / grouping comparisons.
-function dayKey(d: Date): string {
-  return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+// Calendar-day key (YYYY-MM-DD) in the browser's time zone, or in `timeZone` — for same-day / grouping comparisons.
+function dayKey(d: Date, timeZone?: string): string {
+  return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(d);
+}
+
+/** Whether this browser knows `timeZone`, an IANA name such as "Asia/Jakarta". */
+export function knowsTimeZone(timeZone: string): boolean {
+  try {
+    new Intl.DateTimeFormat(undefined, { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Days since 1970 on the calendar of `timeZone`, one this browser knows: the days an organization's profiles count. */
+export function dayNumber(input: Date | number, timeZone: string): number {
+  const [y, m, d] = dayKey(new Date(input), timeZone).split('-').map(Number);
+  return Date.UTC(y, m - 1, d) / DAY_MS;
 }
 
 function yearKey(d: Date): string {
@@ -55,11 +72,11 @@ export function formatDate(input: DateInput): string {
   return new Intl.DateTimeFormat(undefined, { day: '2-digit', month: 'short', year: 'numeric' }).format(d);
 }
 
-/** "Jun 18, 2026, 17:31" — absolute date+time, 24h. Tables, cards, scheduled. */
-export function formatDateTime(input: DateInput): string {
+/** "Jun 18, 2026, 17:31" — absolute date+time, 24h. Tables, cards, scheduled. In `timeZone`, one this browser knows, when given. */
+export function formatDateTime(input: DateInput, timeZone?: string): string {
   const d = toDate(input);
   if (!d) return '';
-  return new Intl.DateTimeFormat(undefined, { day: '2-digit', month: 'short', year: 'numeric', ...CLOCK }).format(d);
+  return new Intl.DateTimeFormat(undefined, { day: '2-digit', month: 'short', year: 'numeric', ...CLOCK, timeZone }).format(d);
 }
 
 /** "Thursday, June 18, 2026 at 17:31 GMT+7" ("Kamis, 18 Juni 2026 pukul 17.31 WIB") — full, unambiguous. Tooltip (title attr). */

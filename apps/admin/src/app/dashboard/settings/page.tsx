@@ -45,6 +45,7 @@ import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { DeviceCheck } from '@/components/calls/device-check';
 import { useCalls } from '@/components/calls/calls-provider';
 import { CustomersSettings } from '@/components/customers/customers-settings';
+import { OrganizationSettings } from '@/components/settings/organization-settings';
 import {
   Tabs,
   TabsContent,
@@ -77,7 +78,7 @@ interface Member {
   createdAt: string;
 }
 
-const TABS = ['account', 'team', 'notifications', 'calls', 'customers', 'api', 'security', 'storage'];
+const TABS = ['account', 'organization', 'team', 'notifications', 'calls', 'customers', 'api', 'security', 'storage'];
 
 const ROLES = [
   { value: 'admin', label: 'Admin', color: 'bg-sky-500' },
@@ -541,6 +542,7 @@ export default function SettingsPage() {
       <Tabs value={shown} onValueChange={select} className="space-y-6">
         <TabsList className="bg-secondary/30">
           <TabsTrigger value="account">Account</TabsTrigger>
+          <TabsTrigger value="organization">Organization</TabsTrigger>
           <TabsTrigger value="team">Team</TabsTrigger>
           <TabsTrigger value="notifications">Notifications</TabsTrigger>
           {(callsTab || waiting) && (
@@ -602,6 +604,11 @@ export default function SettingsPage() {
               </Button>
             </div>
           </div>
+        </TabsContent>
+
+        {/* Organization Tab: every role reads its time zone, an owner or admin changes it. */}
+        <TabsContent value="organization">
+          <OrganizationSettings />
         </TabsContent>
 
         {/* Team Tab */}

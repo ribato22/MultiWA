@@ -16,7 +16,7 @@ import { io, Socket } from 'socket.io-client';
 import { getSocketUrl } from '@/lib/socket';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { formatDateTime, formatFull } from '@/lib/datetime';
+import { dayNumber, formatDateTime, formatFull, knowsTimeZone } from '@/lib/datetime';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -62,6 +62,7 @@ import {
 } from '@/components/ui/select';
 import { ProfileCallsSettings } from '@/components/calls/profile-calls-settings';
 import { canConfigure, currentUser } from '@/lib/current-user';
+import { api } from '@/lib/api';
 
 // "628…, 628…" → ['628…', '628…'] for the quiet-profile alarm recipients. Only commas, semicolons and newlines
 // separate: a number may hold spaces or dashes ("+62 812-3456-7890").
@@ -96,12 +97,6 @@ interface Profile {
 }
 
 type WireStatus = 'connected' | 'disconnected' | 'connecting' | 'error' | 'qr_ready' | string;
-
-// WIB day math, mirroring the server-side send gate so the "today's effective
-// cap" preview matches what the gate will actually enforce.
-const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
-const wibDay = (ms: number) => Math.floor((ms + WIB_OFFSET_MS) / DAY_MS);
 
 // Preset options for the delay/jitter selects. A stored value set via the API
 // that isn't a preset is surfaced as a synthetic option so it stays visible and
@@ -244,6 +239,15 @@ export default function ProfileDetailPage() {
   const [admin] = useState(() => canConfigure(currentUser()?.role));
   // A link to connect (`?action=connect`) starts nothing for a role that may not connect.
   const autoConnect = admin && searchParams.get('action') === 'connect';
+  // The organization's time zone, whose days the send gate counts a warm-up in, so "today's effective cap" is the
+  // gate's. Asia/Jakarta, the API's default, until it answers, or when this browser does not know the zone.
+  const [timeZone, setTimeZone] = useState('Asia/Jakarta');
+  useEffect(() => {
+    void api.getOrganization().then((res) => {
+      const zone = res.data?.timezone;
+      if (zone && knowsTimeZone(zone)) setTimeZone(zone);
+    });
+  }, []);
 
   // WebSocket connection for real-time updates
   useEffect(() => {
@@ -687,7 +691,7 @@ export default function ProfileDetailPage() {
       profile.warmupEnabled && profile.warmupStartedAt
         ? new Date(profile.warmupStartedAt).getTime()
         : Date.now();
-    const dayIndex = wibDay(Date.now()) - wibDay(anchor);
+    const dayIndex = dayNumber(Date.now(), timeZone) - dayNumber(anchor, timeZone);
     if (dayIndex <= 0) return Math.max(0, Math.min(hard, warmupStartN));
     if (dayIndex >= warmupRampN - 1) return hard;
     const progress = dayIndex / Math.max(1, warmupRampN - 1);
