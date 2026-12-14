@@ -253,7 +253,10 @@ export function QuickRepliesManager({ profileId, admin, numberPicker }: { profil
         <ul aria-label="Quick replies" className="divide-y divide-border rounded-xl border border-border bg-card">
           {replies.map((reply) => (
             <li key={reply.id} className="flex items-start gap-4 p-4">
-              <code className="mt-0.5 shrink-0 rounded bg-secondary px-2 py-0.5 font-mono text-xs text-primary">{reply.shortcut}</code>
+              {/* A column of its own, so that the titles line up whatever each shortcut's length. */}
+              <div className="w-24 shrink-0 sm:w-36">
+                <code className="mt-0.5 inline-block max-w-full break-all rounded bg-secondary px-2 py-0.5 font-mono text-xs text-primary">{reply.shortcut}</code>
+              </div>
               <div className="min-w-0 flex-1">
                 <p className="font-medium text-foreground">{reply.title}</p>
                 <p className="mt-1 line-clamp-2 whitespace-pre-wrap break-words text-sm text-muted-foreground">{reply.message}</p>
