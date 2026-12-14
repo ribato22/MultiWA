@@ -150,6 +150,16 @@ describe('Send path (e2e, mock engine)', () => {
     expect(stats).toMatchObject({ status: 'completed', stats: { total: 2, pending: 0, sent: 2, delivered: 2, read: 2, failed: 0, successRate: 100 } });
     const [listedBroadcast] = (await send('GET', `/broadcast?profileId=${profileId}`)).json();
     expect(listedBroadcast.stats).toMatchObject({ delivered: 2, read: 2 });
+    // Neither the list nor the broadcast carries the snapshot of numbers it sent to, or the loop's cursor.
+    const page = (await send('GET', `/broadcast?profileId=${profileId}&limit=1`)).json();
+    const one = (await send('GET', `/broadcast/${id}`)).json();
+    expect(page).toHaveLength(1);
+    for (const row of [page[0], one]) {
+      expect(row).toMatchObject({ id, status: 'completed' });
+      expect(row).not.toHaveProperty('resolvedRecipients');
+      expect(row).not.toHaveProperty('cursor');
+    }
+    expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ resolvedRecipients: ['6281234567010', '6281234567011'], cursor: 2 });
     expect((await send('GET', `/broadcast/${id}/recipients?status=read&limit=1&offset=1`)).json()).toMatchObject({
       total: 2,
       recipients: [{ phone: '6281234567011' }],

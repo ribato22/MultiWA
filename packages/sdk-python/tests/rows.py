@@ -53,8 +53,6 @@ BROADCAST_ROW: dict[str, Any] = {
         "read": 0,
         "failed": 0,
     },
-    "resolvedRecipients": ["628111", "628222"],
-    "cursor": 1,
     "createdAt": AT,
     "updatedAt": AT,
 }

@@ -270,7 +270,7 @@ A failed message carries the code of its failure, as a message's `metadata.failu
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `POST` | `/broadcast` | Create a broadcast campaign |
-| `GET` | `/broadcast` | List broadcasts |
+| `GET` | `/broadcast` | List a profile's broadcasts (`?profileId=`), the newest first: `?status=`, and `?limit=` (1 to 100) with `?offset=` to page; without `limit`, every one |
 | `GET` | `/broadcast/:id` | Get broadcast |
 | `PUT` | `/broadcast/:id` | Update broadcast |
 | `DELETE` | `/broadcast/:id` | Delete broadcast |
@@ -280,9 +280,11 @@ A failed message carries the code of its failure, as a message's `metadata.failu
 | `POST` | `/broadcast/:id/resume` | Resume broadcast |
 | `POST` | `/broadcast/:id/cancel` | Cancel broadcast |
 | `GET` | `/broadcast/:id/stats` | Broadcast delivery stats |
-| `GET` | `/broadcast/:id/recipients` | Broadcast recipient list |
+| `GET` | `/broadcast/:id/recipients` | Broadcast recipient list, in the broadcast's order with each one's status: `?status=`, `?limit=` (1 to 500, default 50) and `?offset=`. Answers `{ recipients, total, limit, offset }` |
 
 A broadcast's `message` is `{ "type": "text", "text": "..." }`, or an `image`, `video`, `audio` or `document` `type` with its `url`, a `text` caption and a document's `filename`. `{{name}}` and `{{phone}}` in the text are filled in for each recipient: the contact's name (else its WhatsApp name, else the number) and the number; any other `{{variable}}` is sent as it is. `POST /broadcast/:id/schedule` takes a `scheduledAt` date in the future: another gets `400`.
+
+A broadcast's answers carry its definition (`recipients` as sent), `status`, `settings` and `stats`, not the list of numbers it sends to once started: read that, page by page, with `GET /broadcast/:id/recipients`.
 
 A broadcast's `stats` count its recipients: `total`, `pending`, `sent` and `failed` as the broadcast tried them, and `delivered` and `read` from WhatsApp's receipts for the messages it sent. A queued send that fails later counts as failed. `sent` includes the delivered ones, and `delivered` the read ones. Each recipient is sent the message at most once, even when two API servers resume a running broadcast: a restart during a send skips that recipient rather than send it again.
 

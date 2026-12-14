@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A failed webhook delivery is tried for about 8.5 hours.** It was tried 5 times over about 7.5 minutes, so a target down for longer lost the event. It is now tried 10 times, 1 minute after the first failure and twice as long after each next one. Each attempt that waits holds its event in Redis. `WEBHOOK_RETRY_ATTEMPTS=5` and `WEBHOOK_RETRY_DELAY_MS=30000` keep the old policy ([18](docs/18-configuration-reference.md#webhook_retry_attempts)).
 
+- **A broadcast's answers no longer carry its recipient snapshot.** `GET /broadcast`, `GET`, `PUT` and `POST /broadcast/:id/schedule`, `/pause` and `/cancel`, and `POST /broadcast` answered with `resolvedRecipients`, the number of every recipient once the broadcast started (a broadcast to every contact carried them all, and the dashboard reads the list every 5 seconds while one runs), and `cursor`. Both are gone: read the recipients, paged, with `GET /broadcast/:id/recipients`. `GET /broadcast` also takes `?limit=` (1 to 100) and `?offset=`; without `limit` it answers every broadcast, as before ([07](docs/07-api-specification.md#broadcast-broadcast)).
+
 ### Fixed
 
 - **The `message.received` example shows the payload as it is sent.** Webhook Events and the Webhooks page showed an older shape: a WhatsApp id, a `@c.us` sender and the type `chat`, or a nested `message`. They now show the stored message's id, the sender as `@s.whatsapp.net`, the type `text`, and the `timestamp` and `conversationId` it carries.
