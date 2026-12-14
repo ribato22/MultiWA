@@ -9,6 +9,7 @@ import pino from 'pino';
 import { createPrismaClient } from '@multiwa/database';
 import {
   installBrowserRejectionGuard,
+  loadStorageSettings,
   logAsJson,
   logLevel,
   useAppLogger,
@@ -241,6 +242,9 @@ const start = async () => {
   // provides the engine runtime (RealtimeEmitter, send gate, and — as they
   // relocate — EngineManager/RuleEngine/Messages/etc.). Inert when ENGINE_HOST=api.
   if (process.env.ENGINE_HOST === 'worker') {
+    // The media storage the engines keep customers' files in: Settings → Storage, read once as the api does. Not
+    // otherwise: nothing else here touches the storage.
+    await loadStorageSettings();
     nestApp = await NestFactory.createApplicationContext(WorkerEngineModule);
     await nestApp.init();
     logger.info('🧩 Worker engine Nest context initialized (ENGINE_HOST=worker)');
