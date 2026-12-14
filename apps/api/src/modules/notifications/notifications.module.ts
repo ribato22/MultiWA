@@ -4,6 +4,7 @@
 import { Global, Module } from '@nestjs/common';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
+import { NotificationRetentionCron } from './notification-retention.cron';
 import { EmailService, PushService } from '@multiwa/engine-runtime';
 import { SettingsModule } from '../settings/settings.module';
 import { SettingsService } from '../settings/settings.service';
@@ -14,6 +15,7 @@ import { SettingsService } from '../settings/settings.service';
   controllers: [NotificationsController],
   providers: [
     NotificationsService,
+    NotificationRetentionCron,
     EmailService,
     PushService,
     {
