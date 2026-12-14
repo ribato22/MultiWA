@@ -9,9 +9,10 @@ import { ConfigModule } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { DemoGuard } from './common/guards/demo.guard';
 import { ScheduleModule } from '@nestjs/schedule';
-import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { TenantModule } from './common/tenant/tenant.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { AppThrottlerGuard } from './modules/auth/guards/throttler.guard';
 import { AccountsModule } from './modules/accounts/accounts.module';
 import { ProfilesModule } from './modules/profiles/profiles.module';
 import { MessagesModule } from './modules/messages/messages.module';
@@ -54,7 +55,8 @@ import { MetricsModule } from './metrics/metrics.module';
     SentryModule.forRoot(),
     // Prometheus metrics at GET /metrics (default runtime metrics)
     MetricsModule,
-    // Rate limiting — global default; tighten per-route with @Throttle()
+    // Rate limiting: a global default per user, API key or (signed out) address (AppThrottlerGuard); tighten per route
+    // with @Throttle().
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 120 }]),
     // Cross-tenant ownership guard (opt-in per route via @RequireTenant)
     TenantModule,
@@ -132,7 +134,7 @@ import { MetricsModule } from './metrics/metrics.module';
     },
     {
       provide: APP_GUARD,
-      useClass: ThrottlerGuard,
+      useClass: AppThrottlerGuard,
     },
     {
       provide: APP_GUARD,

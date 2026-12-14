@@ -158,6 +158,16 @@ describe('Roles (e2e)', () => {
   it("only the server's owner reaches the server settings", async () => {
     expect((await send('GET', '/settings/smtp', owner)).statusCode).toBe(403); // owner of a later organization
     expect((await send('GET', '/auth/me', owner)).json().isServerOwner).toBe(false);
+
+    // Settings → Storage picks where every organization's media goes from the next start.
+    const saved = await prisma.systemSettings.findUnique({ where: { key: 'storage' } });
+    const s3 = { type: 's3', s3Endpoint: 'https://s3.example.com', s3Bucket: 'media', s3AccessKey: 'key', s3SecretKey: 'secret' };
+    for (const who of [owner, admin]) {
+      expect((await send('GET', '/settings/storage', who)).statusCode).toBe(403);
+      expect((await send('PUT', '/settings/storage', who, s3)).statusCode).toBe(403);
+      expect((await send('POST', '/settings/storage/test', who, s3)).statusCode).toBe(403);
+    }
+    expect(await prisma.systemSettings.findUnique({ where: { key: 'storage' } })).toEqual(saved);
   });
 
   it("a viewer's socket gets no pairing QR, and an owner's does", async () => {

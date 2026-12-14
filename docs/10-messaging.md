@@ -189,7 +189,7 @@ The process that runs the engine (the API, or the worker with `ENGINE_HOST=worke
 
 ## Global Rate Limit
 
-- **API throttle**: 120 requests/minute per route and client IP (global `ThrottlerGuard`). Behind a reverse proxy, set `TRUST_PROXY` to its address, or every client shares the proxy's.
+- **API throttle**: 120 requests/minute per route for each signed-in user and each API key (global `ThrottlerGuard`); a call that carries neither, such as signing in, counts against its client address. Behind a reverse proxy, set `TRUST_PROXY` to its address, or every signed-out client shares the proxy's.
 - **Bulk API**: use `POST /api/v1/bulk/send` for high-volume sends — it routes
   through the same per-profile send gate (so `messageDelayMs` and the daily limit
   apply) plus its own configurable inter-message delay. A batch is stored, so it

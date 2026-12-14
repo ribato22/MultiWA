@@ -104,7 +104,8 @@ sessions directory, and the API reads it at each scrape.
 |---|---|---|---|---|
 | `multiwa_dependency_up` | API | gauge | `dependency` | 1 when `postgres` or `redis` answered the API's check at this scrape, within 2 seconds; 0 when not. `GET /api/v1/health/ready` runs the same checks |
 | `multiwa_redis_memory_bytes` | API | gauge | `kind` | the memory Redis uses (`used`), and its `maxmemory` (`max`, 0 for none). Absent while Redis does not answer |
-| `multiwa_bullmq_jobs` | worker | gauge | `queue`, `state` | the jobs of each queue by `state`: `waiting`, `active`, `delayed`, `completed` and `failed`, the last two as many as Redis keeps. The queues: `webhooks`, `outbound-send` (queued sends), `engine-commands` (the API's commands to the engines with `ENGINE_HOST=worker`) and `scheduled` |
+| `multiwa_bullmq_jobs` | worker | gauge | `queue`, `state` | the jobs of each queue by `state`: `waiting`, `active`, `delayed`, `completed` and `failed`, the last two as many as Redis keeps. The queues: `webhooks`, `outbound-send` (queued sends), `engine-commands` (the API's commands to the engines with `ENGINE_HOST=worker`), `inbound` (a copy of each incoming message, saved from it when the first save fails) and `scheduled` |
+| `multiwa_inbound_not_saved_total` | API, or the worker with `ENGINE_HOST=worker` | counter | | incoming messages not saved after the 10 tries from their copy in the `inbound` queue: messages the inbox lacks |
 
 The queue counts come from Redis, so every worker reports the same numbers.
 
@@ -120,7 +121,8 @@ max by (queue) (multiwa_bullmq_jobs{state="waiting"})
 | Metric | Process | Type | Labels | Meaning |
 |---|---|---|---|---|
 | `multiwa_send_gate_rejections_total` | API (the worker with `ENGINE_HOST=worker`) | counter | `reason` | sends the send gate stopped: `DAILY_LIMIT_REACHED` (the profile's daily cap, replies too), `COLD_DAILY_LIMIT_REACHED` (the cap on sends to contacts outside the service window), `COLD_CIRCUIT_OPEN` (those sends paused while their delivery fails), `REPEAT_SUPPRESSED` (the same text to the same chat again within the repeat window), `SEND_TIMEOUT` (the engine did not finish the send in `SEND_TIMEOUT_MS`: a 504) |
-| `multiwa_webhook_deliveries_total` | worker | counter | `outcome` | webhook delivery attempts: `delivered` (a 2xx), `failed` (no answer, or not a 2xx: tried again, up to `WEBHOOK_RETRY_ATTEMPTS`), `skipped` (the webhook no longer subscribes to the event) |
+| `multiwa_webhook_deliveries_total` | worker | counter | `outcome` | webhook delivery attempts: `delivered` (a 2xx), `failed` (no answer, or not a 2xx: tried again, up to `WEBHOOK_RETRY_ATTEMPTS`), `skipped` (the webhook no longer subscribes to the event, or was deleted or switched off since the event was queued) |
+| `multiwa_webhook_events_dropped_total` | worker | counter | | webhook events given up on: the last attempt failed, so the URL never got them |
 
 Every series starts at 0, so an `increase(...) > 0` alert also fires on the first one.
 
@@ -189,7 +191,9 @@ actually took MultiWA down and were invisible until a human noticed:
 | `WhatsAppHighSendFailureRate` | send failure ratio > 20% for 10m (3 failures, below 10 sends in 10m) | warning |
 | `WhatsAppSendsRefused` | the send gate refused a send for a daily cap or the cold circuit (any, in 15m) | warning |
 | `WhatsAppSendTimeouts` | more than 2 sends ran past `SEND_TIMEOUT_MS` in 15m | warning |
+| `WhatsAppIncomingNotSaved` | an incoming message was not saved after the 10 tries from its copy in the `inbound` queue (any, in 1h) | warning |
 | `WebhookDeliveriesFailing` | webhook attempt failure ratio > 20% for 10m (3 failures, below 10 attempts in 10m) | warning |
+| `WebhookEventsDropped` | a webhook event was given up on after its last attempt (any, in 1h) | warning |
 | `HighHttpErrorRate` | 5xx ratio > 5% for 5m | warning |
 | `HighHttpLatencyP95` | p95 latency > 1s for 10m | warning |
 | `MultiWAGroupListDegraded` | the group list is served from the database fallback for 15m | warning |

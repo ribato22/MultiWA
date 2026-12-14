@@ -27,14 +27,21 @@ export class SettingsController {
   // ======= Storage endpoints =======
 
   @Get('storage')
-  @ApiOperation({ summary: 'Get storage configuration (secrets masked)' })
-  @ApiResponse({ status: 200, description: 'Storage configuration' })
+  @ApiOperation({ summary: 'Get storage configuration (secrets masked), and the storage in effect' })
+  @ApiResponse({
+    status: 200,
+    description:
+      "The saved configuration, else the environment's; `inEffect`: the storage in use since the API started, and why the saved one is not when it could not be used; `restartNeeded`: a restart would put another storage in effect",
+  })
   async getStorageConfig() {
     return this.settingsService.getStorageConfigMasked();
   }
 
   @Put('storage')
-  @ApiOperation({ summary: 'Update storage configuration' })
+  @ApiOperation({
+    summary: 'Update storage configuration',
+    description: 'The api and the worker use it from their next start; files already stored are not moved. A configuration they could not use (S3 without an endpoint, a bucket or keys) is refused with 400.',
+  })
   @ApiValidationError()
   @ApiResponse({ status: 200, description: 'Storage config updated' })
   async updateStorageConfig(@Body() body: StorageConfigDto) {

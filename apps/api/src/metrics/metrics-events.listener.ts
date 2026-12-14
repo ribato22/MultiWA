@@ -9,7 +9,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { AppEvents } from '@multiwa/core';
-import { sendGateRejections } from '@multiwa/engine-runtime';
+import { inboundNotSaved, sendGateRejections } from '@multiwa/engine-runtime';
 import { MetricsService } from './metrics.service';
 import {
   InternalEvents,
@@ -36,12 +36,23 @@ export class MetricsEventsListener implements OnModuleInit, OnModuleDestroy {
     }
   };
 
+  // The inbound queue too: it runs here when the API hosts the engines.
+  private readonly onInboundNotSaved = (): void => {
+    try {
+      this.metrics.inboundNotSavedTotal.inc();
+    } catch (err) {
+      this.logger.debug(`inboundNotSaved metric failed: ${(err as Error).message}`);
+    }
+  };
+
   onModuleInit(): void {
     sendGateRejections.on('rejected', this.onSendGateRejected);
+    inboundNotSaved.on('notSaved', this.onInboundNotSaved);
   }
 
   onModuleDestroy(): void {
     sendGateRejections.off('rejected', this.onSendGateRejected);
+    inboundNotSaved.off('notSaved', this.onInboundNotSaved);
   }
 
   @OnEvent(AppEvents.MESSAGE.SENT)

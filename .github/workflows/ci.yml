@@ -190,8 +190,9 @@ jobs:
           docker compose -f docker-compose.production.yml -f docker-compose.build.yml -f docker-compose.calls-media.yml config -q
 
       # docker/caddy/Caddyfile in each MULTIWA_TLS mode, with the image the production file runs; an unknown mode must
-      # fail. scripts/smoke-images.sh serves through it (Docker Build Test).
-      - name: Check the Caddyfile (caddy validate)
+      # fail. Then Caddyfile.local, which docker-compose.yml runs. scripts/smoke-images.sh serves through both (Docker
+      # Build Test).
+      - name: Check the Caddyfiles (caddy validate)
         run: |
           image=$(sed -n 's/^ *image: \(caddy:[^ ]*\)$/\1/p' docker-compose.production.yml)
           certs="$RUNNER_TEMP/certs"
@@ -205,6 +206,10 @@ jobs:
           }
           for mode in auto internal cert; do validate "$mode"; done
           if validate typo >/dev/null 2>&1; then echo "::error::MULTIWA_TLS=typo was accepted"; exit 1; fi
+          # docker/caddy/Caddyfile.local, with the image docker-compose.yml runs it with.
+          docker run --rm -v "$PWD/docker/caddy/Caddyfile.local:/etc/caddy/Caddyfile:ro" \
+            "$(sed -n 's/^ *image: \(caddy:[^ ]*\)$/\1/p' docker-compose.yml)" \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
       # docker/nginx/nginx.conf: kept for a proxy of your own (docs/16), not run by the compose files.
       - name: Install nginx

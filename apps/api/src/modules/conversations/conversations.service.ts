@@ -1,7 +1,7 @@
 // MultiWA Gateway - Conversations Service
 // apps/api/src/modules/conversations/conversations.service.ts
 
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { prisma } from '@multiwa/database';
 import { NotificationType, removeInboundMedia } from '@multiwa/engine-runtime';
@@ -45,32 +45,26 @@ export class ConversationsService {
     private readonly notifications: NotificationsService,
   ) {}
 
-  // Org-wide total unread message count (sum of conversation.unreadCount across all
-  // profiles in the user's organization). Tenant-scoped: only the org's own profiles.
-  async getOrgUnreadCount(organizationId: string): Promise<number> {
-    const workspaces = await prisma.workspace.findMany({
-      where: { organizationId },
-      select: { id: true },
-    });
-    const workspaceIds = workspaces.map((w) => w.id);
-    if (workspaceIds.length === 0) return 0;
-
-    const profiles = await prisma.profile.findMany({
-      where: { workspaceId: { in: workspaceIds } },
-      select: { id: true },
-    });
-    const profileIds = profiles.map((p) => p.id);
-    if (profileIds.length === 0) return 0;
-
-    const agg = await prisma.conversation.aggregate({
+  /**
+   * The unread messages of the organization's profiles (those GET /profiles lists): in all, and per profile that has
+   * any. Only the organization's own profiles: a profile in no workspace belongs to none.
+   */
+  async getOrgUnreadCount(organizationId: string): Promise<{ count: number; byProfile: Record<string, number> }> {
+    const rows = await prisma.conversation.groupBy({
+      by: ['profileId'],
+      where: { profile: { workspace: { organizationId } }, unreadCount: { gt: 0 } },
       _sum: { unreadCount: true },
-      where: { profileId: { in: profileIds } },
     });
-    return agg._sum.unreadCount || 0;
+    const byProfile = Object.fromEntries(rows.map((r) => [r.profileId, r._sum.unreadCount ?? 0]));
+    return { count: Object.values(byProfile).reduce((sum, n) => sum + n, 0), byProfile };
   }
 
-  // List conversations
-  async findAll(profileId: string, options: {
+  /**
+   * A page of conversations, the latest first: one profile's, or without a profile those of every profile of the
+   * organization, which are the profiles GET /profiles lists (ProfilesService.findAll). Each row of that list also
+   * names its profile, for a label.
+   */
+  async findAll(profileId: string | undefined, options: {
     type?: string;
     limit?: number;
     offset?: number;
@@ -79,9 +73,13 @@ export class ConversationsService {
     /** 'me' (with userId), 'unassigned' or a user's id. */
     assignee?: string;
     userId?: string;
+    /** The caller's organization: the list without a profile covers its profiles, and nothing else. */
+    organizationId?: string;
   }) {
-    const where: any = { profileId };
-    
+    // Without either, Prisma would read an undefined filter as none: every organization's chats.
+    if (!profileId && !options.organizationId) throw new ForbiddenException('Missing organization context');
+    const where: any = profileId ? { profileId } : { profile: { workspace: { organizationId: options.organizationId } } };
+
     if (options.type) {
       where.type = options.type;
     }
@@ -121,6 +119,7 @@ export class ConversationsService {
           _count: { select: { messages: true } },
           contact: { select: { name: true, phone: true } },
           assignedUser: { select: { id: true, name: true } },
+          ...(profileId ? {} : { profile: { select: { id: true, displayName: true, phoneNumber: true } } }),
         },
       }),
       prisma.conversation.count({ where }),
@@ -137,22 +136,23 @@ export class ConversationsService {
       }),
     ));
 
-    // For conversations without a contact, try to resolve names by JID phone number
+    // For conversations without a contact, try to resolve names by JID phone number, in the chat's own profile's
+    // contacts: keyed `profileId:phone`.
     const unlinkedConvs = conversations.filter(c => !c.contact && c.jid?.includes('@s.whatsapp.net'));
     const phoneToName: Record<string, string> = {};
-    
+
     if (unlinkedConvs.length > 0) {
       const phones = unlinkedConvs.map(c => c.jid.split('@')[0]);
       const contacts = await prisma.contact.findMany({
         where: {
-          profileId,
+          profileId: { in: [...new Set(unlinkedConvs.map((c) => c.profileId))] },
           phone: { in: phones },
         },
-        select: { phone: true, name: true },
+        select: { profileId: true, phone: true, name: true },
       });
       for (const ct of contacts) {
         if (ct.phone && ct.name) {
-          phoneToName[ct.phone] = ct.name;
+          phoneToName[`${ct.profileId}:${ct.phone}`] = ct.name;
         }
       }
     }
@@ -168,7 +168,7 @@ export class ConversationsService {
       // Resolve each group name individually (faster than loading all 270+ groups)
       const resolvePromises = groupConvs.map(async (gc) => {
         try {
-          const groupInfo = await this.groupsService.getById(profileId, gc.jid);
+          const groupInfo = await this.groupsService.getById(gc.profileId, gc.jid);
           if (groupInfo?.name) {
             groupJidToName[gc.jid] = groupInfo.name;
             // Update DB for future lookups
@@ -188,7 +188,7 @@ export class ConversationsService {
       conversations: conversations.map((c, i) => {
         const jidPhone = c.jid?.split('@')[0] || '';
         const isGroup = c.type === 'group' || c.jid?.includes('@g.us');
-        const resolvedName = c.contact?.name || phoneToName[jidPhone] || null;
+        const resolvedName = c.contact?.name || phoneToName[`${c.profileId}:${jidPhone}`] || null;
         
         // For groups: try real name from engine, fall back to stored name, then 'Group Chat'
         const isJidLikeName = !c.name || /^[0-9]+(@g\.us|@s\.whatsapp\.net)?$/.test(c.name) || c.name === c.jid;

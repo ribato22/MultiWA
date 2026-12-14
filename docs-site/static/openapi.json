@@ -8835,8 +8835,9 @@
         "parameters": [
           {
             "name": "profileId",
-            "required": true,
+            "required": false,
             "in": "query",
+            "description": "The profile whose chats to list. Without it, the chats of every profile GET /profiles lists for you, the latest first across them, each with its `profile` (`id`, `displayName`, `phoneNumber`); an API key with a scope list needs profiles:read too.",
             "schema": {
               "type": "string"
             }
@@ -8944,7 +8945,7 @@
             "bearer": []
           }
         ],
-        "summary": "List conversations",
+        "summary": "List a profile's conversations, or those of every profile you can list",
         "tags": [
           "Conversations"
         ]
@@ -8994,7 +8995,7 @@
             "bearer": []
           }
         ],
-        "summary": "Total unread message count across the org",
+        "summary": "Unread message count across the org, and per profile (`byProfile`) for a caller who can list the profiles",
         "tags": [
           "Conversations"
         ]
@@ -15251,7 +15252,7 @@
     },
     "/api/v1/ai/complete": {
       "post": {
-        "description": "Runs a free-form prompt through the configured AI provider and returns the completion. Supports optional model, max tokens, temperature, and system prompt overrides.",
+        "description": "Runs a free-form prompt through the configured AI provider and returns the completion. Supports optional model, max tokens, temperature, and system prompt overrides: the model one of OPENAI_ALLOWED_MODELS (default gpt-4o-mini), max tokens at most OPENAI_MAX_TOKENS (default 2000); anything else is a 400.",
         "operationId": "AIController_complete",
         "parameters": [],
         "requestBody": {
@@ -16764,7 +16765,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Storage configuration"
+            "description": "The saved configuration, else the environment's; `inEffect`: the storage in use since the API started, and why the saved one is not when it could not be used; `restartNeeded`: a restart would put another storage in effect"
           },
           "401": {
             "description": "Missing or invalid JWT / API key.",
@@ -16799,12 +16800,13 @@
             "bearer": []
           }
         ],
-        "summary": "Get storage configuration (secrets masked)",
+        "summary": "Get storage configuration (secrets masked), and the storage in effect",
         "tags": [
           "Settings"
         ]
       },
       "put": {
+        "description": "The api and the worker use it from their next start; files already stored are not moved. A configuration they could not use (S3 without an endpoint, a bucket or keys) is refused with 400.",
         "operationId": "SettingsController_updateStorageConfig",
         "parameters": [],
         "requestBody": {
@@ -21625,9 +21627,6 @@
           },
           "s3SecretKey": {
             "type": "string"
-          },
-          "s3ForcePathStyle": {
-            "type": "boolean"
           }
         },
         "required": [

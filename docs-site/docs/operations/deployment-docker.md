@@ -10,7 +10,7 @@ Production deployment with Docker and Docker Compose.
 
 The repository ships two compose files at its root. Both run the release images (`ghcr.io/ribato22/multiwa-api`, `-worker` and `-admin`) of the release you checked out:
 
-- `docker-compose.yml` runs `postgres`, `redis`, `api`, `worker` and `admin` on one machine. It publishes the API (3333) and the dashboard (3001) on every interface, and PostgreSQL and Redis on the host's loopback. Use it to try MultiWA, or to develop against it.
+- `docker-compose.yml` runs `postgres`, `redis`, `api`, `worker`, `admin` and `caddy` on one machine. Only `caddy` publishes the HTTP ports, on every interface, over plain HTTP: the dashboard with the API under `/api/` on 3001, and the API alone on 3333 ([`docker/caddy/Caddyfile.local`](https://github.com/ribato22/MultiWA/blob/main/docker/caddy/Caddyfile.local)). The API trusts the proxy's forwarded address. PostgreSQL and Redis are published on the host's loopback. Use it to try MultiWA, or to develop against it.
 - `docker-compose.production.yml` is the stack for a server. Only `caddy` publishes ports (80 and 443): it serves the dashboard and the API over HTTPS on one name. Every container's logs are rotated, and the API trusts the proxy's forwarded address. See [Production stack](#production-stack).
 
 `docker-compose.build.yml` builds the images from your checkout instead ([Building the images yourself](#building-the-images-yourself)).
@@ -50,7 +50,7 @@ Default exposed endpoints once the stack is up:
 | PostgreSQL | 127.0.0.1:5433 (`DB_PORT`, mapped from `postgres:5432`) |
 | Redis | 127.0.0.1:6380 (`REDIS_PORT`, mapped from `redis:6379`) |
 
-The API container listens on `3333` because `docker-compose.yml` sets `API_PORT=3333`. The Admin container listens on `3001`.
+Inside their containers the API listens on `3333` and the dashboard on `3001`; neither publishes a port. Caddy serves them on the host's `ADMIN_PORT` (3001) and `API_PORT` (3333), and sends each call's client address to the API in `X-Forwarded-For`, which the API trusts from its Docker network ([`TRUST_PROXY`](<configuration-reference.md#trust_proxy>)).
 
 ---
 
@@ -133,6 +133,8 @@ Uploaded media stays on the `media_data` volume unless you set `STORAGE_TYPE=s3`
 | `S3_ENDPOINT` | Required with `s3`, e.g. `https://s3.amazonaws.com` |
 | `S3_ACCESS_KEY` / `S3_SECRET_KEY` | Required with `s3` |
 | `S3_BUCKET` | Defaults to `multiwa-media` |
+
+The server's owner can set the storage in Settings → Storage instead. It applies when the api and the worker restart, and moves no files. With `ENGINE_HOST=worker`, set `ENCRYPTION_KEY` in `.env`, so that the worker can read the saved keys too.
 
 The full reference is in [18-configuration-reference.md](<configuration-reference.md>).
 

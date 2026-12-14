@@ -1,0 +1,38 @@
+# MultiWA behind Caddy, as docker-compose.yml runs it to try MultiWA on one machine: plain HTTP, on the two ports that
+# file always published (docs/16).
+#
+#   :3001  the dashboard at /, and the API under /api/ and /socket.io/, as docker/caddy/Caddyfile serves them in
+#          production
+#   :3333  the API alone: a dashboard opened on localhost opens its realtime connection there, and the SDKs and the
+#          examples call it there
+#
+# Only Caddy publishes ports, so every call reaches the api through it. Caddy sends the client's address in
+# X-Forwarded-For and drops the one a client sent; the api trusts this Docker network (TRUST_PROXY), so its rate limits
+# and sign-in records see the client.
+
+{
+	auto_https off
+}
+
+:3001 {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy api:3333
+	}
+	handle /socket.io/* {
+		reverse_proxy api:3333
+	}
+	handle /health {
+		rewrite * /api/v1/health
+		reverse_proxy api:3333
+	}
+	handle {
+		reverse_proxy admin:3001
+	}
+}
+
+:3333 {
+	encode zstd gzip
+	reverse_proxy api:3333
+}

@@ -8,12 +8,16 @@
 
 import { Logger } from '@nestjs/common';
 import { Queue, Worker } from 'bullmq';
+import { EventEmitter } from 'events';
 import { saveInboundMessage, type InboundJob, type InboundMessageDeps } from './inbound-message';
 
 /** How long a copy waits: well past the time a save takes. */
 const DUE_MS = 30_000;
 /** Tries from the copy, 5 s apart at first and twice as long each time: the last ~21 minutes after the one before. */
 export const INBOUND_ATTEMPTS = 10;
+
+/** Emits `notSaved` for each incoming message the queue gave up on, for the process running the engines to count. */
+export const inboundNotSaved = new EventEmitter();
 
 export class InboundQueue {
   private readonly logger = new Logger('InboundQueue');
@@ -39,6 +43,11 @@ export class InboundQueue {
       if (!job || job.attemptsMade < INBOUND_ATTEMPTS) return; // tried again later
       const id = job.data.messageId.replace(/[\r\n]/g, '');
       this.logger.error(`Incoming message ${id} was not saved after ${job.attemptsMade} tries: ${err.message}`);
+      try {
+        inboundNotSaved.emit('notSaved');
+      } catch {
+        // A failing listener changes nothing here.
+      }
     });
   }
 

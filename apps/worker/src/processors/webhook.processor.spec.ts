@@ -3,7 +3,7 @@
 //   1. The WebhookLog PII policy (engine-runtime's policedLogPayload / WEBHOOK_LOG_PAYLOAD_MAX_BYTES): 0 => {}, -1 => full payload,
 //      N => message-body fields truncated with a marker, default 512. The target still gets the whole payload.
 //   2. An attempt with no answer, or not a 2xx, throws, so BullMQ retries the job; a 2xx returns its status.
-//   3. A disabled webhook throws and an event it does not subscribe to is skipped, neither delivered.
+//   3. A webhook switched off or gone, and an event it does not subscribe to, are skipped: nothing delivered, nothing retried.
 //   4. Each attempt is counted by outcome, for /metrics.
 //
 // The processor reads the webhook with the shared `prisma` client, mocked here. No DB, no network, no Nest.
@@ -101,9 +101,11 @@ describe('WebhookProcessor', () => {
 
   // ---- 3. Guards --------------------------------------------------------------
 
-  it('throws and never delivers when the webhook is disabled or gone', async () => {
+  it('skips, delivering and retrying nothing, when the webhook is disabled or gone', async () => {
     mockPrisma.webhook.findUnique.mockResolvedValueOnce(makeWebhook({ enabled: false })).mockResolvedValueOnce(null);
-    for (let i = 0; i < 2; i++) await expect(new WebhookProcessor().process(makeJob())).rejects.toThrow('Webhook not found or disabled');
+    for (let i = 0; i < 2; i++) {
+      expect(await new WebhookProcessor().process(makeJob())).toEqual({ skipped: true, reason: 'Webhook not found or disabled' });
+    }
     expect(deliver).not.toHaveBeenCalled();
   });
 

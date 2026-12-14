@@ -54,7 +54,7 @@ A key can carry a list of scopes. It then reaches only the routes that ask for o
 | `contacts:write` (Manage Contacts) | the other contact routes: `POST /contacts`, `PUT` and `DELETE /contacts/:id`, `POST` and `DELETE /contacts/:id/tags`, `POST /contacts/import`, `/contacts/import/csv` and `/contacts/sync/whatsapp`, `POST /contacts/profile/:profileId/save-to-whatsapp`, `DELETE /contacts/profile/:profileId/whatsapp/:phone`; and the other group routes: `POST /groups`, `PATCH /groups/:groupId`, its participants (`add`, `remove`, `promote`, `demote`), `leave`, and its invite link, read or revoked (the link lets anyone join) |
 | `customers:read` (Read Customers) | every `GET /customers/...`: the search, a customer, a number's customers, the lookup and its preview, the history, the notes and the lookup settings |
 | `customers:write` (Manage Customers) | the other customer routes: `POST /customers/links`, `POST /customers/links/:linkId/use`, `DELETE /customers/links/:linkId`, `PATCH` and `DELETE /customers/:id`, `POST /customers/:id/notes`, `PATCH` and `DELETE /customers/:id/notes/:noteId`, `PUT /customers/config` and `POST /customers/config/test` |
-| `profiles:read` (Read Profiles) | `GET /profiles`, `GET /profiles/:id`, `GET /profiles/:id/status`, `GET /accounts/:accountId/profiles`, `GET /accounts/:accountId/profiles/:profileId` |
+| `profiles:read` (Read Profiles) | `GET /profiles`, `GET /profiles/:id`, `GET /profiles/:id/status`, `GET /accounts/:accountId/profiles`, `GET /accounts/:accountId/profiles/:profileId`; and, together with `messages:read`, a `GET /conversations` without `profileId` and the `byProfile` of `GET /conversations/unread-count` |
 | `profiles:write` (Manage Profiles) | `POST /profiles`, `PUT` and `DELETE /profiles/:id`, `POST /profiles/:id/connect` and `/disconnect`, `PUT /profiles/:id/calls-settings`, `POST`, `GET` and `DELETE /profiles/:id/calls-announcement`; under `/accounts/:accountId/profiles`: the create, the delete, `connect`, `disconnect` and `GET .../:profileId/qr`; and the pairing QR on the socket |
 | `webhooks:read` (Read Webhooks) | `GET /webhooks`, `GET /webhooks/:id` (they show each webhook's signing secret and custom headers), `GET /webhooks/:id/deliveries` |
 | `webhooks:write` (Manage Webhooks) | `POST /webhooks`, `PUT` and `DELETE /webhooks/:id`, `POST /webhooks/:id/test`, `POST /webhooks/:id/deliveries/:deliveryId/redeliver` |
@@ -327,8 +327,8 @@ An API key needs `messages:read` for the reads and `messages:write` for the chan
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/conversations` | List a profile's conversations, the latest first (`?profileId=`; `limit` up to 100, `offset`; `search` keeps those whose name, contact or number holds the text; `status` and `assignee`, below, keep those of the team inbox's status or assignee) |
-| `GET` | `/conversations/unread-count` | Total unread message count across the org |
+| `GET` | `/conversations` | List a profile's conversations (`?profileId=`), or without `profileId` those of every profile `GET /profiles` lists for you, the latest first (`limit` up to 100, `offset`; `search` keeps those whose name, contact or number holds the text; `status` and `assignee`, below, keep those of the team inbox's status or assignee) |
+| `GET` | `/conversations/unread-count` | Unread messages across the org (`count`), and per profile (`byProfile`) |
 | `GET` | `/conversations/:id` | Get conversation |
 | `GET` | `/conversations/:id/messages` | List messages in conversation, in time order: the newest `limit` (50 by default, at most 500), with `hasMore`. `before`, the id of one of its messages, pages back from it; any other id is a `400` |
 | `PATCH` | `/conversations/:id` | Set the team-inbox status (`open`, `pending`, `snoozed`, `resolved`) or the assignee |
@@ -341,6 +341,8 @@ An API key needs `messages:read` for the reads and `messages:write` for the chan
 | `DELETE` | `/conversations/:id/messages` | Clear messages in conversation |
 
 A conversation's `status` is `open` (it needs an answer), `pending` (it waits for the customer), `snoozed` (it is open again at `snoozedUntil`) or `resolved`. A message from the customer opens it again, whatever its status. `PATCH /conversations/:id` takes `status`, `snoozedUntil` (with `snoozed` only, and required with it: a time in the future) and `assignedUserId`; `assignedUserId: null` unassigns the chat, and an assignee must be an active owner, admin or member of the organization, who gets a notification unless they took the chat themselves. It answers the chat's `id`, `profileId`, `status`, `snoozedUntil`, `assignedUserId` and `assignedUser` (`id`, `name`), and is for owners, admins and members; a viewer gets `403`. In the list, `assignee` is a user's id, `me` or `unassigned`.
+
+The list without `profileId` is the dashboard's "All numbers": the chats of every number of your organization in one list, ordered by their last message across numbers, with the same filters, search and paging. Each of its rows also carries its number, `profile` (`id`, `displayName`, `phoneNumber`). It covers exactly the profiles `GET /profiles` lists for the caller, so an API key with a scope list needs `profiles:read` as well as `messages:read` for it; a key without `profiles:read` gets `403`, and still lists one profile's chats with `?profileId=`. `GET /conversations/unread-count` answers `{ count, byProfile }`, where `byProfile` maps the id of each profile that has unread messages to how many it has; a key without `profiles:read` gets `{ count }` only.
 
 ### Calls (`/calls`)
 
@@ -595,7 +597,7 @@ A message gets one answer at most: the automation rules first; a message none of
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/ai/status` | AI provider status |
-| `POST` | `/ai/complete` | Generic completion |
+| `POST` | `/ai/complete` | Generic completion; `model` one of [`OPENAI_ALLOWED_MODELS`](<../operations/configuration-reference.md#openai_allowed_models>), `maxTokens` at most [`OPENAI_MAX_TOKENS`](<../operations/configuration-reference.md#openai_max_tokens>) |
 | `POST` | `/ai/auto-reply` | Generate an auto-reply suggestion |
 | `POST` | `/ai/sentiment` | Sentiment scoring |
 | `POST` | `/ai/translate` | Translate text |
@@ -618,8 +620,8 @@ The server's owner only (the owner of the oldest organization).
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/settings/storage` | Get storage settings |
-| `PUT` | `/settings/storage` | Update storage settings |
+| `GET` | `/settings/storage` | Get storage settings, secrets masked, with `inEffect` (the storage in use since the API started, its `source`, `database` or `env`, and the `problem` that kept the saved one out) and `restartNeeded` |
+| `PUT` | `/settings/storage` | Update storage settings: they apply when the api and the worker restart, and move no files. A storage they could not use is refused (`400`) |
 | `POST` | `/settings/storage/test` | Test storage configuration |
 | `GET` | `/settings/smtp` | Get SMTP settings |
 | `PUT` | `/settings/smtp` | Update SMTP settings |

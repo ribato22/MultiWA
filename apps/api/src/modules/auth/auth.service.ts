@@ -11,7 +11,7 @@ import { TwoFactorService } from './two-factor.service';
 import { SessionsService } from './sessions.service';
 import { assertServerOwnerMayLeave, isServerOwner } from './server-owner';
 import { withoutLookupSecret } from '../customers/customer-settings';
-import { FailedSignIns } from './failed-sign-ins';
+import { FailedSignIns, KnownAddresses } from './failed-sign-ins';
 import { ProfilesService } from '../profiles/profiles.service';
 import * as crypto from 'crypto';
 import * as bcrypt from 'bcrypt';
@@ -33,8 +33,16 @@ const SIGN_IN_AGAIN = 'Sign-in expired: enter your email and password again';
 
 @Injectable()
 export class AuthService {
-  /** Wrong passwords per email, and wrong 2FA codes per user, from any address: 20 and 10 per 15 minutes. */
+  /**
+   * Wrong passwords per email and address, 20 per 15 minutes, so one address cannot guess on; and per email from the
+   * addresses that never signed in to it, 100 an hour (OWASP ASVS 2.2.1), so many addresses together cannot either.
+   * Wrong passwords sent from elsewhere never lock an account out of an address it signed in from before: counted per
+   * email alone, anyone could lock anyone out with 20 guesses. Wrong 2FA codes per user, from any address: 10 per 15
+   * minutes (reaching them takes the password).
+   */
   private readonly failedPasswords = new FailedSignIns(20);
+  private readonly failedFromNewAddresses = new FailedSignIns(100, 60 * 60_000);
+  private readonly knownAddresses = new KnownAddresses();
   private readonly failedCodes = new FailedSignIns(10);
 
   constructor(
@@ -146,7 +154,9 @@ export class AuthService {
   }
 
   async login(dto: LoginDto, ipAddress?: string, userAgent?: string): Promise<TokenResponseDto | { requires2FA: true; twoFactorToken: string }> {
-    this.failedPasswords.attempt(dto.email);
+    const pair = `${dto.email} ${ipAddress ?? ''}`;
+    this.failedPasswords.attempt(pair);
+    if (!this.knownAddresses.has(dto.email, ipAddress ?? '')) this.failedFromNewAddresses.attempt(dto.email);
     const user = await prisma.user.findUnique({
       where: { email: dto.email },
       include: { organization: true },
@@ -160,7 +170,8 @@ export class AuthService {
     if (!await this.verifyPassword(dto.password, user.passwordHash)) {
       throw new UnauthorizedException('Invalid credentials');
     }
-    this.failedPasswords.clear(dto.email);
+    this.failedPasswords.clear(pair);
+    this.knownAddresses.add(dto.email, ipAddress ?? '');
 
     // Check if 2FA is enabled
     if (user.twoFactorEnabled) {
