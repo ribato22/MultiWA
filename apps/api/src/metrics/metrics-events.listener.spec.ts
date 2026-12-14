@@ -2,7 +2,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-import { sendGateRejections } from '@multiwa/engine-runtime';
+import { inboundNotSaved, sendGateRejections } from '@multiwa/engine-runtime';
 import { MetricsEventsListener } from './metrics-events.listener';
 import { MetricsService } from './metrics.service';
 
@@ -12,6 +12,7 @@ function makeMetrics() {
     messagesFailedTotal: { inc: vi.fn() },
     callsMediaWorkerDeathsTotal: { inc: vi.fn() },
     sendGateRejectionsTotal: { inc: vi.fn() },
+    inboundNotSavedTotal: { inc: vi.fn() },
   } as any;
 }
 
@@ -33,6 +34,15 @@ describe('MetricsEventsListener', () => {
     listener.onModuleDestroy();
     sendGateRejections.emit('rejected', 'SEND_TIMEOUT');
     expect(metrics.sendGateRejectionsTotal.inc).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts the incoming messages the inbound queue gave up on, until the module is destroyed', () => {
+    listener.onModuleInit();
+    inboundNotSaved.emit('notSaved');
+    expect(metrics.inboundNotSavedTotal.inc).toHaveBeenCalledOnce();
+    listener.onModuleDestroy();
+    inboundNotSaved.emit('notSaved');
+    expect(metrics.inboundNotSavedTotal.inc).toHaveBeenCalledOnce();
   });
 
   it('counts sent/failed by type', () => {
