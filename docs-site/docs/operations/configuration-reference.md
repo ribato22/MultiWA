@@ -45,6 +45,7 @@ Under Docker Compose, the API and the worker read every variable in the `.env` n
 | `WEBHOOK_TIMEOUT_MS` | ❌ | `30000` | Webhook delivery timeout |
 | `WEBHOOK_LOG_PAYLOAD_MAX_BYTES` | ❌ | `512` | Characters of message text the webhook delivery log keeps; `0` keeps no payload |
 | `WEBHOOK_LOG_RETENTION_DAYS` | ❌ | `30` | Days of webhook delivery log kept; `0` keeps it all |
+| `NOTIFICATION_RETENTION_DAYS` | ❌ | `30` | Days of bell notifications kept; `0` keeps them all |
 | `WEBHOOK_ALLOW_PRIVATE_TARGETS` | ❌ | `false` | Allow webhook, reply webhook and customer lookup targets on private networks (SSRF guard) |
 | `MEDIA_ALLOW_PRIVATE_TARGETS` | ❌ | `false` | Allow the `url` of a media send to be on a private network (SSRF guard) |
 | `OPENAI_API_KEY` | for AI | - | The server's OpenAI key: AI routes, AI Reply actions and the auto-reply AI hook |
@@ -803,6 +804,21 @@ Where a recording is written while its call lasts, whatever `CALL_RECORDINGS_STO
 
 ---
 
+## Notifications
+
+A notification (the dashboard's bell) is written for every user it concerns: an incoming message writes one for each
+active user of the organization. Push and email copies go out where they are set up: push to the browsers a user
+subscribed, email only to a user who turned it on in Settings → Notifications (off until then), with
+[SMTP](#email-smtp) configured.
+
+### `NOTIFICATION_RETENTION_DAYS`
+**Optional** | Number | Default: `30`
+
+Days of notifications kept, read or not. Each night at 03:30 server time the API deletes the older ones. `0` keeps
+every one.
+
+---
+
 ## Logging
 
 ### `LOG_LEVEL`
@@ -812,9 +828,10 @@ The least severe level the API and the worker log: `debug`, `info`, `warn` or `e
 lines, to what the WhatsApp engines print, to Fastify's request log and to the worker's job log. Any other value stops
 the API and the worker at start, with a message naming the four.
 
-`debug` adds lines that name phone numbers and email addresses (a send's recipient, a notification's address): turn it
-on to diagnose something, then off again. `warn` leaves out the request log and progress lines such as a history sync
-or a reconnect.
+Only `debug` lines name phone numbers and email addresses (a send's recipient, a notification's address): turn it on
+to diagnose something, then off again. In every `info`, `warn` and `error` line, the engines' and the request log's
+included, a phone number, chat id or email reads `<number>`, `<chat-id>` or `<email>`, and no line carries a
+message's text. `warn` leaves out the request log and progress lines such as a history sync or a reconnect.
 
 ```env
 LOG_LEVEL=info
@@ -947,7 +964,7 @@ Deleting a message or a chat deletes its files. The files of a deleted profile, 
 
 ### Email (SMTP)
 
-The mail server for password reset links and notification emails. The server's owner can set it in the dashboard's Settings instead; what is saved there wins, field by field, and these variables fill in the rest. Without a host, a user and a password, no email is sent. The API reads them. A worker that hosts the engines (`ENGINE_HOST=worker`) reads them too, for the notification emails it sends, and does not see the dashboard's settings.
+The mail server for password reset links and notification emails (sent to a user who turned them on, see [Notifications](#notifications)). The server's owner can set it in the dashboard's Settings instead; what is saved there wins, field by field, and these variables fill in the rest. Without a host, a user and a password, no email is sent. The API reads them. A worker that hosts the engines (`ENGINE_HOST=worker`) reads them too, for the notification emails it sends, and does not see the dashboard's settings.
 
 | Variable | Default | Description |
 |----------|---------|-------------|

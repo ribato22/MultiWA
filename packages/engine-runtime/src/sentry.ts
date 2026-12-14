@@ -12,7 +12,8 @@ import { isBrowserLifecycleError } from './engine-lifecycle';
 
 export type SentryService = 'api' | 'worker';
 
-const CHAT_ID = /(?<![\w.+-])[\d+-]{5,}(?::\d+)?@(?:c\.us|s\.whatsapp\.net|g\.us|lid|broadcast|newsletter)\b/gi;
+// Also inside a WhatsApp message id (true_628…@c.us_3EB0…), where an underscore joins it to the rest.
+const CHAT_ID = /(?<![A-Za-z0-9.+-])[\d+-]{5,}(?::\d+)?@(?:c\.us|s\.whatsapp\.net|g\.us|lid|broadcast|newsletter)(?![A-Za-z0-9])/gi;
 const EMAIL = /(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 // Eight or more characters of digits and separators, not inside a word or an id (a UUID's digit runs stay).
 const NUMBER = /(?<![\w-])\+?\d[\d ().-]{6,}\d(?![\w-])/g;
@@ -22,6 +23,15 @@ const MAX_TEXT = 1000;
 /** A text that may go to Sentry, without the phone numbers, chat ids and emails in it. */
 export function redactText(text: string): string {
   return text.replace(CHAT_ID, '<chat-id>').replace(EMAIL, '<email>').replace(NUMBER, '<number>').slice(0, MAX_TEXT);
+}
+
+// A phone number as WhatsApp and the API write it: 8 to 15 digits, maybe after a +, not part of an id, a
+// decimal or a longer word. Narrower than NUMBER, so the dates, durations and counts of a log line stay.
+const PHONE = /(?<![\w.+-])\+?\d{8,15}(?!\.?\d|[\w-])/g;
+
+/** A log line above debug: no phone numbers, chat ids or emails (docs/18, "Logging"). */
+export function redactLogText(text: string): string {
+  return text.replace(CHAT_ID, '<chat-id>').replace(EMAIL, '<email>').replace(PHONE, '<number>');
 }
 
 // A Prisma error's message is its first line, a code frame that prints the query's arguments (message text,

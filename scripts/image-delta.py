@@ -23,7 +23,7 @@ def log(*a):
 
 def raw_tar(path, workdir, tag):
     """A path to the uncompressed tar (gunzip into workdir when it is a .gz). `tag` keeps the two
-    inputs apart: both artifacts are usually named multiwa-api-wagw.tar.gz."""
+    inputs apart: both artifacts are usually named multiwa-api-<tag>.tar.gz."""
     if not path.endswith('.gz'):
         return path
     out = os.path.join(workdir, f'{tag}-' + os.path.basename(path)[:-3])

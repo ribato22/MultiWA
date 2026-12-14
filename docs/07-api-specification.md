@@ -122,7 +122,7 @@ The tables below mirror the `@Controller(...)` decorators in `apps/api/src/`. Us
 | `GET` | `/auth/me` | Get the current user |
 | `PATCH` | `/auth/me` | Change your own name: `{ "name": "Ada Lovelace" }`, 1 to 100 characters, trimmed; an empty one gets `400`. Answers the user as `GET /auth/me` does |
 | `GET` | `/auth/preferences` | Get user preferences |
-| `PATCH` | `/auth/preferences` | Update notification preferences: the keys sent change, the others keep their values |
+| `PATCH` | `/auth/preferences` | Update notification preferences: the keys sent change, the others keep their values. Notification emails go only to a user whose `emailNotifications` is `true` |
 | `POST` | `/auth/change-password` | Change the current user's password. Every other session is signed out, refresh tokens included |
 | `POST` | `/auth/forgot-password` | Email a password reset link: `{ "email" }` (public). It answers `{ "email": true }` whether or not the address has an account, and sends an account one email a minute at most. `{ "email": false }`: the server sends no email (no SMTP) |
 | `POST` | `/auth/reset-password` | Set a new password with a reset link: `{ "token", "password" }`, the token after `#token=` in the link and at least 12 characters (public). The link works once, for an hour, and every session of the user is signed out, refresh tokens included. A used, expired or unknown token answers `400` |
@@ -657,7 +657,7 @@ The API writes an entry for each request that changes something, and for the two
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/notifications` | List notifications |
+| `GET` | `/notifications` | List notifications, kept for [`NOTIFICATION_RETENTION_DAYS`](18-configuration-reference.md#notification_retention_days) (30 days) |
 | `GET` | `/notifications/unread-count` | Unread count |
 | `PATCH` | `/notifications/:id/read` | Mark a notification read |
 | `PATCH` | `/notifications/read-all` | Mark all read |

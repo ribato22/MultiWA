@@ -109,8 +109,9 @@ export class Notifier {
 
     if (!user?.email) return;
 
+    // Opt-in: Settings shows email off until the user turns it on, so a user who never did gets none.
     const prefs = (user.preferences as any) || {};
-    if (prefs.emailNotifications === false) return;
+    if (prefs.emailNotifications !== true) return;
 
     await this.emailService.send({
       to: user.email,

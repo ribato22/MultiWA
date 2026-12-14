@@ -21,6 +21,7 @@ describe('redactText', () => {
     );
     expect(redactText('number +62 812-3456-7890 or 628123456789')).toBe('number <number> or <number>');
     expect(redactText('owner someone@example.com')).toBe('owner <email>');
+    expect(redactText('ack true_628123456789@c.us_3EB0ABC')).toBe('ack true_<chat-id>_3EB0ABC');
   });
 
   it('keeps ids, times, versions and ports', () => {

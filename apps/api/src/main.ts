@@ -9,7 +9,7 @@ import { SwaggerModule } from '@nestjs/swagger';
 import * as crypto from 'crypto';
 import { AppModule } from './app.module';
 import { configureApp, trustProxySetting } from './app.factory';
-import { installBrowserRejectionGuard, loadStorageSettings, logLevel, useAppLogger } from '@multiwa/engine-runtime';
+import { installBrowserRejectionGuard, loadStorageSettings, logLevel, requestLogFields, useAppLogger } from '@multiwa/engine-runtime';
 import { openApiDocument } from './openapi';
 
 // LOG_LEVEL and LOG_FORMAT, for Nest's loggers and console.* alike (docs/18, "Logging").
@@ -63,8 +63,9 @@ async function bootstrap() {
     console.log('🔧 [1/7] Creating NestJS application...');
     const app = await NestFactory.create<NestFastifyApplication>(
       AppModule,
-      // trustProxy: req.ip is the client behind the reverse proxy (TRUST_PROXY).
-      new FastifyAdapter({ logger: { level: logLevel() }, trustProxy: trustProxySetting() }),
+      // trustProxy: req.ip is the client behind the reverse proxy (TRUST_PROXY). The request log's url
+      // names no phone number (requestLogFields).
+      new FastifyAdapter({ logger: { level: logLevel(), serializers: { req: requestLogFields } }, trustProxy: trustProxySetting() }),
     );
     console.log('✅ [1/7] NestJS application created');
 
