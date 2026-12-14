@@ -454,10 +454,10 @@ describe('failInterruptedSends', () => {
     for (const [i, profileId] of ['p1', 'p2'].entries()) {
       const [sql, patch, ...params] = calls[i] as [TemplateStringsArray, string, ...unknown[]];
       expect(sql.join('?')).toContain(
-        `WHERE "profileId" = ? AND status = 'pending' AND direction = 'outgoing' AND starts_with("messageId", 'pending_') AND "createdAt" < ?`,
+        `WHERE "profileId" = ? AND status = 'pending' AND direction = 'outgoing' AND starts_with("messageId", 'pending_') AND "createdAt" < ? AND id <> ALL(?::text[])`,
       );
       expect(JSON.parse(patch).failure).toMatchObject({ code: 'SEND_INTERRUPTED' });
-      expect(params).toEqual([profileId, new Date(NOW.getTime() - INTERRUPTED_SEND_EVENT_WINDOW_MS)]);
+      expect(params).toEqual([profileId, new Date(NOW.getTime() - INTERRUPTED_SEND_EVENT_WINDOW_MS), []]);
     }
     expect(d.events.emit).not.toHaveBeenCalled();
     expect(d.realtime.emitOutgoingMessage).not.toHaveBeenCalled();
@@ -488,6 +488,9 @@ describe('failInterruptedSends', () => {
 
     await failInterruptedSends(deps(), NOW);
     expect(vi.mocked(prisma.message.findMany).mock.lastCall?.[0]?.where?.id).toEqual({ notIn: ['m-now', 'm-queued'] });
+    // The sweep of sends over an hour old leaves them too: behind sends that each time out, one can wait that long.
+    const stale = vi.mocked(prisma.$executeRaw).mock.lastCall ?? [];
+    expect(stale[stale.length - 1]).toEqual(['m-now', 'm-queued']);
 
     release();
     await sending;

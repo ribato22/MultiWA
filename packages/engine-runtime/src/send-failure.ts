@@ -69,13 +69,13 @@ export async function markPendingSendFailed(id: string, failure: SendFailure, at
 
 /**
  * As markPendingSendFailed, at once and with no event, for every send of these profiles still pending under its
- * placeholder id that was stored before `before`. Returns how many rows it marked.
+ * placeholder id that was stored before `before`, but the ones in `live`. Returns how many rows it marked.
  */
-export async function markStalePendingSendsFailed(profileIds: string[], before: Date, failure: SendFailure, at = new Date()): Promise<number> {
+export async function markStalePendingSendsFailed(profileIds: string[], before: Date, failure: SendFailure, at = new Date(), live: string[] = []): Promise<number> {
   let marked = 0;
   // One profile at a time, so that each update finds its rows through the (profileId, status) index.
   for (const profileId of profileIds) {
-    marked += await prisma.$executeRaw`UPDATE messages SET status = 'failed', metadata = (CASE WHEN jsonb_typeof(metadata) = 'object' THEN metadata ELSE '{}'::jsonb END) || ${failurePatch(failure, at)}::jsonb WHERE "profileId" = ${profileId} AND status = 'pending' AND direction = 'outgoing' AND starts_with("messageId", 'pending_') AND "createdAt" < ${before}`;
+    marked += await prisma.$executeRaw`UPDATE messages SET status = 'failed', metadata = (CASE WHEN jsonb_typeof(metadata) = 'object' THEN metadata ELSE '{}'::jsonb END) || ${failurePatch(failure, at)}::jsonb WHERE "profileId" = ${profileId} AND status = 'pending' AND direction = 'outgoing' AND starts_with("messageId", 'pending_') AND "createdAt" < ${before} AND id <> ALL(${live}::text[])`;
   }
   return marked;
 }

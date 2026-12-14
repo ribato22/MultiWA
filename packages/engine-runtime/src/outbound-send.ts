@@ -372,8 +372,8 @@ export async function failInterruptedSends(deps: Pick<SendDeps, 'events' | 'real
   const profiles = await prisma.profile.findMany({ select: { id: true } });
   const profileIds = profiles.map((p) => p.id);
   const eventsSince = new Date(now.getTime() - INTERRUPTED_SEND_EVENT_WINDOW_MS);
-  // Older than the event window: no send of this process is (liveSends only holds sends of the last minutes).
-  let failed = await markStalePendingSendsFailed(profileIds, eventsSince, sendFailure('SEND_INTERRUPTED'), now);
+  // Older than the event window, but not live here: behind sends that each time out, a send can wait an hour.
+  let failed = await markStalePendingSendsFailed(profileIds, eventsSince, sendFailure('SEND_INTERRUPTED'), now, [...liveSends]);
   const stuck = await prisma.message.findMany({
     where: {
       profileId: { in: profileIds },
