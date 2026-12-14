@@ -614,8 +614,8 @@ The server's owner only (the owner of the oldest organization).
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/settings/storage` | Get storage settings |
-| `PUT` | `/settings/storage` | Update storage settings |
+| `GET` | `/settings/storage` | Get storage settings, secrets masked, with `inEffect` (the storage in use since the API started, its `source`, `database` or `env`, and the `problem` that kept the saved one out) and `restartNeeded` |
+| `PUT` | `/settings/storage` | Update storage settings: they apply when the api and the worker restart, and move no files. A storage they could not use is refused (`400`) |
 | `POST` | `/settings/storage/test` | Test storage configuration |
 | `GET` | `/settings/smtp` | Get SMTP settings |
 | `PUT` | `/settings/smtp` | Update SMTP settings |

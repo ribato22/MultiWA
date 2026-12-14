@@ -20,6 +20,8 @@ export * from './tenant-regex';
 export * from './db-retry';
 export * from './inbound-media';
 export * from './inbound-media-store';
+export * from './secret-box';
+export * from './storage-settings';
 export * from './calls';
 export * from './wa-message-id';
 export * from './system-message';
