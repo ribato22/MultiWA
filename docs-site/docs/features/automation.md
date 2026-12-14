@@ -120,17 +120,21 @@ The knowledge base is the profile's documents on the dashboard's **AI Knowledge 
 
 ### Quick Replies
 
-Saved answers, each with a shortcut unique within its profile, for your client to offer agents while they write:
+Saved answers, each with a shortcut unique within its profile. In the dashboard's chat, an agent types `/` at the start of the message, or clicks the quick replies button beside it, and picks one of the chat's number; in "All numbers" too, that is the number the chat is with. The text after the `/` narrows the list by shortcut and title. ↑ and ↓ move, Enter picks and Esc closes. The answer takes the place of the `/` and what follows it, to edit before sending: nothing is sent by itself. Owners and admins add, change and delete a number's quick replies on the **Templates** page, under **Quick replies**; members and viewers see the list there.
 
 ```bash
 POST   /api/v1/autoreply/quick-replies
 { "profileId": "profile-123", "shortcut": "/hours", "title": "Opening hours", "message": "We are open 8 to 9, Monday to Saturday." }
 
 GET    /api/v1/autoreply/quick-replies?profileId=profile-123
+
+PUT    /api/v1/autoreply/quick-replies/:id
+{ "message": "We are open 8 to 10, Monday to Saturday." }
+
 DELETE /api/v1/autoreply/quick-replies/:id
 ```
 
-A shortcut the profile already has: `409`.
+A `PUT` changes the fields it sends: `shortcut`, `title` or `message`. A shortcut is one word, with no spaces (`400`); it may start with `/` or not, and the dashboard finds it either way. A shortcut the profile already has: `409`.
 
 ---
 
