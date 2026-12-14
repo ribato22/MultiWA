@@ -3,7 +3,7 @@
 
 import { Injectable, NotFoundException, BadRequestException, Logger, OnModuleInit, HttpException, HttpStatus } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
-import { failureOf, nextMidnightWIB, type SendFailure } from '@multiwa/engine-runtime';
+import { ORG_TIME_ZONE, failureOf, nextLocalMidnight, timeZoneOf, type SendFailure } from '@multiwa/engine-runtime';
 import { CreateBroadcastDto, UpdateBroadcastDto, ScheduleBroadcastDto } from './dto';
 import { MessagesService } from '../messages/messages.service';
 import { queryDate } from '../../common/query-date';
@@ -15,13 +15,14 @@ import { queryDate } from '../../common/query-date';
 const STOPS_A_BATCH = new Set(['DAILY_LIMIT_REACHED', 'COLD_DAILY_LIMIT_REACHED', 'COLD_CIRCUIT_OPEN']);
 
 /**
- * When the send gate opens again, from its refusal: the cold circuit's retryAt, or a daily limit's resetAt (00:00 WIB).
- * At least a minute from now, so a gate that refuses past its own time is not asked again every tick.
+ * When the send gate opens again, from its refusal: the cold circuit's retryAt, or a daily limit's resetAt (the next
+ * midnight of the organization's time zone, `timeZone`). At least a minute from now, so a gate that refuses past its own
+ * time is not asked again every tick.
  */
-function gateOpensAt(error: unknown, now = new Date()): Date {
+function gateOpensAt(error: unknown, timeZone: string, now = new Date()): Date {
   const body = error instanceof HttpException ? (error.getResponse() as { retryAt?: unknown; resetAt?: unknown }) : undefined;
   const given = new Date((body?.retryAt ?? body?.resetAt) as string | Date);
-  const at = Number.isNaN(given.getTime()) ? nextMidnightWIB(now) : given;
+  const at = Number.isNaN(given.getTime()) ? nextLocalMidnight(now, timeZone) : given;
   return new Date(Math.max(at.getTime(), now.getTime() + 60_000));
 }
 
@@ -421,7 +422,7 @@ export class BroadcastService implements OnModuleInit {
   // off. Pacing (per-message randomized delay + batch pause) and the send path
   // (messagesService → send-gate) are unchanged, preserving anti-ban governance.
   private async runExecution(broadcastId: string, run?: number) {
-    const broadcast = await prisma.broadcast.findUnique({ where: { id: broadcastId } });
+    const broadcast = await prisma.broadcast.findUnique({ where: { id: broadcastId }, include: { profile: { select: ORG_TIME_ZONE } } });
     if (!broadcast || broadcast.status !== 'running') {
       this.logger.log(`Broadcast ${broadcastId}: Nothing to execute (status: ${broadcast?.status})`);
       return;
@@ -603,7 +604,7 @@ export class BroadcastService implements OnModuleInit {
           // Held back by the send gate: every recipient after this one would be refused too. The broadcast pauses below,
           // rather than try again now.
           if (!items && STOPS_A_BATCH.has(failure.code)) {
-            heldUntil = gateOpensAt(error);
+            heldUntil = gateOpensAt(error, timeZoneOf(broadcast.profile));
             break;
           }
           // A send that timed out may still be delivered, so another attempt could send

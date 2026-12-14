@@ -35,6 +35,8 @@ import {
   storeOutgoingMessage,
   outboundContent,
   recipientJid,
+  ORG_TIME_ZONE,
+  timeZoneOf,
 } from '@multiwa/engine-runtime';
 import { isWhatsAppRecipient, REALTIME_EMITTER, type RealtimeEmitter } from '@multiwa/core';
 import {
@@ -170,7 +172,8 @@ export class MessagesService {
     content: any,
     quotedMessageId?: string,
   ) {
-    const profile = await prisma.profile.findUnique({ where: { id: profileId } });
+    // With its organization's time zone, the day of the warm-up ramp in the check before a send is queued.
+    const profile = await prisma.profile.findUnique({ where: { id: profileId }, include: ORG_TIME_ZONE });
     if (!profile) throw new NotFoundException('Profile not found');
 
     // Normalize phone/JID
@@ -208,7 +211,7 @@ export class MessagesService {
           ),
         );
       }
-      const laneCap = effectiveCapForLane(profile, isCold, now);
+      const laneCap = effectiveCapForLane(profile, isCold, now, timeZoneOf(profile));
       const laneCount = isCold ? (profile.coldMessageCount ?? 0) : (profile.dailyMessageCount ?? 0);
       if (laneCap != null && !resetDue && laneCount >= laneCap) {
         await markSendFailed(message.id, sendFailure(isCold ? 'COLD_DAILY_LIMIT_REACHED' : 'DAILY_LIMIT_REACHED'));

@@ -1,21 +1,54 @@
-// DailyResetCron: at midnight WIB every profile's daily and cold counters go back to 0, until the next midnight.
-import { describe, it, expect, vi } from 'vitest';
+// DailyResetCron: every 15 minutes, the profiles whose reset is due get their daily and cold counters back to 0, and
+// their next reset at the next midnight of their organization's time zone. A profile not due is left alone.
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('@multiwa/database', () => ({ prisma: { profile: { updateMany: vi.fn(async () => ({ count: 3 })) } } }));
+vi.mock('@multiwa/database', () => ({ prisma: { profile: { findMany: vi.fn(), updateMany: vi.fn() } } }));
 
 import { prisma } from '@multiwa/database';
 import { DailyResetCron } from './daily-reset.cron';
 
+const inZone = (id: string, timezone?: string) => ({ id, workspace: timezone ? { organization: { timezone } } : null });
+const NOW = new Date('2026-12-14T05:00:00Z'); // 00:00 in New York, 12:00 in Jakarta, 10:30 in Kolkata
+const due = { OR: [{ dailyResetAt: null }, { dailyResetAt: { lte: NOW } }] };
+
 describe('DailyResetCron', () => {
-  it("zeroes every profile's counters and sets the next reset to the next midnight WIB", async () => {
-    vi.useFakeTimers({ now: new Date('2026-12-13T16:59:00Z'), toFake: ['Date'] }); // 23:59 WIB
-    try {
-      await new DailyResetCron().handleReset();
-    } finally {
-      vi.useRealTimers();
-    }
-    expect(prisma.profile.updateMany).toHaveBeenCalledWith({
-      data: { dailyMessageCount: 0, coldMessageCount: 0, dailyResetAt: new Date('2026-12-13T17:00:00Z') },
+  beforeEach(() => {
+    vi.mocked(prisma.profile.findMany).mockReset();
+    vi.mocked(prisma.profile.updateMany).mockReset().mockResolvedValue({ count: 1 } as any);
+  });
+
+  it('reads only the profiles whose reset is due, with their organization’s time zone', async () => {
+    vi.mocked(prisma.profile.findMany).mockResolvedValue([]);
+    await new DailyResetCron().resetDue(NOW);
+    expect(prisma.profile.findMany).toHaveBeenCalledWith({
+      where: due,
+      select: { id: true, workspace: { select: { organization: { select: { timezone: true } } } } },
     });
+    expect(prisma.profile.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("resets each due profile until its organization's next midnight, one write per zone, only while still due", async () => {
+    vi.mocked(prisma.profile.findMany).mockResolvedValue([
+      inZone('ny-1', 'America/New_York'),
+      inZone('kol-1', 'Asia/Kolkata'),
+      inZone('ny-2', 'America/New_York'),
+      inZone('loose'), // outside any organization: Asia/Jakarta
+    ] as any);
+    await new DailyResetCron().resetDue(NOW);
+
+    const counters = (dailyResetAt: string) => ({ dailyMessageCount: 0, coldMessageCount: 0, dailyResetAt: new Date(dailyResetAt) });
+    expect(vi.mocked(prisma.profile.updateMany).mock.calls.map(([args]) => args)).toEqual([
+      { where: { id: { in: ['ny-1', 'ny-2'] }, ...due }, data: counters('2026-12-15T05:00:00Z') },
+      { where: { id: { in: ['kol-1'] }, ...due }, data: counters('2026-12-14T18:30:00Z') },
+      { where: { id: { in: ['loose'] }, ...due }, data: counters('2026-12-14T17:00:00Z') },
+    ]);
+  });
+
+  it('runs every 15 minutes, on its own clock', async () => {
+    vi.mocked(prisma.profile.findMany).mockResolvedValue([]);
+    const cron = new DailyResetCron();
+    const resetDue = vi.spyOn(cron, 'resetDue');
+    await cron.tick();
+    expect(resetDue).toHaveBeenCalledWith(expect.any(Date));
   });
 });

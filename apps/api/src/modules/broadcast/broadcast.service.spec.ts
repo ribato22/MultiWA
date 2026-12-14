@@ -592,13 +592,22 @@ describe('BroadcastService (durable execution)', () => {
         },
       );
 
-      it('goes on at the next 00:00 WIB when the refusal gives no time, and never sooner than a minute from now', async () => {
+      it("goes on at the organization's next midnight when the refusal gives no time, and never sooner than a minute from now", async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         try {
-          vi.setSystemTime(new Date('2026-12-13T10:00:00.000Z')); // 17:00 WIB
+          vi.setSystemTime(new Date('2026-12-13T10:00:00.000Z')); // 17:00 in Jakarta, 05:00 in New York
           msg.sendText.mockRejectedValueOnce(refusal('DAILY_LIMIT_REACHED'));
           await run();
-          expect(pauses()[0].data.resumeAt).toEqual(new Date('2026-12-13T17:00:00.000Z')); // 00:00 WIB on the 14th
+          expect(pauses()[0].data.resumeAt).toEqual(new Date('2026-12-13T17:00:00.000Z')); // 00:00 on the 14th in Asia/Jakarta, the default
+
+          vi.mocked(prisma.broadcast.updateMany).mockClear();
+          msg.sendText.mockRejectedValueOnce(refusal('DAILY_LIMIT_REACHED'));
+          await run({ profile: { workspace: { organization: { timezone: 'America/New_York' } } } });
+          expect(pauses()[0].data.resumeAt).toEqual(new Date('2026-12-14T05:00:00.000Z')); // 00:00 on the 14th in New York
+          expect(prisma.broadcast.findUnique).toHaveBeenCalledWith({
+            where: { id: 'b1' },
+            include: { profile: { select: { workspace: { select: { organization: { select: { timezone: true } } } } } } },
+          });
 
           vi.mocked(prisma.broadcast.updateMany).mockClear();
           msg.sendText.mockRejectedValueOnce(refusal('COLD_CIRCUIT_OPEN', { retryAt: new Date('2026-12-13T09:59:00.000Z') }));

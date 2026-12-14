@@ -9,6 +9,7 @@ import { answered, botReply } from './bot-reply';
 import { knowledgeContext } from './knowledge-search';
 import { safeFetch } from './webhook-safety';
 import { testTenantRegex } from './tenant-regex';
+import { ORG_TIME_ZONE, timeZoneOf, zonedTime } from './time-zone';
 import type { IncomingMessage, InboundAutomationResult } from './inbound-message';
 
 type Send = (dto: any) => Promise<any>;
@@ -116,6 +117,10 @@ export function triggerMatches(
   }
 }
 
+/** Whether a rule's stats say it last ran today, in `timeZone`. */
+const ranToday = (stats: { lastTriggered?: string }, timeZone: string): boolean =>
+  !!stats.lastTriggered && zonedTime(new Date(stats.lastTriggered), timeZone).day === zonedTime(new Date(), timeZone).day;
+
 /** A list of strings, from a list or one string (the Flow Builder saves one). */
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : value === undefined || value === null ? [] : [value]);
 
@@ -142,26 +147,32 @@ export class RuleEngine {
       where: { profileId: message.profileId, isActive: true },
       orderBy: { priority: 'asc' },
     });
-    // Read only when there is a rule to hold back. The bot reads it itself.
-    if (automations.length > 0) {
-      const chat = await prisma.conversation.findUnique({ where: { id: message.conversationId }, select: { assignedUserId: true } });
-      if (chat?.assignedUserId) return [];
-    }
+    // Read only when there is a rule to hold back. The bot reads it itself. The rules' hours and days are the
+    // organization's, in its time zone, read with it.
+    const chat =
+      automations.length > 0
+        ? await prisma.conversation.findUnique({
+            where: { id: message.conversationId },
+            select: { assignedUserId: true, profile: { select: ORG_TIME_ZONE } },
+          })
+        : null;
+    if (chat?.assignedUserId) return [];
+    const timeZone = timeZoneOf(chat?.profile);
 
     const results: InboundAutomationResult[] = [];
 
     for (const automation of automations) {
       const text = message.content?.text || '';
       if (!triggerMatches(automation.triggerType, automation.triggerConfig, { text, isNewContact: message.isNewContact, messageType: message.messageType })) continue;
-      if (!(await this.checkConditions(automation, message))) continue;
-      if (!this.withinDailyLimit(automation)) continue;
+      if (!(await this.checkConditions(automation, message, timeZone))) continue;
+      if (!this.withinDailyLimit(automation, timeZone)) continue;
       // Claimed with no await after the checks, so two messages at once from one contact get one run.
       if (!this.claimCooldown(automation, message.senderJid)) continue;
 
       const actionResults = await this.executeActions(automation, message);
       results.push(...actionResults);
 
-      await this.countRun(automation.id).catch((error) =>
+      await this.countRun(automation.id, timeZone).catch((error) =>
         this.logger.warn(`Could not count the run of automation ${automation.id}: ${error.message}`));
 
       if (actionResults.some((r) => r.action === 'stop_processing' && r.success)) break;
@@ -195,47 +206,44 @@ export class RuleEngine {
     return true;
   }
 
-  /** maxTriggersPerDay counts the runs of the rule as a whole, for every contact, in the server's day. */
-  private withinDailyLimit(automation: { maxTriggersPerDay: number | null; stats: unknown }): boolean {
+  /** maxTriggersPerDay counts the runs of the rule as a whole, for every contact, in the organization's day. */
+  private withinDailyLimit(automation: { maxTriggersPerDay: number | null; stats: unknown }, timeZone: string): boolean {
     if (!automation.maxTriggersPerDay) return true;
     const stats = (automation.stats as any) || {};
-    const lastDate = stats.lastTriggered ? new Date(stats.lastTriggered).toDateString() : null;
-    if (lastDate !== new Date().toDateString()) return true;
+    if (!ranToday(stats, timeZone)) return true;
     return (stats.todayCount || 0) < automation.maxTriggersPerDay;
   }
 
   /** Counts a run in the rule's stats (GET /automation/:id/stats, and the daily limit). */
-  private async countRun(id: string): Promise<void> {
+  private async countRun(id: string, timeZone: string): Promise<void> {
     const automation = await prisma.automation.findUnique({ where: { id } });
     if (!automation) return;
     const stats = (automation.stats as any) || {};
-    const today = new Date().toDateString();
-    const lastDate = stats.lastTriggered ? new Date(stats.lastTriggered).toDateString() : null;
     await prisma.automation.update({
       where: { id },
       data: {
         stats: {
           triggerCount: (stats.triggerCount || 0) + 1,
           lastTriggered: new Date().toISOString(),
-          todayCount: lastDate === today ? (stats.todayCount || 0) + 1 : 1,
+          todayCount: ranToday(stats, timeZone) ? (stats.todayCount || 0) + 1 : 1,
         },
       },
     });
   }
 
   /** Every condition must hold, or with negate (the Flow Builder's No branch) must not. */
-  private async checkConditions(automation: { id: string; conditions: unknown }, message: IncomingMessage): Promise<boolean> {
+  private async checkConditions(automation: { id: string; conditions: unknown }, message: IncomingMessage, timeZone: string): Promise<boolean> {
     const conditions = Array.isArray(automation.conditions) ? automation.conditions : [];
     for (const condition of conditions) {
-      const held = await this.evaluateCondition(automation.id, condition, message);
+      const held = await this.evaluateCondition(automation.id, condition, message, timeZone);
       // A condition of a type this engine cannot check fails, negated or not.
       if (held === undefined || held === (condition?.negate === true)) return false;
     }
     return true;
   }
 
-  /** Whether the condition holds; undefined for a type this engine cannot check. */
-  private async evaluateCondition(automationId: string, condition: any, message: IncomingMessage): Promise<boolean | undefined> {
+  /** Whether the condition holds; undefined for a type this engine cannot check. Hours and days are of `timeZone`. */
+  private async evaluateCondition(automationId: string, condition: any, message: IncomingMessage, timeZone: string): Promise<boolean | undefined> {
     switch (condition?.type) {
       case 'match_text': {
         const caseSensitive = condition.caseSensitive || false;
@@ -277,12 +285,12 @@ export class RuleEngine {
         return list(condition.types ?? condition.value).includes(message.messageType);
 
       case 'time_range': {
-        const hour = new Date().getHours();
+        const { hour } = zonedTime(new Date(), timeZone);
         return hour >= condition.startHour && hour < condition.endHour;
       }
 
       case 'day_of_week':
-        return list(condition.days).includes(new Date().getDay());
+        return list(condition.days).includes(zonedTime(new Date(), timeZone).weekday);
 
       case 'contact_tag': {
         const contact = await prisma.contact.findFirst({
