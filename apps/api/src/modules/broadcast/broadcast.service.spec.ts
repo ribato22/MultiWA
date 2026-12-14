@@ -773,6 +773,34 @@ describe('BroadcastService (durable execution)', () => {
     });
   });
 
+  describe('the list', () => {
+    const asked = () => vi.mocked(prisma.broadcast.findMany).mock.calls[0][0] as any;
+
+    it('reads no recipient snapshot or cursor, and every broadcast without a limit', async () => {
+      vi.mocked(prisma.broadcast.findMany).mockResolvedValueOnce([] as any);
+      await service.findAll('p1', {});
+      expect(asked()).toEqual({
+        where: { profileId: 'p1', bulkBatch: null },
+        omit: { resolvedRecipients: true, cursor: true },
+        orderBy: { createdAt: 'desc' },
+      });
+    });
+
+    it('pages with limit (1 to 100) and offset, from the query strings', async () => {
+      const page = async (limit?: string, offset?: string) => {
+        vi.mocked(prisma.broadcast.findMany).mockReset().mockResolvedValueOnce([] as any);
+        await service.findAll('p1', { limit, offset });
+        const { take, skip } = asked();
+        return [take, skip];
+      };
+      expect(await page('20', '40')).toEqual([20, 40]);
+      expect(await page('500')).toEqual([100, undefined]);
+      expect(await page('-5', '-3')).toEqual([1, undefined]);
+      expect(await page('abc', 'x')).toEqual([100, undefined]);
+      expect(await page(undefined, '10')).toEqual([undefined, 10]);
+    });
+  });
+
   describe('receipts', () => {
     it("overlays delivered and read from the receipts, and moves a queued send that failed later to failed", async () => {
       vi.mocked(prisma.broadcast.findMany).mockResolvedValueOnce([

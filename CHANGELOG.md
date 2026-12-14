@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A failed webhook delivery is tried for about 8.5 hours.** It was tried 5 times over about 7.5 minutes, so a target down for longer lost the event. It is now tried 10 times, 1 minute after the first failure and twice as long after each next one. Each attempt that waits holds its event in Redis. `WEBHOOK_RETRY_ATTEMPTS=5` and `WEBHOOK_RETRY_DELAY_MS=30000` keep the old policy ([18](docs/18-configuration-reference.md#webhook_retry_attempts)).
 
 - **Notifications are kept for 30 days.** Every incoming message writes a bell notification for each active user of its organization, and none was ever deleted. Each night at 03:30 server time the API deletes the ones older than `NOTIFICATION_RETENTION_DAYS` (30 days; `0` keeps them all) ([18](docs/18-configuration-reference.md#notification_retention_days)).
+- **A broadcast's answers no longer carry its recipient snapshot.** `GET /broadcast`, `GET`, `PUT` and `POST /broadcast/:id/schedule`, `/pause` and `/cancel`, and `POST /broadcast` answered with `resolvedRecipients`, the number of every recipient once the broadcast started (a broadcast to every contact carried them all, and the dashboard reads the list every 5 seconds while one runs), and `cursor`. Both are gone: read the recipients, paged, with `GET /broadcast/:id/recipients`. `GET /broadcast` also takes `?limit=` (1 to 100) and `?offset=`; without `limit` it answers every broadcast, as before ([07](docs/07-api-specification.md#broadcast-broadcast)).
 
 ### Fixed
 
