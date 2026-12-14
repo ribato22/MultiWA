@@ -48,8 +48,8 @@ Under Docker Compose, the API and the worker read every variable in the `.env` n
 | `OPENAI_MAX_TOKENS` | ❌ | `2000` | The longest answer a caller of `POST /ai/complete` may ask for, in tokens |
 | `SMTP_HOST` | for email | - | The mail server for password reset and notification emails, with `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM` ([Email](#email-smtp)) |
 | `WORKER_HEALTH_PORT` | ❌ | `3002` | The worker's health check and metrics port |
-| `QUIET_ALARM_ACTIVE_HOURS` | ❌ | `07:00-22:00` | Daily window in which a connected profile's silence counts toward its quiet-profile alarm |
-| `QUIET_ALARM_TIMEZONE` | ❌ | `Asia/Jakarta` | Time zone of that window |
+| `QUIET_ALARM_ACTIVE_HOURS` | ❌ | `07:00-22:00` | Daily window, in the time zone of the profile's organization, in which a connected profile's silence counts toward its quiet-profile alarm |
+| `QUIET_ALARM_TIMEZONE` | ❌ | `Asia/Jakarta` | Time zone of the call audio server's alert, and of the window for an organization zone this server does not know |
 | `CALL_RING_TIMEOUT_MS` | ❌ | `90000` | A call still ringing after this long is closed as `unknown` |
 | `CALL_LOG_GRACE_MS` | ❌ | `60000` | How long a call that stopped ringing as `unknown` waits for WhatsApp's call log before the team is told about an unanswered call |
 | `CALLS_MEDIA_ENABLED` | ❌ | `false` | Answering calls in the dashboard: the media server's switch |
@@ -656,25 +656,28 @@ Set it on profiles that normally receive messages throughout the active hours: a
 profile that is quiet for long stretches will raise and recover regularly.
 
 Silence is counted only inside a daily active window, so a quiet night does not
-raise an alarm. Two variables set that window.
+raise an alarm. The window is in the time zone of the profile's organization
+(**Settings → Organization**), as are the times written in the alarm message.
 
 ### `QUIET_ALARM_ACTIVE_HOURS`
 **Optional** | `HH:MM-HH:MM` | Default: `07:00-22:00`
 
-Daily window in which a connected profile's silence counts, in the time zone
-below. The start is included, the end is not, the window cannot cross midnight
-and it must last at least an hour. An invalid value falls back to the default.
+Daily window in which a connected profile's silence counts, in the time zone of
+the profile's organization. The start is included, the end is not, the window
+cannot cross midnight and it must last at least an hour. An invalid value falls
+back to the default.
 
 ### `QUIET_ALARM_TIMEZONE`
 **Optional** | IANA time zone | Default: `Asia/Jakarta`
 
-Time zone of that window, also used for the times written in the alarm message.
-An unknown zone falls back to the default.
+Time zone of the times in the alert sent when the call audio server stops, one
+text for every organization. The quiet-profile alarm uses it only for an
+organization whose zone this server does not know. An unknown zone falls back to
+the default.
 
 ```env
-# Count silence from 08:00 to 20:00 Jakarta time
+# Count silence from 08:00 to 20:00 in each organization's time zone
 QUIET_ALARM_ACTIVE_HOURS=08:00-20:00
-QUIET_ALARM_TIMEZONE=Asia/Jakarta
 ```
 
 ---

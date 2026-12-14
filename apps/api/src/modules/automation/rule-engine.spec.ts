@@ -103,7 +103,10 @@ describe('where no rule runs', () => {
   it('in a chat that has an assignee: a person answers there', async () => {
     vi.mocked(prisma.conversation.findUnique).mockResolvedValue({ assignedUserId: 'u1' } as any);
     expect(await engine({}).processMessage(message())).toEqual([]);
-    expect(prisma.conversation.findUnique).toHaveBeenCalledWith({ where: { id: 'c1' }, select: { assignedUserId: true } });
+    expect(prisma.conversation.findUnique).toHaveBeenCalledWith({
+      where: { id: 'c1' },
+      select: { assignedUserId: true, profile: { select: { workspace: { select: { organization: { select: { timezone: true } } } } } } },
+    });
     expect(sendText).not.toHaveBeenCalled();
     expect(prisma.automation.update).not.toHaveBeenCalled(); // no run counted
   });
@@ -298,9 +301,22 @@ describe('more conditions', () => {
     expect(await runs([{ type: 'is_private' }], { isGroup: true })).toBe(false);
   });
 
-  it("time_range and day_of_week read the server's clock", async () => {
+  it("time_range and day_of_week read the clock of the profile's organization's time zone", async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(2026, 11, 14, 10, 30)); // a Monday, 10:30 local time
+    vi.setSystemTime(new Date('2026-12-14T03:30:00Z')); // Monday 10:30 in Jakarta; Sunday 22:30 in New York
+    vi.mocked(prisma.conversation.findUnique).mockResolvedValue({
+      assignedUserId: null, profile: { workspace: { organization: { timezone: 'America/New_York' } } },
+    } as any);
+    expect(await runs([{ type: 'time_range', startHour: 22, endHour: 23 }])).toBe(true);
+    expect(await runs([{ type: 'time_range', startHour: 9, endHour: 17 }])).toBe(false);
+    expect(await runs([{ type: 'day_of_week', days: [0] }])).toBe(true);
+    expect(await runs([{ type: 'day_of_week', days: [1, 2] }])).toBe(false);
+  });
+
+  it('time_range and day_of_week read Asia/Jakarta for a profile outside any organization', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-14T03:30:00Z')); // Monday 10:30 in Jakarta
+    vi.mocked(prisma.conversation.findUnique).mockResolvedValue({ assignedUserId: null, profile: { workspace: null } } as any);
     expect(await runs([{ type: 'time_range', startHour: 9, endHour: 17 }])).toBe(true);
     expect(await runs([{ type: 'time_range', startHour: 11, endHour: 17 }])).toBe(false);
     expect(await runs([{ type: 'day_of_week', days: [1, 2] }])).toBe(true);
@@ -324,6 +340,22 @@ describe('the daily limit and the order of the rules', () => {
     expect(sendText).not.toHaveBeenCalled();
     await engine({ maxTriggersPerDay: 2, stats: { lastTriggered: '2026-12-10T02:00:00Z', todayCount: 2 } }).processMessage(message());
     expect(sendText).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts the runs of the organization's day: one at 23:00 in New York was yesterday's by 00:30", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-14T05:30:00Z')); // 00:30 in New York, 12:30 in Jakarta
+    vi.mocked(prisma.conversation.findUnique).mockResolvedValue({
+      assignedUserId: null, profile: { workspace: { organization: { timezone: 'America/New_York' } } },
+    } as any);
+    const lastNight = { lastTriggered: '2026-12-14T04:00:00Z', todayCount: 2, triggerCount: 9 }; // 23:00 in New York
+    vi.mocked(prisma.automation.findUnique).mockResolvedValue({ id: 'a1', stats: lastNight } as any);
+    await engine({ maxTriggersPerDay: 2, stats: lastNight }).processMessage(message());
+    expect(sendText).toHaveBeenCalledTimes(1);
+    expect(prisma.automation.update).toHaveBeenCalledWith({
+      where: { id: 'a1' },
+      data: { stats: { triggerCount: 10, lastTriggered: '2026-12-14T05:30:00.000Z', todayCount: 1 } },
+    });
   });
 
   it('stop_processing keeps the later rules from running', async () => {
@@ -366,6 +398,22 @@ describe('the actions', () => {
     vi.mocked(prisma.contact.findFirst).mockResolvedValue({ id: 'k1', name: 'Ana Maria', tags: [] } as any);
     await run({ type: 'reply', message: '{{name}} {{phone}} "{{message}}" {{nope}}' });
     expect(sendText).toHaveBeenCalledWith(expect.objectContaining({ text: 'Ana Maria 628111 "hello there" {{nope}}' }));
+  });
+
+  it("fills in the time and the date in the organization's time zone, not the server's", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-14T03:30:00Z')); // Monday 10:30 in Jakarta; Sunday 22:30 in New York
+    try {
+      vi.mocked(prisma.conversation.findUnique).mockResolvedValueOnce({
+        assignedUserId: null, profile: { workspace: { organization: { timezone: 'America/New_York' } } },
+      } as any);
+      await run({ type: 'reply', message: '{{time}} {{date}}' });
+      expect(sendText).toHaveBeenLastCalledWith(expect.objectContaining({ text: '22.30.00 13/12/2026' }));
+      await run({ type: 'reply', message: '{{time}} {{date}}' }); // an organization with no zone read: Asia/Jakarta
+      expect(sendText).toHaveBeenLastCalledWith(expect.objectContaining({ text: '10.30.00 14/12/2026' }));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("adds and removes tags on the sender's contact, when the profile has one", async () => {

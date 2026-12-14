@@ -1,6 +1,7 @@
 // apps/api/src/modules/organizations/organizations.service.ts
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
+import { nextLocalMidnight } from '@multiwa/engine-runtime';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { withoutLookupSecret } from '../customers/customer-settings';
@@ -38,19 +39,30 @@ export class OrganizationsService {
   // encrypts the secret. An update here keeps them, whatever settings it is sent. The row is locked before they are
   // read, so a save of them made meanwhile is not written back over.
   async update(id: string, dto: any) {
-    const { name, settings } = dto;
-    if (!settings || typeof settings !== 'object') {
-      return withoutLookupSecret(await prisma.organization.update({ where: { id }, data: { name, settings } }));
+    const { name, settings, timezone } = dto;
+    const org =
+      !settings || typeof settings !== 'object'
+        ? await prisma.organization.update({ where: { id }, data: { name, settings, timezone } })
+        : await prisma.$transaction(async (tx) => {
+            const { customers: _sent, ...rest } = settings;
+            await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${id} FOR UPDATE`;
+            const current = await tx.organization.findUnique({ where: { id }, select: { settings: true } });
+            const kept = (current?.settings as Record<string, unknown> | null)?.customers;
+            return tx.organization.update({
+              where: { id },
+              data: { name, timezone, settings: kept === undefined ? rest : { ...rest, customers: kept } },
+            });
+          });
+    if (timezone !== undefined) {
+      // The profiles' next daily reset, at the midnight of the zone they were last reset in, moves to the new zone's. A
+      // profile already due is reset from the new zone by the reset cron or its next send.
+      const now = new Date();
+      await prisma.profile.updateMany({
+        where: { workspace: { organizationId: id }, dailyResetAt: { gt: now } },
+        data: { dailyResetAt: nextLocalMidnight(now, timezone) },
+      });
     }
-    const { customers: _sent, ...rest } = settings;
-    return withoutLookupSecret(
-      await prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${id} FOR UPDATE`;
-        const current = await tx.organization.findUnique({ where: { id }, select: { settings: true } });
-        const kept = (current?.settings as Record<string, unknown> | null)?.customers;
-        return tx.organization.update({ where: { id }, data: { name, settings: kept === undefined ? rest : { ...rest, customers: kept } } });
-      }),
-    );
+    return withoutLookupSecret(org);
   }
 
   // ── Member Management ──

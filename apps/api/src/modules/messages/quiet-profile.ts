@@ -38,9 +38,15 @@ export function parseActiveWindow(hours?: string, timeZone?: string): ActiveWind
   return { startMin, endMin, timeZone: zone };
 }
 
+/** The window in `timeZone`, its profile's organization's; in the configured zone when this Node does not know that one. */
+export function inTimeZone(w: ActiveWindow, timeZone: string | null | undefined): ActiveWindow {
+  return timeZone && validTimeZone(timeZone) ? { ...w, timeZone } : w;
+}
+
+/** "07:00-22:00": the hours, which each organization's zone places. */
 export function windowLabel(w: ActiveWindow): string {
   const hm = (min: number) => `${pad(Math.floor(min / 60))}:${pad(min % 60)}`;
-  return `${hm(w.startMin)}-${hm(w.endMin)} ${w.timeZone}`;
+  return `${hm(w.startMin)}-${hm(w.endMin)}`;
 }
 
 const formatters = new Map<string, Intl.DateTimeFormat>();

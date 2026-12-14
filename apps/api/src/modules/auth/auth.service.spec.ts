@@ -177,6 +177,22 @@ describe('AuthService', () => {
       expect(prisma.$transaction).toHaveBeenCalledOnce();
     });
 
+    it("gives the new organization the browser's time zone, and the default for one this server does not know", async () => {
+      vi.mocked(prisma.user.findUnique).mockResolvedValue(null);
+      vi.mocked(prisma.organization.create).mockResolvedValue({ id: 'org-1' } as any);
+      vi.mocked(prisma.workspace.create).mockResolvedValue({ id: 'ws-1' } as any);
+      vi.mocked(prisma.user.create).mockResolvedValue({ id: 'u1', email: 'tz@test.com', name: 'Tz', role: 'owner', organizationId: 'org-1' } as any);
+      const dto = { email: 'tz@test.com', password: 'password123', name: 'Tz', organizationName: 'TzOrg' };
+      const zoneWritten = () => (vi.mocked(prisma.organization.create).mock.lastCall![0] as any).data.timezone;
+
+      await authService.register({ ...dto, timezone: 'America/New_York' });
+      expect(zoneWritten()).toBe('America/New_York');
+      for (const timezone of ['Etc/Unknown', '', undefined]) {
+        await authService.register({ ...dto, timezone });
+        expect(zoneWritten()).toBeUndefined(); // the column's default, Asia/Jakarta
+      }
+    });
+
     it('takes the registration lock, then checks the gate again under it: of two first sign-ups, the later finds the owner', async () => {
       vi.mocked(prisma.user.count).mockResolvedValueOnce(0 as any).mockResolvedValueOnce(1 as any);
       await expect(

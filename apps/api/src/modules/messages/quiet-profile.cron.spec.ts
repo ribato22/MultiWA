@@ -20,8 +20,9 @@ const profile = (over: Record<string, unknown> = {}) => ({
   id: 'p1', displayName: 'Support', phoneNumber: '628123456789', status: 'connected',
   settings: { quietAlarmHours: 2, quietAlarmNotify: ['628111000111', '628222000222'] },
   lastConnectedAt: at('2026-10-20T00:00:00Z'), quietAlarmAt: null,
-  workspace: { organizationId: 'o1' }, ...over,
+  workspace: { organizationId: 'o1', organization: { timezone: 'Asia/Jakarta' } }, ...over,
 });
+const inNewYork = { workspace: { organizationId: 'o1', organization: { timezone: 'America/New_York' } } };
 
 let messages: { sendText: ReturnType<typeof vi.fn> };
 let notifications: { createForOrg: ReturnType<typeof vi.fn> };
@@ -78,6 +79,20 @@ describe('QuietProfileCron', () => {
 
     await cron.checkQuietProfiles(at('2026-10-28T01:30:00Z')); // 08:30 WIB: 30 + 90
     expect(db.profile.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts the active hours of the organization's time zone, and writes its times in the texts", async () => {
+    // 10:30 to 13:00 in Jakarta is 22:30 to 01:00 in New York: outside its active hours, nothing counts.
+    db.profile.findMany.mockResolvedValue([profile(inNewYork)]);
+    lastIncoming('2026-10-28T03:30:00Z');
+    await cron.checkQuietProfiles(NOW);
+    expect(db.profile.updateMany).not.toHaveBeenCalled();
+
+    // From 07:00 New York time (11:00 UTC) the silence counts: 2 hours later the alarm is raised, in New York's times.
+    await cron.checkQuietProfiles(at('2026-10-28T13:00:00Z'));
+    expect(db.profile.updateMany).toHaveBeenCalledWith({ where: { id: 'p1', quietAlarmAt: null }, data: { quietAlarmAt: at('2026-10-28T13:00:00Z') } });
+    expect(notifications.createForOrg.mock.calls[0][3]).toContain('since 27 Oct 23:30 (America/New_York), 9h 30m ago');
+    expect(db.profile.findMany.mock.calls[0][0].select.workspace).toEqual({ select: { organizationId: true, organization: { select: { timezone: true } } } });
   });
 
   it('a recent (re)link starts a new count', async () => {

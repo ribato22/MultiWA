@@ -9,6 +9,7 @@ const db = vi.hoisted(() => ({
   contact: { count: vi.fn() },
   broadcast: { count: vi.fn(), findMany: vi.fn(), groupBy: vi.fn() },
   automation: { findMany: vi.fn() },
+  organization: { findUnique: vi.fn() },
   $queryRaw: vi.fn(),
 }));
 vi.mock('@multiwa/database', () => ({ prisma: db }));
@@ -25,6 +26,7 @@ beforeEach(() => {
   for (const model of [db.profile, db.message, db.contact, db.broadcast, db.automation]) {
     for (const fn of Object.values(model)) fn.mockReset().mockResolvedValue(0);
   }
+  db.organization.findUnique.mockReset().mockResolvedValue({ timezone: 'Asia/Jakarta' });
   db.$queryRaw.mockReset().mockResolvedValue([]);
 });
 
@@ -69,6 +71,23 @@ describe('the dashboard', () => {
     expect(db.profile.count.mock.calls.map(([q]) => q.where)).toEqual([ofProfile, { ...ofProfile, status: 'connected' }]);
     for (const count of [db.message.count, db.contact.count, db.broadcast.count]) {
       for (const [query] of count.mock.calls) expect(query.where).toMatchObject({ profileId: { in: ['p2'] } });
+    }
+  });
+
+  it("counts today's messages from the midnight of the organization's time zone", async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-14T03:00:00Z'), toFake: ['Date'] }); // 10:00 in Jakarta, 22:00 on the 13th in New York
+    try {
+      db.profile.findMany.mockResolvedValue([{ id: 'p1' }]);
+      db.organization.findUnique.mockResolvedValue({ timezone: 'America/New_York' });
+      await service.getDashboard('org-1');
+      expect(db.organization.findUnique).toHaveBeenCalledWith({ where: { id: 'org-1' }, select: { timezone: true } });
+      expect(db.message.count.mock.calls[1][0].where.timestamp).toEqual({ gte: new Date('2026-12-13T05:00:00Z') });
+
+      db.organization.findUnique.mockResolvedValue({ timezone: 'Asia/Jakarta' });
+      await service.getDashboard('org-1');
+      expect(db.message.count.mock.calls[3][0].where.timestamp).toEqual({ gte: new Date('2026-12-13T17:00:00Z') });
+    } finally {
+      vi.useRealTimers();
     }
   });
 

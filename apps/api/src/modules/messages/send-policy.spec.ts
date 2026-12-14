@@ -40,11 +40,11 @@ beforeEach(() => {
 });
 
 describe('effectiveDailyCap: the warm-up ramp', () => {
-  // Day 0 is the WIB (UTC+7) day of the anchor: 2026-12-01 in Jakarta.
+  // Day 0 is the day of the anchor in the organization's zone, by default Asia/Jakarta (UTC+7): 2026-12-01 there.
   const startedAt = new Date('2026-12-01T10:00:00+07:00');
   const ramp = { dailyMessageLimit: 100, warmupEnabled: true, warmupStartPerDay: 20, warmupRampDays: 5, warmupStartedAt: startedAt };
 
-  it('climbs from the start cap to the daily limit over the ramp days, one step a WIB day', () => {
+  it('climbs from the start cap to the daily limit over the ramp days, one step a day of Asia/Jakarta by default', () => {
     const on = (iso: string) => effectiveDailyCap(ramp, new Date(iso));
     expect(on('2026-12-01T23:59:00+07:00')).toBe(20); // day 0
     expect(on('2026-12-02T00:00:00+07:00')).toBe(40); // day 1 starts at midnight WIB (17:00 UTC), not UTC midnight
@@ -52,6 +52,14 @@ describe('effectiveDailyCap: the warm-up ramp', () => {
     expect(on('2026-12-04T12:00:00+07:00')).toBe(80);
     expect(on('2026-12-05T12:00:00+07:00')).toBe(100); // the last ramp day is the full limit
     expect(on('2027-01-01T12:00:00+07:00')).toBe(100);
+  });
+
+  it("steps at the midnight of the organization's time zone", () => {
+    const on = (iso: string) => effectiveDailyCap(ramp, new Date(iso), 'America/New_York');
+    // The anchor, 2026-12-01 03:00 UTC, is still 30 November in New York: day 0 lasts until its midnight there.
+    expect(on('2026-12-01T04:59:00Z')).toBe(20);
+    expect(on('2026-12-01T05:00:00Z')).toBe(40); // 1 December, 00:00 in New York
+    expect(effectiveCapForLane({ ...ramp, coldDailyLimit: null }, true, new Date('2026-12-01T05:00:00Z'), 'America/New_York')).toBe(40);
   });
 
   it('is the start cap before the anchor, and never above the daily limit', () => {

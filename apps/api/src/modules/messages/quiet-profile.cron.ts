@@ -4,7 +4,8 @@
 // A connected profile that stops receiving messages (a "zombie" WhatsApp session) raises one alarm — the
 // admin bell plus WhatsApp to its ops numbers through another connected profile — and one notice when
 // incoming messages resume. Silence counts only within the active hours. Profile.quietAlarmAt holds the
-// open alarm, so a restart neither repeats nor forgets it.
+// open alarm, so a restart neither repeats nor forgets it. The active hours are in the time zone of the profile's
+// organization.
 
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
@@ -12,7 +13,7 @@ import { prisma } from '@multiwa/database';
 import { MessagesService } from './messages.service';
 import { NotificationsService, NotificationType } from '../notifications/notifications.service';
 import { sendOpsAlert } from './ops-alert';
-import { activeMinutesBetween, parseActiveWindow, quietAlarmText, quietRecoveredText, windowLabel, type ActiveWindow } from './quiet-profile';
+import { activeMinutesBetween, inTimeZone, parseActiveWindow, quietAlarmText, quietRecoveredText, windowLabel, type ActiveWindow } from './quiet-profile';
 
 type QuietSettings = { quietAlarmHours?: number | null; quietAlarmNotify?: string[] };
 
@@ -24,7 +25,7 @@ interface ProfileRow {
   settings: unknown;
   lastConnectedAt: Date | null;
   quietAlarmAt: Date | null;
-  workspace: { organizationId: string } | null;
+  workspace: { organizationId: string; organization: { timezone: string } } | null;
 }
 
 // CodeQL js/log-injection: only `.replace(/[\r\n]/g, '')` counts as a sanitizer.
@@ -40,7 +41,7 @@ export class QuietProfileCron {
     private readonly messagesService: MessagesService,
     private readonly notifications: NotificationsService,
   ) {
-    this.logger.log(`Quiet-profile alarm active hours: ${windowLabel(this.window)}`);
+    this.logger.log(`Quiet-profile alarm active hours: ${windowLabel(this.window)}, in each organization's time zone`);
   }
 
   // The cron library calls the job with its `onComplete` as the first argument, so the schedule sits on this
@@ -56,7 +57,8 @@ export class QuietProfileCron {
       profiles = await prisma.profile.findMany({
         select: {
           id: true, displayName: true, phoneNumber: true, status: true, settings: true,
-          lastConnectedAt: true, quietAlarmAt: true, workspace: { select: { organizationId: true } },
+          lastConnectedAt: true, quietAlarmAt: true,
+          workspace: { select: { organizationId: true, organization: { select: { timezone: true } } } },
         },
       });
     } catch (e) {
@@ -75,6 +77,7 @@ export class QuietProfileCron {
   private async check(p: ProfileRow, now: Date): Promise<void> {
     const settings = (p.settings ?? {}) as QuietSettings;
     const hours = typeof settings.quietAlarmHours === 'number' && settings.quietAlarmHours > 0 ? settings.quietAlarmHours : null;
+    const window = inTimeZone(this.window, p.workspace?.organization?.timezone);
 
     if (!hours) {
       // Turned off while an alarm was open: close it without a notice.
@@ -97,7 +100,7 @@ export class QuietProfileCron {
     if (p.quietAlarmAt) {
       if (lastIncomingAt && lastIncomingAt > p.quietAlarmAt) {
         const cleared = await prisma.profile.updateMany({ where: { id: p.id, quietAlarmAt: p.quietAlarmAt }, data: { quietAlarmAt: null } });
-        if (cleared.count) await this.notify(p, settings, 'recovered', p.quietAlarmAt, now);
+        if (cleared.count) await this.notify(p, settings, 'recovered', p.quietAlarmAt, now, window.timeZone);
       }
       return;
     }
@@ -105,7 +108,7 @@ export class QuietProfileCron {
     const since = latest(lastIncomingAt, p.lastConnectedAt);
     if (!since) return;
     const threshold = hours * 60;
-    if (activeMinutesBetween(since, now, this.window, threshold) < threshold) return;
+    if (activeMinutesBetween(since, now, window, threshold) < threshold) return;
 
     // Before the compare-and-set: notify() cannot send without an organization, and a raised-but-unsent episode would be lost.
     if (!p.workspace?.organizationId) {
@@ -113,14 +116,14 @@ export class QuietProfileCron {
       return;
     }
     const raised = await prisma.profile.updateMany({ where: { id: p.id, quietAlarmAt: null }, data: { quietAlarmAt: now } });
-    if (raised.count) await this.notify(p, settings, 'quiet', since, now);
+    if (raised.count) await this.notify(p, settings, 'quiet', since, now, window.timeZone);
   }
 
-  private async notify(p: ProfileRow, settings: QuietSettings, kind: 'quiet' | 'recovered', at: Date, now: Date): Promise<void> {
+  private async notify(p: ProfileRow, settings: QuietSettings, kind: 'quiet' | 'recovered', at: Date, now: Date, timeZone: string): Promise<void> {
     const name = p.displayName || p.id;
     const who = { name, phone: p.phoneNumber };
     const quiet = kind === 'quiet';
-    const text = quiet ? quietAlarmText(who, at, now, this.window.timeZone) : quietRecoveredText(who, at, this.window.timeZone);
+    const text = quiet ? quietAlarmText(who, at, now, timeZone) : quietRecoveredText(who, at, timeZone);
     const orgId = p.workspace?.organizationId;
     if (!orgId) return;
 

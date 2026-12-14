@@ -21,6 +21,7 @@ vi.mock('@multiwa/database', () => ({
       findUnique: vi.fn(),
       update: vi.fn(),
     },
+    profile: { updateMany: vi.fn() },
     $transaction: vi.fn(),
     $queryRaw: vi.fn(),
   },
@@ -274,6 +275,34 @@ describe('OrganizationsService — the customer lookup settings in settings.cust
     await newService().update('org-1', { name: 'Renamed' });
     expect(db.organization.update).toHaveBeenCalledWith({ where: { id: 'org-1' }, data: { name: 'Renamed', settings: undefined } });
     expect(db.organization.findUnique).not.toHaveBeenCalled();
+  });
+
+  it("writes a new time zone and moves the profiles' next daily reset, when not yet due, to its midnight", async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-14T10:00:00Z'), toFake: ['Date'] });
+    try {
+      db.profile.updateMany.mockReset().mockResolvedValue({ count: 2 });
+      await newService().update('org-1', { timezone: 'America/New_York' });
+      expect(db.organization.update).toHaveBeenCalledWith({ where: { id: 'org-1' }, data: { timezone: 'America/New_York' } });
+      expect(db.profile.updateMany).toHaveBeenCalledWith({
+        where: { workspace: { organizationId: 'org-1' }, dailyResetAt: { gt: new Date('2026-12-14T10:00:00Z') } },
+        data: { dailyResetAt: new Date('2026-12-15T05:00:00Z') }, // midnight in New York; a due profile is left to the reset
+      });
+
+      await newService().update('org-1', { timezone: 'Asia/Kolkata', settings: { theme: 'light' } });
+      expect(db.organization.update).toHaveBeenLastCalledWith({
+        where: { id: 'org-1' },
+        data: { timezone: 'Asia/Kolkata', settings: { theme: 'light', customers: stored.customers } },
+      });
+      expect(db.profile.updateMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({ data: { dailyResetAt: new Date('2026-12-14T18:30:00Z') } }),
+      );
+
+      db.profile.updateMany.mockClear();
+      await newService().update('org-1', { name: 'Renamed', settings: { theme: 'light' } });
+      expect(db.profile.updateMany).not.toHaveBeenCalled(); // no new zone: the resets stay where they are
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('no answer carries the encrypted secret', async () => {

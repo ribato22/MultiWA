@@ -3,6 +3,7 @@
 
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
+import { DEFAULT_TIME_ZONE, startOfLocalDay } from '@multiwa/engine-runtime';
 
 interface DateRange {
   startDate: Date;
@@ -21,10 +22,11 @@ export class StatisticsService {
     // One profile when asked for, and only one of the organization's: another's counts nothing.
     const profileWhere = { workspace: { organizationId }, ...(profileId ? { id: profileId } : {}) };
 
-    const profiles = await prisma.profile.findMany({
-      where: profileWhere,
-      select: { id: true },
-    });
+    const [profiles, organization] = await Promise.all([
+      prisma.profile.findMany({ where: profileWhere, select: { id: true } }),
+      // "Today" is the organization's, from its midnight.
+      prisma.organization.findUnique({ where: { id: organizationId }, select: { timezone: true } }),
+    ]);
     // Always the organization's profiles, even none: an empty filter (as it was for an organization without a profile)
     // counted the messages, contacts and broadcasts of every organization on the server.
     const messageWhere = { profileId: { in: profiles.map((p) => p.id) } };
@@ -46,7 +48,7 @@ export class StatisticsService {
       prisma.message.count({
         where: {
           ...messageWhere,
-          timestamp: { gte: this.startOfDay() },
+          timestamp: { gte: startOfLocalDay(new Date(), organization?.timezone ?? DEFAULT_TIME_ZONE) },
         },
       }),
     ]);
@@ -337,12 +339,6 @@ export class StatisticsService {
     });
 
     return result;
-  }
-
-  private startOfDay(): Date {
-    const date = new Date();
-    date.setHours(0, 0, 0, 0);
-    return date;
   }
 
   private daysBetween(start: Date, end: Date): number {

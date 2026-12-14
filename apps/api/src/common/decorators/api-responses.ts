@@ -53,7 +53,7 @@ export function ApiNotFound(resource = 'Resource') {
 /** 429 — per-profile daily send limit reached. */
 export function ApiRateLimited() {
   return ApiTooManyRequestsResponse({
-    description: 'Per-profile daily send limit reached. Retry after the limit resets (00:00 WIB).',
+    description: "Per-profile daily send limit reached. Retry after the limit resets, at midnight in the organization's time zone.",
     schema: { example: { statusCode: 429, message: 'Daily message limit reached', error: 'Too Many Requests' } },
   });
 }

@@ -921,6 +921,16 @@ class ApiClient {
     return this.request<any>(`/audit/summary?${query.toString()}`);
   }
 
+  /** The signed-in user's organization. Its time zone is an IANA name: the API's daily resets and automation hours follow it. */
+  async getOrganization() {
+    return this.request<{ id: string; name: string; timezone: string }>('/organizations/current');
+  }
+
+  /** An owner or admin's change; a time zone the API's Intl does not know is a 400. */
+  async updateOrganization(body: { name?: string; timezone?: string }) {
+    return this.request<{ id: string; name: string; timezone: string }>('/organizations/current', { method: 'PUT', body: JSON.stringify(body) });
+  }
+
   // Organization Members
   async getMembers() {
     return this.request<any[]>('/organizations/members');

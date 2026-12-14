@@ -7,6 +7,7 @@
 // architecture/engine-worker-migration-sop.md.
 
 export * from './send-gate.service';
+export * from './time-zone';
 export * from './webhook-safety';
 export * from './outbound-media';
 export * from './outbound-send';

@@ -16,6 +16,7 @@ import {
 import { EventEmitter } from 'events';
 import { prisma } from '@multiwa/database';
 import { withTimeout } from './with-timeout';
+import { DEFAULT_TIME_ZONE, ORG_TIME_ZONE, nextLocalMidnight, timeZoneOf, zonedTime } from './time-zone';
 
 /** The `error` codes of the sends the gate stops: a 429, or a 504 for SEND_TIMEOUT. */
 export const SEND_GATE_REJECTIONS = [
@@ -42,15 +43,6 @@ export function reportSendGateRejection<E>(err: E): E {
   return err;
 }
 
-/** WIB (Asia/Jakarta) is a fixed UTC+7 offset with no DST. */
-const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** Integer index of the WIB calendar day containing `d` (same boundary as the daily reset). */
-function wibDayNumber(d: Date): number {
-  return Math.floor((d.getTime() + WIB_OFFSET_MS) / DAY_MS);
-}
-
 /** Minimal profile shape the warm-up cap needs (subset of the Prisma Profile row). */
 export interface WarmupCapInput {
   dailyMessageLimit?: number | null;
@@ -66,12 +58,12 @@ export interface WarmupCapInput {
  *
  * When warm-up is enabled AND a daily limit (the ramp target) is set, the cap
  * climbs linearly from warmupStartPerDay up to dailyMessageLimit over
- * warmupRampDays WIB days, anchored at warmupStartedAt. Day 0 is the WIB day of
- * the anchor. Missing/invalid warm-up config falls back to the plain daily limit
+ * warmupRampDays days of the organization's time zone (the daily reset's days),
+ * anchored at warmupStartedAt. Day 0 is the day of the anchor. Missing/invalid warm-up config falls back to the plain daily limit
  * (no surprise cap). Warm-up with an unlimited target is a no-op (needs a target).
  * The result never exceeds the hard daily limit and never goes below 0.
  */
-export function effectiveDailyCap(profile: WarmupCapInput, now: Date = new Date()): number | null {
+export function effectiveDailyCap(profile: WarmupCapInput, now: Date = new Date(), timeZone = DEFAULT_TIME_ZONE): number | null {
   const hardLimit = profile.dailyMessageLimit ?? null;
   if (!profile.warmupEnabled) return hardLimit;
   // Warm-up ramps toward the daily limit; with no numeric target there is nothing
@@ -83,7 +75,7 @@ export function effectiveDailyCap(profile: WarmupCapInput, now: Date = new Date(
   const startedAt = profile.warmupStartedAt;
   if (start == null || rampDays == null || rampDays < 1 || !startedAt) return hardLimit;
 
-  const dayIndex = wibDayNumber(now) - wibDayNumber(startedAt);
+  const dayIndex = zonedTime(now, timeZone).day - zonedTime(startedAt, timeZone).day;
   // Day 0 (and any future anchor) is exactly the start cap. This also makes a
   // 1-day ramp behave sanely: day 0 = start, day 1+ = full limit.
   if (dayIndex <= 0) return Math.max(0, Math.min(hardLimit, start));
@@ -92,25 +84,6 @@ export function effectiveDailyCap(profile: WarmupCapInput, now: Date = new Date(
   const progress = dayIndex / Math.max(1, rampDays - 1);
   const capped = Math.round(start + (hardLimit - start) * progress);
   return Math.max(0, Math.min(hardLimit, capped));
-}
-
-/**
- * The next 00:00 WIB after `from`, returned as the equivalent UTC instant.
- * Shared by SendGateService's lazy reset and DailyResetCron so both reset on the
- * same boundary (never server-local midnight).
- */
-export function nextMidnightWIB(from: Date): Date {
-  const wibNow = new Date(from.getTime() + WIB_OFFSET_MS);
-  const wibNextMidnight = Date.UTC(
-    wibNow.getUTCFullYear(),
-    wibNow.getUTCMonth(),
-    wibNow.getUTCDate() + 1,
-    0,
-    0,
-    0,
-    0,
-  );
-  return new Date(wibNextMidnight - WIB_OFFSET_MS);
 }
 
 function sleep(ms: number): Promise<void> {
@@ -206,10 +179,10 @@ export type LaneCapInput = WarmupCapInput & { coldDailyLimit?: number | null };
  * (coldDailyLimit → dailyMessageLimit → the conservative default), ramped by the
  * warm-up schedule. Null means uncapped.
  */
-export function effectiveCapForLane(profile: LaneCapInput, isCold: boolean, now: Date = new Date()): number | null {
+export function effectiveCapForLane(profile: LaneCapInput, isCold: boolean, now: Date = new Date(), timeZone = DEFAULT_TIME_ZONE): number | null {
   if (!isCold) return profile.dailyMessageLimit ?? null;
   const baseColdLimit = profile.coldDailyLimit ?? profile.dailyMessageLimit ?? COLD_DEFAULT_DAILY_LIMIT;
-  return effectiveDailyCap({ ...profile, dailyMessageLimit: baseColdLimit }, now);
+  return effectiveDailyCap({ ...profile, dailyMessageLimit: baseColdLimit }, now, timeZone);
 }
 
 // ---- Cold-lane circuit breaker (delivery-health protection) ------------------
@@ -446,9 +419,11 @@ export class SendGateService {
         coldMessageCount: true,
         coldCircuitState: true,
         coldCircuitOpenedAt: true,
+        ...ORG_TIME_ZONE,
       },
     });
     if (!profile) throw new NotFoundException('Profile not found');
+    const timeZone = timeZoneOf(profile);
 
     // 1. Inter-message delay (block-and-wait), with optional additive jitter.
     // The base messageDelayMs is always the floor; jitter only ever slows sends.
@@ -462,19 +437,24 @@ export class SendGateService {
     // inter-message spacing.
     this.lastSentAt.set(profileId, Date.now());
 
-    // 2. Lazy daily reset (WIB boundary) for both the total and cold counters.
+    // 2. Lazy daily reset, at the organization's midnight, for both the total and cold counters: DailyResetCron's reset,
+    // for the sends in the minutes before it runs. Only a reset still due is written, so after the cron's it changes nothing.
     const now = new Date();
     let count = profile.dailyMessageCount ?? 0;
     let coldCount = profile.coldMessageCount ?? 0;
-    let resetAt = profile.dailyResetAt ?? nextMidnightWIB(now);
-    if (!profile.dailyResetAt || profile.dailyResetAt <= now) {
+    let resetAt = profile.dailyResetAt;
+    if (!resetAt || resetAt <= now) {
       count = 0;
       coldCount = 0;
-      resetAt = nextMidnightWIB(now);
-      await prisma.profile.update({
-        where: { id: profileId },
-        data: { dailyMessageCount: 0, coldMessageCount: 0, dailyResetAt: resetAt },
-      });
+      resetAt = nextLocalMidnight(now, timeZone);
+      await prisma.profile
+        .update({
+          where: { id: profileId, OR: [{ dailyResetAt: null }, { dailyResetAt: { lte: now } }] },
+          data: { dailyMessageCount: 0, coldMessageCount: 0, dailyResetAt: resetAt },
+        })
+        .catch((e: unknown) => {
+          if ((e as { code?: string }).code !== 'P2025') throw e; // the cron reset it meanwhile
+        });
     }
 
     // 3. Lane-aware governance. Replies (in service window) only hit the high
@@ -502,7 +482,7 @@ export class SendGateService {
       }
     }
 
-    const cap = effectiveCapForLane(profile, isCold, now);
+    const cap = effectiveCapForLane(profile, isCold, now, timeZone);
     const laneCount = isCold ? coldCount : count;
     if (cap != null && laneCount >= cap) {
       throw new HttpException(
