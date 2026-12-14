@@ -14693,6 +14693,100 @@
       }
     },
     "/api/v1/autoreply/quick-replies/{id}": {
+      "put": {
+        "operationId": "AutoreplyController_updateQuickReply",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateQuickReplyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Validation failed — the `message` array lists the offending fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 400,
+                    "message": [
+                      "to must be a WhatsApp phone number or JID"
+                    ],
+                    "error": "Bad Request"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid JWT / API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Unauthorized"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but your role may not call this route, or the resource is outside your organization/workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 403,
+                    "message": "Forbidden resource",
+                    "error": "Forbidden"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Quick reply not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 404,
+                    "message": "Quick reply not found",
+                    "error": "Not Found"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api-key": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update quick reply",
+        "tags": [
+          "Autoreply"
+        ]
+      },
       "delete": {
         "operationId": "AutoreplyController_deleteQuickReply",
         "parameters": [
@@ -21586,7 +21680,7 @@
           "shortcut": {
             "type": "string",
             "example": "/greeting",
-            "description": "Shortcut command, one per profile"
+            "description": "Shortcut command, one per profile, without spaces"
           },
           "title": {
             "type": "string",
@@ -21603,6 +21697,24 @@
           "title",
           "message"
         ]
+      },
+      "UpdateQuickReplyDto": {
+        "type": "object",
+        "properties": {
+          "shortcut": {
+            "type": "string",
+            "example": "/greeting",
+            "description": "Shortcut command, one per profile, without spaces"
+          },
+          "title": {
+            "type": "string",
+            "example": "Greeting Message"
+          },
+          "message": {
+            "type": "string",
+            "example": "Hello! How can I help you today?"
+          }
+        }
       },
       "CreateAutoreplyDto": {
         "type": "object",

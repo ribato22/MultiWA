@@ -16,6 +16,8 @@ import { CustomerPanel, phoneOfJid } from '@/components/customers/customer-panel
 import { formatRelative, formatFull, formatTime, formatDate, formatDateTime, formatDaySeparator, dayBucket } from '@/lib/datetime';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { QuickReplyList, useQuickReplies } from '@/components/quick-replies';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -52,6 +54,7 @@ import {
   X,
   Download,
   UserRound,
+  SquareSlash,
 } from 'lucide-react';
 
 // Message interface
@@ -346,7 +349,9 @@ export default function ChatPage() {
   const [emojiCategory, setEmojiCategory] = useState('smileys');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  // The open chat's quick replies: `/` at the start of the message, or the button beside it.
+  const quick = useQuickReplies(selectedConversation?.profileId, messageInput, setMessageInput, inputRef);
   const attachRef = useRef<HTMLInputElement>(null);
   const lastTypingSentRef = useRef<number>(0);
   const socketRef = useRef<Socket | null>(null);
@@ -1529,7 +1534,11 @@ export default function ChatPage() {
                 Your role can read this chat but not send messages.
               </p>
             ) : (
-            <div className="p-4 border-t border-border bg-secondary/30 pb-safe">
+            <div className="relative p-4 border-t border-border bg-secondary/30 pb-safe">
+              <QuickReplyList
+                quick={quick}
+                manageHref={canConfigure(role) ? `/dashboard/templates?tab=quick-replies&profile=${selectedConversation.profileId}` : undefined}
+              />
               <div className="flex items-center gap-3">
                 {/* Emoji Button */}
                 <div className="relative">
@@ -1623,9 +1632,26 @@ export default function ChatPage() {
                   }} />
                 </div>
 
-                {/* Input */}
-                <Input
+                {/* Quick replies: the button keeps the focus in the message box, which works the list. A phone types `/`:
+                    there, the button would push Send off a 390 px screen. */}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="hidden text-muted-foreground hover:text-foreground sm:inline-flex"
+                  aria-label="Quick replies"
+                  aria-expanded={quick.open}
+                  title="Quick replies (type / to search them)"
+                  onMouseDown={e => e.preventDefault()}
+                  onClick={() => { quick.toggle(); setShowEmojiPicker(false); setShowAttachMenu(false); }}
+                >
+                  <SquareSlash className="w-5 h-5" aria-hidden="true" />
+                </Button>
+
+                {/* Input: a line break with Shift+Enter, as a quick reply may have */}
+                <Textarea
                   ref={inputRef}
+                  rows={1}
+                  {...quick.inputProps}
                   value={messageInput}
                   onChange={e => {
                     setMessageInput(e.target.value);
@@ -1638,9 +1664,13 @@ export default function ChatPage() {
                       }
                     }
                   }}
-                  onKeyDown={e => e.key === 'Enter' && !e.shiftKey && handleSend()}
+                  onKeyDown={e => {
+                    if (quick.onKeyDown(e) || e.key !== 'Enter' || e.shiftKey) return;
+                    e.preventDefault();
+                    handleSend();
+                  }}
                   placeholder="Type a message"
-                  className="flex-1"
+                  className="flex-1 min-w-0 min-h-9 max-h-32 resize-none py-1.5 [field-sizing:content]"
                 />
 
                 {/* Schedule Button */}

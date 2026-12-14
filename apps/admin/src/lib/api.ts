@@ -93,6 +93,15 @@ export interface Template {
   createdAt: string;
 }
 
+/** A number's saved answer, picked in the chat's message box by its shortcut or title. */
+export interface QuickReply {
+  id: string;
+  profileId: string;
+  shortcut: string;
+  title: string;
+  message: string;
+}
+
 export interface Automation {
   id: string;
   profileId: string;
@@ -619,6 +628,23 @@ class ApiClient {
       method: 'POST',
       body: JSON.stringify({ name: newName }),
     });
+  }
+
+  // Quick replies: a shortcut the profile already has answers 409, with the reason in `error`.
+  async getQuickReplies(profileId: string) {
+    return this.request<QuickReply[]>(`/autoreply/quick-replies?profileId=${profileId}`);
+  }
+
+  async createQuickReply(data: { profileId: string; shortcut: string; title: string; message: string }) {
+    return this.request<QuickReply>('/autoreply/quick-replies', { method: 'POST', body: JSON.stringify(data) });
+  }
+
+  async updateQuickReply(id: string, data: { shortcut?: string; title?: string; message?: string }) {
+    return this.request<QuickReply>(`/autoreply/quick-replies/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+  }
+
+  async deleteQuickReply(id: string) {
+    return this.request<{ success: boolean }>(`/autoreply/quick-replies/${id}`, { method: 'DELETE' });
   }
 
   // Automation

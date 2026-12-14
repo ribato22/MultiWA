@@ -10,7 +10,7 @@ import { validate } from 'class-validator';
 
 vi.mock('@multiwa/database', () => ({
   prisma: {
-    quickReply: { create: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
+    quickReply: { create: vi.fn(), findMany: vi.fn(), update: vi.fn(), deleteMany: vi.fn() },
     automation: { create: vi.fn(), findMany: vi.fn(), findFirst: vi.fn(), update: vi.fn(), delete: vi.fn() },
     profile: { findUnique: vi.fn(), update: vi.fn() },
   },
@@ -20,15 +20,13 @@ vi.mock('../profiles/profile-settings', () => ({ mergeProfileSettings: vi.fn() }
 import { prisma } from '@multiwa/database';
 import { mergeProfileSettings } from '../profiles/profile-settings';
 import { AutoreplyService } from './autoreply.service';
-import { AiHookConfigDto, CreateAutoreplyDto, QuickReplyDto, UpdateAutoreplyDto, WebhookReplyConfigDto } from './dto';
+import { AiHookConfigDto, CreateAutoreplyDto, QuickReplyDto, UpdateAutoreplyDto, UpdateQuickReplyDto, WebhookReplyConfigDto } from './dto';
 
 const service = new AutoreplyService();
 const QR = { profileId: 'p1', shortcut: '/hours', title: 'Opening hours', message: 'We are open 8 to 9.' };
 
 beforeEach(() => {
-  vi.mocked(prisma.quickReply.create).mockReset();
-  vi.mocked(prisma.quickReply.findMany).mockReset();
-  vi.mocked(prisma.quickReply.deleteMany).mockReset();
+  for (const fn of Object.values(prisma.quickReply)) vi.mocked(fn).mockReset();
   for (const fn of Object.values(prisma.automation)) vi.mocked(fn).mockReset();
   vi.mocked(prisma.profile.findUnique).mockReset();
   vi.mocked(mergeProfileSettings).mockReset().mockResolvedValue({});
@@ -188,6 +186,44 @@ describe('quick replies', () => {
   it('need a shortcut, a title and a message', async () => {
     const errors = await validate(plainToInstance(QuickReplyDto, { profileId: 'p1', shortcut: '', title: 'x'.repeat(101) }));
 
+    expect(errors.map((e) => e.property).sort()).toEqual(['message', 'shortcut', 'title']);
+  });
+
+  it('change only the fields sent', async () => {
+    vi.mocked(prisma.quickReply.update).mockResolvedValue({ id: 'q1', ...QR, title: 'Hours' } as any);
+
+    expect(await service.updateQuickReply('q1', { title: 'Hours' })).toMatchObject({ id: 'q1', title: 'Hours' });
+    expect(prisma.quickReply.update).toHaveBeenCalledWith({ where: { id: 'q1' }, data: { title: 'Hours' } });
+  });
+
+  it.each([
+    ['a shortcut the profile already has: 409', 'P2002', ConflictException],
+    ['one deleted meanwhile: 404', 'P2025', NotFoundException],
+  ])('a change to %s', async (_label, code, error) => {
+    vi.mocked(prisma.quickReply.update).mockRejectedValue(Object.assign(new Error(code), { code }));
+
+    await expect(service.updateQuickReply('q1', { shortcut: '/hours' })).rejects.toBeInstanceOf(error);
+  });
+
+  // The dashboard's composer looks a shortcut up as it is typed after a `/`, and a space ends it. A leading `/` is the
+  // documented style, so it is kept as it is.
+  it('take a shortcut of one word, with or without a leading slash, in a change too', async () => {
+    for (const shortcut of ['/hours', 'hours']) {
+      expect(await validate(plainToInstance(QuickReplyDto, { ...QR, shortcut }))).toEqual([]);
+      expect(await validate(plainToInstance(UpdateQuickReplyDto, { shortcut }))).toEqual([]);
+    }
+    for (const shortcut of ['/opening hours', 'hours\n', '\thours']) {
+      const create = await validate(plainToInstance(QuickReplyDto, { ...QR, shortcut }));
+      const update = await validate(plainToInstance(UpdateQuickReplyDto, { shortcut }));
+      expect(create.map((e) => e.property)).toEqual(['shortcut']);
+      expect(update.map((e) => e.property)).toEqual(['shortcut']);
+    }
+  });
+
+  it('a change may leave fields out, but keeps the limits of the ones sent', async () => {
+    expect(await validate(plainToInstance(UpdateQuickReplyDto, {}))).toEqual([]);
+
+    const errors = await validate(plainToInstance(UpdateQuickReplyDto, { shortcut: 'x'.repeat(51), title: '', message: 'x'.repeat(4097) }));
     expect(errors.map((e) => e.property).sort()).toEqual(['message', 'shortcut', 'title']);
   });
 });
