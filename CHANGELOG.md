@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **The `message.received` example shows the payload as it is sent.** Webhook Events and the Webhooks page showed an older shape: a WhatsApp id, a `@c.us` sender and the type `chat`, or a nested `message`. They now show the stored message's id, the sender as `@s.whatsapp.net`, the type `text`, and the `timestamp` and `conversationId` it carries.
+- **AI replies use the knowledge base.** The AI Knowledge Base page offered documents for context-aware AI replies, but no reply read them. Now an AI reply, from the AI hook or a flow's AI Reply action, is given the profile's three chunks that best match the message, at most 2,000 characters ([12](docs/12-automation.md#ai-hook)).
+- **A knowledge base search matches a word that every chunk has.** Such a word weighed nothing, so a knowledge base of one chunk matched no search, from the dashboard or for an AI reply. A search also reads each chunk into words once, where it read every chunk again for each one.
 
 ## [2.4.0] - 2026-12-14
 

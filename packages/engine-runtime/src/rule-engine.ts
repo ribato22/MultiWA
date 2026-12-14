@@ -6,6 +6,7 @@
 import { Logger } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
 import { answered, botReply } from './bot-reply';
+import { knowledgeContext } from './knowledge-search';
 import { safeFetch } from './webhook-safety';
 import { testTenantRegex } from './tenant-regex';
 import type { IncomingMessage, InboundAutomationResult } from './inbound-message';
@@ -29,7 +30,14 @@ export interface RuleEngineAi {
   isConfigured(): boolean;
   generateAutoReply(
     text: string,
-    context: { customerName?: string; businessName?: string; previousMessages?: string[]; customPrompt?: string; model?: string },
+    context: {
+      customerName?: string;
+      businessName?: string;
+      previousMessages?: string[];
+      customPrompt?: string;
+      model?: string;
+      knowledgeContext?: string;
+    },
   ): Promise<{ success: boolean; content?: string; error?: string; usage?: unknown }>;
 }
 
@@ -446,12 +454,21 @@ export class RuleEngine {
           select: { name: true },
         });
 
-        const aiResult = await this.ai.generateAutoReply(message.content?.text || '', {
+        // The profile's knowledge base: its best chunks for the message. Unread (the database failed), the reply goes
+        // without them.
+        const text = message.content?.text || '';
+        const knowledge = await knowledgeContext(message.profileId, text).catch((err: unknown) => {
+          this.logger.warn(`AI reply without the knowledge base, which could not be read: ${String((err as Error)?.message ?? err).replace(/[\r\n]/g, '')}`);
+          return '';
+        });
+
+        const aiResult = await this.ai.generateAutoReply(text, {
           customerName: senderContact?.name || message.senderName,
           businessName: 'our business',
           previousMessages,
           customPrompt: action.systemPrompt,
           model: action.model,
+          knowledgeContext: knowledge,
         });
         if (!aiResult.success || !aiResult.content) {
           return { action: 'ai_reply', success: false, error: aiResult.error || 'AI generation failed' };
