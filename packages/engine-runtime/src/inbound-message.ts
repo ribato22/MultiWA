@@ -58,6 +58,8 @@ export interface InboundMessageDeps {
   resolveGroupName: (jid: string, fallback: string) => Promise<string>;
   /** Realtime push, pre-bound to the profile (Socket.IO gateway on api, Redis publisher on worker). */
   emitRealtime: (payload: any) => void;
+  /** Realtime `message:outgoing` of a saved row, pre-bound to the profile: a message this number sent. */
+  emitOutgoing: (message: unknown) => void;
   /** App-bus MESSAGE.RECEIVED emit (drives webhook delivery + plugins), pre-bound to the profile. */
   emitMessageReceived: (payload: Record<string, unknown>) => void;
   /** Operator notification (pre-scoped to NotificationType.MESSAGE + the profile). */
@@ -83,6 +85,8 @@ export interface InboundJob {
   content: Record<string, any>;
   /** When WhatsApp says it was sent, in milliseconds. */
   timestamp: number;
+  /** Sent by this number, from the phone or another linked device: stored as outgoing, with nothing run after it. */
+  own?: boolean;
 }
 
 /** whatsapp-web.js gives seconds or milliseconds; none, or a date before 2000 or after 2100, is now. */
@@ -94,11 +98,14 @@ function sentAt(raw: unknown): number {
   return date.getTime();
 }
 
-/** Reads an engine message into an InboundJob, keeping its media; null for own and system messages. */
+/**
+ * Reads an engine message into an InboundJob, keeping its media; null for system messages. A message this number sent
+ * (fromMe) is read too, into its chat (`to`), unless it is a status post, a broadcast list's or a channel post.
+ */
 export async function readInboundMessage(message: any, profileId: string, logger: InboundMessageDeps['logger']): Promise<InboundJob | null> {
-  // Skip bot's own messages to prevent reply loops
-  if (message.fromMe) {
-    logger.debug(`Skipping own message for profile ${profileId}`);
+  const own = !!message.fromMe;
+  if (own && (!message.to || /@(broadcast|newsletter)$/.test(String(message.to)))) {
+    logger.debug(`Skipping an own status post, broadcast or channel post for profile ${profileId}`);
     return null;
   }
   // Skip WhatsApp system/protocol messages — these are not real chat content
@@ -109,7 +116,8 @@ export async function readInboundMessage(message: any, profileId: string, logger
     logger.debug(`Skipping system message (type=${message.type}) for profile ${profileId}`);
     return null;
   }
-  logger.log(`📨 Incoming message for profile ${profileId} from ${message.from}: type=${message.type}, body=${(message.body || '').substring(0, 50)}`);
+  if (own) logger.log(`📤 Own message for profile ${profileId} to ${String(message.to).replace(/[\r\n]/g, '')}: type=${String(message.type).replace(/[\r\n]/g, '')}`);
+  else logger.log(`📨 Incoming message for profile ${profileId} from ${message.from}: type=${message.type}, body=${(message.body || '').substring(0, 50)}`);
   const msgType = message.type || 'chat';
 
   const content: any = {};
@@ -235,6 +243,19 @@ export async function readInboundMessage(message: any, profileId: string, logger
     }
   }
 
+  if (own) {
+    // from is the chat, as for a message received; author is this number.
+    return {
+      profileId,
+      messageId: serializeWaMessageId(message),
+      from: message.to,
+      ...(message.from ? { author: message.from } : {}),
+      type: msgType,
+      content,
+      timestamp: sentAt(message.timestamp),
+      own: true,
+    };
+  }
   const pushName = message._data?.notifyName || message.pushName;
   return {
     profileId,
@@ -259,13 +280,17 @@ export async function saveInboundMessage(job: InboundJob, deps: InboundMessageDe
   const isGroup = job.from.includes('@g.us');
   const rawSenderJid = job.author || job.from;
   // Normalize JID: whatsapp-web.js uses @c.us for individual chats,
-  // but our API uses @s.whatsapp.net — normalize to prevent duplicate conversations
-  let senderJid = isGroup ? rawSenderJid : rawSenderJid.replace('@c.us', '@s.whatsapp.net');
-  let senderName = job.pushName || senderJid.split('@')[0];
+  // but our API uses @s.whatsapp.net — normalize to prevent duplicate conversations.
+  // A message this number sent is from its number, in any chat, as a chat sync stores it (Baileys adds a :device).
+  let senderJid = job.own
+    ? `${rawSenderJid.split('@')[0].split(':')[0]}@s.whatsapp.net`
+    : isGroup ? rawSenderJid : rawSenderJid.replace('@c.us', '@s.whatsapp.net');
 
   // Get or create conversation — use normalized JID
   const rawJid = job.from;
   let jid = isGroup ? rawJid : rawJid.replace('@c.us', '@s.whatsapp.net');
+  // The name a new chat gets: the sender's, or for a message this number sent, the chat's number.
+  let senderName = job.own ? jid.split('@')[0] : job.pushName || senderJid.split('@')[0];
 
   // LID resolution: WhatsApp's hidden-number identity (@lid) is a separate
   // JID from the phone number for the same person -> it would create a
@@ -277,7 +302,11 @@ export async function saveInboundMessage(job: InboundJob, deps: InboundMessageDe
     try {
       const lidEngine = deps.getEngine();
       const ident = lidEngine?.resolveIdentity ? await lidEngine.resolveIdentity(jid) : null;
-      if (ident?.phoneJid) { jid = ident.phoneJid; senderJid = ident.phoneJid; }
+      if (ident?.phoneJid) {
+        jid = ident.phoneJid;
+        if (job.own) senderName = jid.split('@')[0];
+        else senderJid = ident.phoneJid;
+      }
       if (ident?.name) senderName = ident.name;
     } catch (err) {
       deps.logger.warn(`LID resolve failed for ${jid}: ${(err as Error).message}`);
@@ -324,11 +353,11 @@ export async function saveInboundMessage(job: InboundJob, deps: InboundMessageDe
         profileId,
         conversationId: conversation.id,
         messageId: job.messageId,
-        direction: 'incoming',
+        direction: job.own ? 'outgoing' : 'incoming',
         senderJid,
         type: msgType === 'chat' ? 'text' : msgType,
         content,
-        status: 'received',
+        status: job.own ? 'sent' : 'received',
         timestamp: new Date(job.timestamp),
       },
     }));
@@ -344,6 +373,18 @@ export async function saveInboundMessage(job: InboundJob, deps: InboundMessageDe
         await removeInboundMedia([content.mediaKey]);
       }
     }
+    return;
+  }
+
+  if (job.own) {
+    // Sent from the phone or another linked device: it shows in the chat, and nothing runs after it (no notification,
+    // contact, webhook or automation), as for a send.
+    try {
+      await withDeadlockRetry(() => prisma.conversation.update({ where: { id: conversation.id }, data: { lastMessageAt: savedMessage.timestamp } }));
+    } catch (err) {
+      deps.logger.warn(`Conversation ${conversation.id} not updated for an own message: ${(err as Error).message}`);
+    }
+    deps.emitOutgoing(savedMessage);
     return;
   }
 
@@ -483,6 +524,22 @@ export async function saveInboundMessage(job: InboundJob, deps: InboundMessageDe
   }
 }
 
+/** How long a message this number sent waits before it is read: when MultiWA sent it, the send has stored its id by then. */
+export const OWN_MESSAGE_WAIT_MS = 5_000;
+
+/**
+ * Whether a message this number sent is one to store: typed on the phone or another linked device. One whose WhatsApp
+ * id is stored after the wait is MultiWA's own send, stored by it; one with no id cannot be told apart, so it is left.
+ * A send slower than the wait is stored here first, and its send's markSent then keeps its own row.
+ */
+async function isOwnMessageToStore(message: any, profileId: string): Promise<boolean> {
+  const id = resolveWaMessageId(message);
+  if (!id) return false;
+  // ponytail: an in-memory wait; a process that stops inside it drops the message live, and a chat sync stores it.
+  await new Promise((resolve) => setTimeout(resolve, OWN_MESSAGE_WAIT_MS));
+  return !(await prisma.message.findFirst({ where: { profileId, messageId: id }, select: { id: true } }));
+}
+
 /**
  * Reads and saves an engine message. With the inbound queue, a copy waits there first: when the save fails, or the
  * process stops before it is done, the queue saves it. Never throws.
@@ -490,6 +547,7 @@ export async function saveInboundMessage(job: InboundJob, deps: InboundMessageDe
 export async function handleInboundMessage(message: any, profileId: string, deps: InboundMessageDeps, queue?: InboundQueue): Promise<void> {
   let held = false;
   try {
+    if (message?.fromMe && !(await isOwnMessageToStore(message, profileId))) return;
     const job = await readInboundMessage(message, profileId, deps.logger);
     if (!job) return;
     const saved = queue?.hold(job);

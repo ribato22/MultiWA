@@ -288,13 +288,17 @@ export class BaileysAdapter implements IWhatsAppEngine {
       if (!isCurrent()) return;
       if (type !== 'notify') return;
 
+      // 'notify' carries the messages this number sends from the phone or another linked device too (key.fromMe);
+      // MultiWA's own sends come as 'append'. As whatsapp-web.js gives them: from is the number, to is the chat.
       for (const message of messages) {
-        if (message.key.fromMe) continue;
+        const fromMe = !!message.key.fromMe;
+        // Own protocol frames (history sync, key shares, edits) are no chat content.
+        if (fromMe && this.getMessageType(message.message) === 'unknown') continue;
 
         const transformedMessage = {
           id: message.key.id,
-          from: message.key.remoteJid,
-          to: this.socket?.user?.id,
+          from: fromMe ? this.socket?.user?.id : message.key.remoteJid,
+          to: fromMe ? message.key.remoteJid : this.socket?.user?.id,
           body: message.message?.conversation ||
             message.message?.extendedTextMessage?.text || '',
           type: this.getMessageType(message.message),
@@ -306,7 +310,7 @@ export class BaileysAdapter implements IWhatsAppEngine {
             !!message.message?.videoMessage ||
             !!message.message?.audioMessage ||
             !!message.message?.documentMessage,
-          fromMe: false,
+          fromMe,
         };
 
         this.config?.onMessage?.(transformedMessage);

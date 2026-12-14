@@ -9,6 +9,7 @@ import { prisma } from '@multiwa/database';
 import { AppEvents, type RealtimeEmitter } from '@multiwa/core';
 import { failureOf, markSendFailed, sendFailure, type SendFailure } from './send-failure';
 import { resolveOutboundMedia } from './outbound-media';
+import { removeInboundMedia } from './inbound-media-store';
 import { repeatDedupeText, type SendGateService } from './send-gate.service';
 
 const logger = new Logger('OutboundSend');
@@ -302,8 +303,9 @@ export async function deliverQueuedSend(deps: SendDeps, data: OutboundSendJob, i
 }
 
 /**
- * Marks a send done, under WhatsApp's id. A chat sync that read the chat meanwhile may have stored the message under
- * that id already, and a message is stored once per profile: that copy gives way, since this row is the send's own.
+ * Marks a send done, under WhatsApp's id. A chat sync that read the chat meanwhile, or the engine's echo of this send
+ * read as a message this number sent, may have stored the message under that id already, and a message is stored once
+ * per profile: that copy gives way, with the media it kept, since this row is the send's own.
  */
 async function markSent(profileId: string, id: string, waMessageId: string | undefined) {
   const data = { ...(waMessageId ? { messageId: waMessageId } : {}), status: 'sent' };
@@ -311,7 +313,10 @@ async function markSent(profileId: string, id: string, waMessageId: string | und
     return await prisma.message.update({ where: { id }, data });
   } catch (err) {
     if ((err as { code?: string })?.code !== 'P2002' || !waMessageId) throw err;
-    await prisma.message.deleteMany({ where: { profileId, messageId: waMessageId, NOT: { id } } });
+    const copies = { profileId, messageId: waMessageId, NOT: { id } };
+    const kept = await prisma.message.findMany({ where: copies, select: { content: true } });
+    await prisma.message.deleteMany({ where: copies });
+    await removeInboundMedia(kept.map((c) => (c.content as { mediaKey?: string } | null)?.mediaKey));
     return prisma.message.update({ where: { id }, data });
   }
 }

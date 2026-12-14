@@ -760,6 +760,7 @@ export abstract class EngineManager {
       getEngine: () => this.engines.get(profileId)?.engine,
       resolveGroupName: (jid, fallback) => this.resolveGroupName(profileId, jid, fallback),
       emitRealtime: (payload) => this.realtime.emitMessage(profileId, payload),
+      emitOutgoing: (message) => this.realtime.emitOutgoingMessage(profileId, message),
       emitMessageReceived: (payload) => this.emitEvent(AppEvents.MESSAGE.RECEIVED, payload),
       notify: (title, body, meta) => this.notifyOrgUsers(profileId, NotificationType.MESSAGE, title, body, meta),
       processAutomation: (msg) => this.processAutomation(msg),

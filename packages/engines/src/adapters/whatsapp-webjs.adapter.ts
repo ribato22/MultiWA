@@ -251,33 +251,7 @@ export class WhatsAppWebJsAdapter implements IWhatsAppEngine {
     });
 
     // Message received
-    this.client.on('message', async (message: any) => {
-      // Resolve the id defensively: WhatsApp Web >= 2.3000.1042401057 renamed the
-      // cached serialized value on the message key from `_serialized` to `$1`, and
-      // @lid group messages deliver `id` as a raw object. Reading `_serialized`
-      // directly yields undefined on current builds.
-      const serializedId = resolveWaMessageId(message);
-      console.log(`[WhatsApp-WebJS] Message received: ${serializedId ?? '(unresolved id)'}`);
-
-      const transformedMessage = {
-        id: message.id,
-        _serialized: serializedId ?? undefined,
-        from: message.from,
-        to: message.to,
-        body: message.body,
-        type: message.type,
-        timestamp: message.timestamp,
-        isGroup: message.from.includes('@g.us'),
-        hasMedia: message.hasMedia,
-        fromMe: message.fromMe,
-        author: message.author,
-        pushName: message.id?.participant || message._data?.notifyName,
-        _data: message._data,
-        downloadMedia: message.hasMedia ? () => message.downloadMedia() : undefined,
-      };
-      
-      this.config?.onMessage?.(transformedMessage);
-    });
+    this.client.on('message', (message: any) => this.forwardMessage(message));
 
     // Message ACK
     this.client.on('message_ack', (message: any, ack: number) => {
@@ -344,8 +318,42 @@ export class WhatsAppWebJsAdapter implements IWhatsAppEngine {
     // before WhatsApp marks it new), so the patch forwards them as `multiwa_call_log`: on add
     // and on every change, as the outcome goes Ongoing -> Missed / Rejected / AcceptedElsewhere.
     // `message_create` stays for builds that do emit them. Both share one handler and one dedupe.
-    this.client.on('message_create', (message: any) => this.handleCallLogMessage(message));
+    // It also carries the messages this number sends, from the phone or another linked device, which `message` never
+    // does. MultiWA's own sends come here too: the runtime skips those (handleInboundMessage).
+    this.client.on('message_create', (message: any) => {
+      this.handleCallLogMessage(message);
+      if (message?.fromMe && message.type !== 'call_log') this.forwardMessage(message);
+    });
     this.client.on('multiwa_call_log', (message: any) => this.handleCallLogMessage(message));
+  }
+
+  /** A message to the runtime: one received, or one this number sent (fromMe: from is the number, to is the chat). */
+  private forwardMessage(message: any): void {
+    // Resolve the id defensively: WhatsApp Web >= 2.3000.1042401057 renamed the
+    // cached serialized value on the message key from `_serialized` to `$1`, and
+    // @lid group messages deliver `id` as a raw object. Reading `_serialized`
+    // directly yields undefined on current builds.
+    const serializedId = resolveWaMessageId(message);
+    console.log(`[WhatsApp-WebJS] ${message.fromMe ? 'Own message' : 'Message received'}: ${serializedId ?? '(unresolved id)'}`);
+
+    const transformedMessage = {
+      id: message.id,
+      _serialized: serializedId ?? undefined,
+      from: message.from,
+      to: message.to,
+      body: message.body,
+      type: message.type,
+      timestamp: message.timestamp,
+      isGroup: String((message.fromMe ? message.to : message.from) ?? '').includes('@g.us'),
+      hasMedia: message.hasMedia,
+      fromMe: message.fromMe,
+      author: message.author,
+      pushName: message.id?.participant || message._data?.notifyName,
+      _data: message._data,
+      downloadMedia: message.hasMedia ? () => message.downloadMedia() : undefined,
+    };
+
+    this.config?.onMessage?.(transformedMessage);
   }
 
   /**
