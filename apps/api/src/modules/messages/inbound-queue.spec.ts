@@ -26,7 +26,7 @@ vi.mock('../../../../../packages/engine-runtime/src/inbound-message', async (imp
   saveInboundMessage: vi.fn(async () => undefined),
 }));
 
-import { InboundQueue, saveInboundMessage, type InboundJob } from '@multiwa/engine-runtime';
+import { InboundQueue, inboundNotSaved, saveInboundMessage, type InboundJob } from '@multiwa/engine-runtime';
 
 const PROFILE = '1eb28399-5fe1-40ed-bd0a-39a4b8ad4858';
 const URL = 'redis://redis.example.com:6379';
@@ -113,13 +113,32 @@ describe('InboundQueue', () => {
     expect(queue.remove).toHaveBeenCalledOnce();
   });
 
-  it('logs a copy that was not saved after its last try, and not the tries before', () => {
+  it('logs and reports a copy that was not saved after its last try, and not the tries before', () => {
     const { worker, error } = start();
-    worker.handlers.failed({ attemptsMade: 9, data: job }, new Error('Connection terminated'));
-    worker.handlers.failed(undefined, new Error('Connection terminated'));
-    expect(error).not.toHaveBeenCalled();
-    worker.handlers.failed({ attemptsMade: 10, data: { ...job, messageId: 'x\ny' } }, new Error('Connection terminated'));
-    expect(error).toHaveBeenCalledWith('Incoming message xy was not saved after 10 tries: Connection terminated');
+    const notSaved = vi.fn();
+    inboundNotSaved.on('notSaved', notSaved);
+    try {
+      worker.handlers.failed({ attemptsMade: 9, data: job }, new Error('Connection terminated'));
+      worker.handlers.failed(undefined, new Error('Connection terminated'));
+      expect(error).not.toHaveBeenCalled();
+      expect(notSaved).not.toHaveBeenCalled();
+      worker.handlers.failed({ attemptsMade: 10, data: { ...job, messageId: 'x\ny' } }, new Error('Connection terminated'));
+      expect(error).toHaveBeenCalledWith('Incoming message xy was not saved after 10 tries: Connection terminated');
+      expect(notSaved).toHaveBeenCalledOnce();
+    } finally {
+      inboundNotSaved.off('notSaved', notSaved);
+    }
+  });
+
+  it('a listener that throws does not break the failed handler', () => {
+    const { worker } = start();
+    const boom = () => { throw new Error('metrics down'); };
+    inboundNotSaved.on('notSaved', boom);
+    try {
+      expect(() => worker.handlers.failed({ attemptsMade: 10, data: job }, new Error('x'))).not.toThrow();
+    } finally {
+      inboundNotSaved.off('notSaved', boom);
+    }
   });
 
   it('logs the connection errors of the queue and of the worker instead of throwing them', () => {
