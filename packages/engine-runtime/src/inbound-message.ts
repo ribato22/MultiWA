@@ -117,7 +117,7 @@ export async function readInboundMessage(message: any, profileId: string, logger
     return null;
   }
   if (own) logger.log(`📤 Own message for profile ${profileId} to ${String(message.to).replace(/[\r\n]/g, '')}: type=${String(message.type).replace(/[\r\n]/g, '')}`);
-  else logger.log(`📨 Incoming message for profile ${profileId} from ${message.from}: type=${message.type}, body=${(message.body || '').substring(0, 50)}`);
+  else logger.log(`📨 Incoming message for profile ${profileId} from ${String(message.from).replace(/[\r\n]/g, '')}: type=${String(message.type).replace(/[\r\n]/g, '')}`);
   const msgType = message.type || 'chat';
 
   const content: any = {};
@@ -509,7 +509,7 @@ export async function saveInboundMessage(job: InboundJob, deps: InboundMessageDe
       // send gate, not here (see note above).
       for (const result of results) {
         if (result.success) {
-          deps.logger.log(`✅ Action "${result.action}" succeeded for ${senderJid}${result.data?.message ? `: ${(result.data.message as string).substring(0, 50)}...` : ''}`);
+          deps.logger.log(`✅ Action "${result.action}" succeeded for ${senderJid}`);
         } else {
           deps.logger.error(`❌ Action "${result.action}" failed for ${senderJid}: ${result.error || 'Unknown error'}`);
         }

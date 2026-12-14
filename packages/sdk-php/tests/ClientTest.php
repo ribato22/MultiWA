@@ -92,8 +92,6 @@ final class ClientTest extends TestCase
         'completedAt' => null,
         'settings' => ['delayMin' => 3000, 'delayMax' => 10000, 'batchSize' => 50, 'retryFailed' => true, 'retryAttempts' => 3],
         'stats' => ['total' => 0, 'pending' => 0, 'sent' => 0, 'delivered' => 0, 'read' => 0, 'failed' => 0],
-        'resolvedRecipients' => null,
-        'cursor' => 0,
         'createdAt' => '2026-10-28T02:00:00.000Z',
         'updatedAt' => '2026-10-28T02:00:00.000Z',
     ];

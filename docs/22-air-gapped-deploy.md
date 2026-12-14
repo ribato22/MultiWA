@@ -207,7 +207,7 @@ docker exec <proxy> nginx -s reload
 Tag before you load, so rollback needs no transfer:
 
 ```bash
-docker tag multiwa-api:rollback-<stamp> multiwa-api:wagw
+docker tag multiwa-api:rollback-<stamp> multiwa-api:<tag>
 docker compose up -d --no-deps --no-build --force-recreate api
 ```
 

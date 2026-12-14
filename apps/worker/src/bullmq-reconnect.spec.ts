@@ -8,7 +8,7 @@
 //
 // The failure is SILENT and survives every health check we have: the base connection returns
 // to 'ready', `queue.add` keeps succeeding, `waiting` grows while `active` stays 0, and the
-// worker's readiness probe only inspects the base connection. On wagw the affected queue is
+// worker's readiness probe only inspects the base connection. In production the affected queue is
 // `webhooks`, so the symptom is "customer webhooks silently stop until someone restarts the
 // worker".
 //

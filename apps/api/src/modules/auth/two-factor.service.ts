@@ -111,7 +111,7 @@ export class TwoFactorService implements OnModuleInit {
       data: { twoFactorSecret: encrypt(secret) },
     });
 
-    this.logger.log(`2FA setup initiated for user: ${user.email}`);
+    this.logger.log(`2FA setup initiated for user ${user.id}`);
 
     return { secret, otpauthUrl, qrCodeDataUrl };
   }
@@ -147,7 +147,7 @@ export class TwoFactorService implements OnModuleInit {
       },
     });
 
-    this.logger.log(`2FA enabled for user: ${user.email}`);
+    this.logger.log(`2FA enabled for user ${user.id}`);
 
     return { enabled: true, backupCodes };
   }
@@ -175,7 +175,7 @@ export class TwoFactorService implements OnModuleInit {
       data: { backupCodes: remaining },
     });
     if (count === 0) return false;
-    this.logger.log(`Backup code used for user: ${user.email} (${remaining.length} remaining)`);
+    this.logger.log(`Backup code used for user ${user.id} (${remaining.length} remaining)`);
     return true;
   }
 
@@ -199,7 +199,7 @@ export class TwoFactorService implements OnModuleInit {
       },
     });
 
-    this.logger.log(`2FA disabled for user: ${user.email}`);
+    this.logger.log(`2FA disabled for user ${user.id}`);
   }
 
   /**
@@ -219,7 +219,7 @@ export class TwoFactorService implements OnModuleInit {
       data: { backupCodes: backupCodes.map(hashBackupCode) },
     });
 
-    this.logger.log(`Backup codes regenerated for user: ${user.email}`);
+    this.logger.log(`Backup codes regenerated for user ${user.id}`);
 
     return { backupCodes };
   }

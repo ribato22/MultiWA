@@ -12716,6 +12716,24 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Broadcasts per page, 1 to 100; without it, every one",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "description": "Broadcasts to skip, the newest first",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {

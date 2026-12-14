@@ -4,7 +4,7 @@
 import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiSecurity, ApiQuery } from '@nestjs/swagger';
 import { ApiAuthErrors, ApiValidationError, ApiRateLimited, ApiNotFound } from '../../common/decorators/api-responses';
-import { BroadcastService } from './broadcast.service';
+import { BroadcastService, publicBroadcast } from './broadcast.service';
 import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RequireScope } from '../auth/decorators/require-scope.decorator';
@@ -29,7 +29,7 @@ export class BroadcastController {
   @ApiOperation({ summary: 'Create a broadcast', description: 'Creates a broadcast in draft state. Sending begins only when the broadcast is scheduled or started.' })
   @ApiValidationError()
   async create(@Body() dto: CreateBroadcastDto) {
-    return this.service.create(dto);
+    return publicBroadcast(await this.service.create(dto));
   }
 
   @Get()
@@ -38,11 +38,15 @@ export class BroadcastController {
   @ApiOperation({ summary: 'List broadcasts' })
   @ApiQuery({ name: 'profileId', required: true })
   @ApiQuery({ name: 'status', required: false, enum: ['draft', 'scheduled', 'running', 'paused', 'completed', 'failed'] })
+  @ApiQuery({ name: 'limit', required: false, description: 'Broadcasts per page, 1 to 100; without it, every one' })
+  @ApiQuery({ name: 'offset', required: false, description: 'Broadcasts to skip, the newest first' })
   async findAll(
     @Query('profileId') profileId: string,
     @Query('status') status?: string,
+    @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
   ) {
-    return this.service.findAll(profileId, { status });
+    return this.service.findAll(profileId, { status, limit, offset });
   }
 
   @Get(':id')
@@ -51,7 +55,7 @@ export class BroadcastController {
   @ApiOperation({ summary: 'Get broadcast by ID with stats' })
   @ApiNotFound('Broadcast')
   async findOne(@Param('id') id: string) {
-    return this.service.findOne(id);
+    return publicBroadcast(await this.service.findOne(id));
   }
 
   @Put(':id')
@@ -62,7 +66,7 @@ export class BroadcastController {
   @ApiValidationError()
   @ApiNotFound('Broadcast')
   async update(@Param('id') id: string, @Body() dto: UpdateBroadcastDto) {
-    return this.service.update(id, dto);
+    return publicBroadcast(await this.service.update(id, dto));
   }
 
   @Delete(':id')
@@ -83,7 +87,7 @@ export class BroadcastController {
   @ApiValidationError()
   @ApiNotFound('Broadcast')
   async schedule(@Param('id') id: string, @Body() dto: ScheduleBroadcastDto) {
-    return this.service.schedule(id, dto);
+    return publicBroadcast(await this.service.schedule(id, dto));
   }
 
   @Post(':id/start')
@@ -104,7 +108,7 @@ export class BroadcastController {
   @ApiOperation({ summary: 'Pause running broadcast' })
   @ApiNotFound('Broadcast')
   async pause(@Param('id') id: string) {
-    return this.service.pause(id);
+    return publicBroadcast(await this.service.pause(id));
   }
 
   @Post(':id/resume')
@@ -124,7 +128,7 @@ export class BroadcastController {
   @ApiOperation({ summary: 'Cancel broadcast' })
   @ApiNotFound('Broadcast')
   async cancel(@Param('id') id: string) {
-    return this.service.cancel(id);
+    return publicBroadcast(await this.service.cancel(id));
   }
 
   @Get(':id/stats')
