@@ -2,7 +2,7 @@ name: Export image tarball (air-gapped deploy)
 
 # Builds a service image on a native amd64 runner and uploads it as a downloadable
 # .tar.gz artifact, so it can be transferred to an air-gapped host (docker load).
-# Used for the wagw deploy path: build here -> download -> scp -> /opt/multiwa/images/.
+# Used for air-gapped deploys: build here -> download -> copy to the host -> docker load.
 
 on:
   workflow_dispatch:
@@ -14,7 +14,7 @@ on:
         default: api
       tag:
         description: Image tag (multiwa-<service>:<tag>)
-        default: wagw
+        default: airgap
       retention-days:
         description: Days GitHub keeps the artifact (1-90). Raise it for a build you deploy, so the next image-delta can use it as OLD.
         type: number
