@@ -35,6 +35,19 @@ const RECIPIENT_STATUS: Record<string, string> = {
   failed: 'failed',
 };
 
+/**
+ * What a broadcast's API responses leave out: the recipient snapshot the loop sends to (a number per recipient, so a
+ * broadcast to every contact carried them all) and the loop's position in it. Recipients are read, paged, through
+ * GET /broadcast/:id/recipients.
+ */
+const PUBLIC_OMIT = { resolvedRecipients: true, cursor: true } as const;
+
+/** A broadcast row as the API answers it, without PUBLIC_OMIT's fields. */
+export function publicBroadcast<T extends Record<string, unknown>>(row: T): Omit<T, 'resolvedRecipients' | 'cursor'> {
+  const { resolvedRecipients: _snapshot, cursor: _cursor, ...rest } = row;
+  return rest;
+}
+
 @Injectable()
 export class BroadcastService implements OnModuleInit {
   private readonly logger = new Logger(BroadcastService.name);
@@ -128,16 +141,24 @@ export class BroadcastService implements OnModuleInit {
     });
   }
 
-  // List broadcasts
-  async findAll(profileId: string, options: { status?: string }) {
+  /**
+   * A profile's broadcasts, the newest first; `limit` (1 to 100) and `offset` page them, and without `limit` every one
+   * comes. The rows leave out the recipient snapshot and the loop's position in it (PUBLIC_OMIT).
+   */
+  async findAll(profileId: string, options: { status?: string; limit?: number | string; offset?: number | string }) {
     // A bulk batch is read through /bulk.
     const where: any = { profileId, bulkBatch: null };
     if (options.status) where.status = options.status;
+    const limit = options.limit === undefined ? undefined : Math.min(Math.max(Math.trunc(Number(options.limit)) || 100, 1), 100);
+    const offset = Math.max(Math.trunc(Number(options.offset)) || 0, 0);
 
     return this.withReceipts(
       await prisma.broadcast.findMany({
         where,
+        omit: PUBLIC_OMIT,
         orderBy: { createdAt: 'desc' },
+        ...(limit ? { take: limit } : {}),
+        ...(offset ? { skip: offset } : {}),
       }),
     );
   }

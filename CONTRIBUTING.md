@@ -81,6 +81,8 @@ Every change lands through a pull request, the maintainers' own included. A repo
 
 The ruleset requires no approval, but a maintainer still reviews each pull request and merges it.
 
+A newer push to a pull request cancels the older run of its checks. A check that fails on `main` itself opens an issue titled `main is red: <workflow>` ([`main-red-alert.yml`](.github/workflows/main-red-alert.yml)), which closes when that workflow passes on `main` again. While one is open, merge nothing that touches the same package.
+
 1. **Branch off `main`** with a prefix that says what the change is: `feat/`, `fix/`, `docs/`, `chore/`, `refactor/` or `test/`, followed by a short slug.
 2. **Keep it focused.** One logical change per pull request is easier to review and to revert.
 3. **Test what you change.** Add or update tests for the behavior you change.

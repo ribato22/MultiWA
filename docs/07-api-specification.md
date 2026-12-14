@@ -122,7 +122,7 @@ The tables below mirror the `@Controller(...)` decorators in `apps/api/src/`. Us
 | `GET` | `/auth/me` | Get the current user |
 | `PATCH` | `/auth/me` | Change your own name: `{ "name": "Ada Lovelace" }`, 1 to 100 characters, trimmed; an empty one gets `400`. Answers the user as `GET /auth/me` does |
 | `GET` | `/auth/preferences` | Get user preferences |
-| `PATCH` | `/auth/preferences` | Update notification preferences: the keys sent change, the others keep their values |
+| `PATCH` | `/auth/preferences` | Update notification preferences: the keys sent change, the others keep their values. Notification emails go only to a user whose `emailNotifications` is `true` |
 | `POST` | `/auth/change-password` | Change the current user's password. Every other session is signed out, refresh tokens included |
 | `POST` | `/auth/forgot-password` | Email a password reset link: `{ "email" }` (public). It answers `{ "email": true }` whether or not the address has an account, and sends an account one email a minute at most. `{ "email": false }`: the server sends no email (no SMTP) |
 | `POST` | `/auth/reset-password` | Set a new password with a reset link: `{ "token", "password" }`, the token after `#token=` in the link and at least 12 characters (public). The link works once, for an hour, and every session of the user is signed out, refresh tokens included. A used, expired or unknown token answers `400` |
@@ -264,7 +264,7 @@ A failed message carries the code of its failure, as a message's `metadata.failu
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `POST` | `/broadcast` | Create a broadcast campaign |
-| `GET` | `/broadcast` | List broadcasts |
+| `GET` | `/broadcast` | List a profile's broadcasts (`?profileId=`), the newest first: `?status=`, and `?limit=` (1 to 100) with `?offset=` to page; without `limit`, every one |
 | `GET` | `/broadcast/:id` | Get broadcast |
 | `PUT` | `/broadcast/:id` | Update broadcast |
 | `DELETE` | `/broadcast/:id` | Delete broadcast |
@@ -274,9 +274,11 @@ A failed message carries the code of its failure, as a message's `metadata.failu
 | `POST` | `/broadcast/:id/resume` | Resume broadcast |
 | `POST` | `/broadcast/:id/cancel` | Cancel broadcast |
 | `GET` | `/broadcast/:id/stats` | Broadcast delivery stats |
-| `GET` | `/broadcast/:id/recipients` | Broadcast recipient list |
+| `GET` | `/broadcast/:id/recipients` | Broadcast recipient list, in the broadcast's order with each one's status: `?status=`, `?limit=` (1 to 500, default 50) and `?offset=`. Answers `{ recipients, total, limit, offset }` |
 
 A broadcast's `message` is `{ "type": "text", "text": "..." }`, or an `image`, `video`, `audio` or `document` `type` with its `url`, a `text` caption and a document's `filename`. `{{name}}` and `{{phone}}` in the text are filled in for each recipient: the contact's name (else its WhatsApp name, else the number) and the number; any other `{{variable}}` is sent as it is. `POST /broadcast/:id/schedule` takes a `scheduledAt` date in the future: another gets `400`.
+
+A broadcast's answers carry its definition (`recipients` as sent), `status`, `settings` and `stats`, not the list of numbers it sends to once started: read that, page by page, with `GET /broadcast/:id/recipients`.
 
 A broadcast's `stats` count its recipients: `total`, `pending`, `sent` and `failed` as the broadcast tried them, and `delivered` and `read` from WhatsApp's receipts for the messages it sent. A queued send that fails later counts as failed. `sent` includes the delivered ones, and `delivered` the read ones. Each recipient is sent the message at most once, even when two API servers resume a running broadcast: a restart during a send skips that recipient rather than send it again.
 
@@ -659,7 +661,7 @@ The API writes an entry for each request that changes something, and for the two
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/notifications` | List notifications |
+| `GET` | `/notifications` | List notifications, kept for [`NOTIFICATION_RETENTION_DAYS`](18-configuration-reference.md#notification_retention_days) (30 days) |
 | `GET` | `/notifications/unread-count` | Unread count |
 | `PATCH` | `/notifications/:id/read` | Mark a notification read |
 | `PATCH` | `/notifications/read-all` | Mark all read |
