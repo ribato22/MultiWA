@@ -45,6 +45,7 @@ import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { DeviceCheck } from '@/components/calls/device-check';
 import { useCalls } from '@/components/calls/calls-provider';
 import { CustomersSettings } from '@/components/customers/customers-settings';
+import { OrganizationSettings } from '@/components/settings/organization-settings';
 import {
   Tabs,
   TabsContent,
@@ -67,6 +68,19 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 
+/** What `GET /settings/storage` says besides the form: the storage in use since the API started, and whether a restart would change it. */
+interface StorageStatus {
+  inEffect: {
+    source: 'database' | 'env';
+    problem: string | null;
+    type: 'local' | 's3';
+    s3Endpoint?: string;
+    s3Bucket?: string;
+    s3Region?: string;
+  };
+  restartNeeded: boolean;
+}
+
 interface Member {
   id: string;
   name: string;
@@ -77,7 +91,7 @@ interface Member {
   createdAt: string;
 }
 
-const TABS = ['account', 'team', 'notifications', 'calls', 'customers', 'api', 'security', 'storage'];
+const TABS = ['account', 'organization', 'team', 'notifications', 'calls', 'customers', 'api', 'security', 'storage'];
 
 const ROLES = [
   { value: 'admin', label: 'Admin', color: 'bg-sky-500' },
@@ -165,7 +179,7 @@ export default function SettingsPage() {
 
   // Storage config state
   const [storageConfig, setStorageConfig] = useState<any>({ type: 'local' });
-  const [storageConfigSource, setStorageConfigSource] = useState<string | null>(null);
+  const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(null);
   const [testingStorage, setTestingStorage] = useState(false);
   const [savingStorage, setSavingStorage] = useState(false);
   const [storageTestResult, setStorageTestResult] = useState<{ success: boolean; message: string; bucketMissing?: boolean; bucketCreated?: boolean } | null>(null);
@@ -205,8 +219,10 @@ export default function SettingsPage() {
     try {
       const res = await api.getStorageConfig();
       if (res.data) {
-        setStorageConfig(res.data);
-        setStorageConfigSource(res.data.source || 'env');
+        // The form holds what a save and a test send: the settings, not what the server says about them.
+        const { source: _source, inEffect, restartNeeded, ...form } = res.data;
+        setStorageConfig(form);
+        setStorageStatus({ inEffect, restartNeeded });
       }
     } catch {
       // Storage config not available — keep defaults
@@ -541,6 +557,7 @@ export default function SettingsPage() {
       <Tabs value={shown} onValueChange={select} className="space-y-6">
         <TabsList className="bg-secondary/30">
           <TabsTrigger value="account">Account</TabsTrigger>
+          <TabsTrigger value="organization">Organization</TabsTrigger>
           <TabsTrigger value="team">Team</TabsTrigger>
           <TabsTrigger value="notifications">Notifications</TabsTrigger>
           {(callsTab || waiting) && (
@@ -602,6 +619,11 @@ export default function SettingsPage() {
               </Button>
             </div>
           </div>
+        </TabsContent>
+
+        {/* Organization Tab: every role reads its time zone, an owner or admin changes it. */}
+        <TabsContent value="organization">
+          <OrganizationSettings />
         </TabsContent>
 
         {/* Team Tab */}
@@ -1432,6 +1454,41 @@ export default function SettingsPage() {
               <h2 className="font-semibold text-foreground">Storage Configuration</h2>
             </div>
             <div className="p-6 space-y-6">
+              {/* What the server uses: read once when the API started, so a saved change waits for a restart. */}
+              {storageStatus?.inEffect && (
+                <div className="space-y-3">
+                  <div className="bg-sky-500/10 border border-sky-500/30 rounded-xl p-3 text-sm text-sky-300 flex items-start gap-2">
+                    {storageStatus.inEffect.type === 's3'
+                      ? <Cloud className="w-4 h-4 mt-0.5 flex-shrink-0" aria-hidden="true" />
+                      : <Folder className="w-4 h-4 mt-0.5 flex-shrink-0" aria-hidden="true" />}
+                    <p>
+                      In use since the API started:{' '}
+                      <strong>
+                        {storageStatus.inEffect.type === 's3'
+                          ? `S3 bucket ${storageStatus.inEffect.s3Bucket} at ${storageStatus.inEffect.s3Endpoint} (${storageStatus.inEffect.s3Region})`
+                          : 'local storage, on the server'}
+                      </strong>
+                      , {storageStatus.inEffect.source === 'database' ? 'as saved here' : 'from the environment variables'}.
+                    </p>
+                  </div>
+                  {storageStatus.inEffect.problem && (
+                    <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 text-sm text-red-300 flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" aria-hidden="true" />
+                      <p>
+                        The saved settings could not be used when the API started: {storageStatus.inEffect.problem}. The
+                        environment&apos;s storage is in use.
+                      </p>
+                    </div>
+                  )}
+                  {storageStatus.restartNeeded && (
+                    <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 text-sm text-amber-300 flex items-start gap-2">
+                      <RefreshCw className="w-4 h-4 mt-0.5 flex-shrink-0" aria-hidden="true" />
+                      <p>Saved. Restart the api and worker to apply.</p>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Storage Type Selector */}
               <div className="space-y-2">
                 <Label>Storage Type</Label>
@@ -1506,16 +1563,6 @@ export default function SettingsPage() {
                         value={storageConfig.s3Region || ''}
                         onChange={e => setStorageConfig(prev => ({ ...prev, s3Region: e.target.value }))}
                         placeholder="us-east-1"
-                      />
-                    </div>
-                    <div className="space-y-2 flex items-end gap-2">
-                      <div className="flex-1">
-                        <Label>Force Path Style</Label>
-                        <p className="text-xs text-muted-foreground mb-1">Enable for MinIO and non-AWS S3</p>
-                      </div>
-                      <Switch
-                        checked={storageConfig.s3ForcePathStyle !== false}
-                        onCheckedChange={checked => setStorageConfig(prev => ({ ...prev, s3ForcePathStyle: checked }))}
                       />
                     </div>
                   </div>
@@ -1608,13 +1655,10 @@ export default function SettingsPage() {
                 </div>
               )}
 
-              {/* Source Indicator */}
-              {storageConfigSource && (
-                <div className="bg-sky-500/10 border border-sky-500/30 rounded-xl p-3 text-sm text-sky-300 flex items-start gap-2">
-                  <span>ℹ️</span>
-                  <p>Config source: <strong>{storageConfigSource}</strong>{storageConfigSource === 'env' ? ' — values from environment variables. Save to store in database.' : ' — values stored in database (overrides env vars).'}</p>
-                </div>
-              )}
+              <p className="text-sm text-muted-foreground">
+                Saved settings apply when the api and the worker restart, and override the environment variables. Saving
+                moves no files: those stored before stay in the old storage, where the server no longer reads them.
+              </p>
 
               {/* Save Button */}
               <Button
@@ -1624,8 +1668,8 @@ export default function SettingsPage() {
                   try {
                     const res = await api.updateStorageConfig(storageConfig);
                     if (res.data?.success) {
-                      toast({ title: 'Saved', description: 'Storage configuration updated' });
-                      setStorageConfigSource('database');
+                      toast({ title: 'Saved', description: 'Storage configuration saved' });
+                      await fetchStorageConfig(); // the keys masked again, and whether a restart applies it
                     } else {
                       toast({ title: 'Error', description: res.error || 'Failed to save', variant: 'destructive' });
                     }

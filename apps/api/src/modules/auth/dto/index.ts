@@ -32,6 +32,14 @@ export class RegisterDto {
   @ApiProperty({ example: 'My Company' })
   @IsString()
   organizationName: string;
+
+  @ApiPropertyOptional({
+    example: 'Asia/Jakarta',
+    description: "The new organization's IANA time zone, the browser's. One this server does not know leaves Asia/Jakarta.",
+  })
+  @IsOptional()
+  @IsString()
+  timezone?: string;
 }
 
 export class TokenResponseDto {

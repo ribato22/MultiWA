@@ -7,7 +7,7 @@ import type { Job } from 'bullmq';
 const { captureException } = vi.hoisted(() => ({ captureException: vi.fn() }));
 vi.mock('@sentry/node', () => ({ init: vi.fn(), captureException }));
 
-import { reportFinalFailure } from './instrument';
+import { isFinalFailure, reportFinalFailure } from './instrument';
 
 const job = (attemptsMade: number, attempts?: number) =>
   ({ id: 'job-1', attemptsMade, opts: attempts === undefined ? {} : { attempts } }) as unknown as Job;
@@ -32,11 +32,16 @@ describe('reportFinalFailure', () => {
     expect(captureException).toHaveBeenCalledTimes(2);
   });
 
+  it('takes the last attempt, a job without retries and a failure without its job as final, and no other', () => {
+    expect([isFinalFailure(job(5, 5)), isFinalFailure(job(6, 5)), isFinalFailure(job(1)), isFinalFailure(undefined)]).toEqual([true, true, true, true]);
+    expect([isFinalFailure(job(4, 5)), isFinalFailure(job(0))]).toEqual([false, false]);
+  });
+
   it('main.ts loads it right after reflect-metadata, before the rest', () => {
     const imports = readFileSync(path.join(__dirname, 'main.ts'), 'utf8').split('\n').filter((l) => l.startsWith('import '));
     expect(imports.slice(0, 2)).toEqual([
       "import 'reflect-metadata'; // MUST be first — required for NestJS DI decorator metadata",
-      "import { reportFinalFailure } from './instrument'; // Sentry next, before the rest is loaded",
+      "import { isFinalFailure, reportFinalFailure } from './instrument'; // Sentry next, before the rest is loaded",
     ]);
   });
 });

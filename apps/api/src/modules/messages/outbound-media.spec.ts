@@ -8,9 +8,12 @@ import { HttpException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
-vi.mock('@multiwa/database', () => ({ prisma: {} }));
+const settings = vi.hoisted(() => ({ findUnique: vi.fn().mockResolvedValue(null) }));
+vi.mock('@multiwa/database', () => ({ prisma: { systemSettings: { findUnique: settings.findUnique } } }));
 
-import { resolveOutboundMedia, readCapped, MAX_MEDIA_BYTES, apiBaseUrl, dispatchToEngine } from '@multiwa/engine-runtime';
+import {
+  resolveOutboundMedia, readCapped, MAX_MEDIA_BYTES, apiBaseUrl, dispatchToEngine, loadStorageSettings,
+} from '@multiwa/engine-runtime';
 import { SendDocumentDto, SendImageDto } from './dto';
 
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
@@ -108,6 +111,21 @@ describe('a media URL in a send', () => {
     expect(out).not.toHaveProperty('url');
     expect(await refusal({ url: `${v4.base}/api/v1/metrics` })).toMatchObject({ status: 400 });
     expect(await refusal({ url: `${v4.base}/uploads/file/../../api/v1/metrics` })).toMatchObject({ status: 400 });
+  });
+
+  it('downloads from the bucket saved in Settings → Storage as from its own uploads', async () => {
+    const url = `${v4.base}/uploads/image/x.png`;
+    expect(await refusal({ url })).toMatchObject({ status: 400 }); // a private host, until it is this server's bucket
+    vi.stubEnv('S3_ACCESS_KEY', 'AKENV');
+    vi.stubEnv('S3_SECRET_KEY', 'secret-env');
+    settings.findUnique.mockResolvedValueOnce({ key: 'storage', value: { type: 's3', s3Endpoint: v4.base, s3Bucket: 'uploads' } });
+    await loadStorageSettings();
+    try {
+      expect((await resolveOutboundMedia({ url })).base64).toBe(PNG.toString('base64'));
+    } finally {
+      await loadStorageSettings(); // none saved: the environment's again
+      vi.unstubAllEnvs();
+    }
   });
 
   it('without API_BASE_URL, finds its own uploads under /api/v1 where the API listens', async () => {

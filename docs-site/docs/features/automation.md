@@ -49,7 +49,7 @@ POST /api/v1/autoreply
 | Field | Required | Description |
 |-------|----------|-------------|
 | `keywords` | ✅ | Words that trigger the reply. A blank keyword is refused: it would match every message |
-| `response` | ✅ | The reply. `{{name}}`, `{{phone}}`, `{{message}}`, `{{time}}` and `{{date}}` are filled in |
+| `response` | ✅ | The reply. `{{name}}`, `{{phone}}`, `{{message}}`, `{{time}}` and `{{date}}` are filled in, the time and date in the organization's time zone |
 | `matchMode` | ❌ | `contains` (default), `exact` or `startsWith`. Case is ignored |
 | `privateOnly` | ❌ | Taken for older clients, and changes nothing: no rule answers in a group |
 | `cooldownSecs` | ❌ | Seconds after the rule answers a contact before it answers that contact again; it still answers the others. Default `60`; `0` for none |

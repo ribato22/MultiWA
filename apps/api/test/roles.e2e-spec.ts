@@ -125,6 +125,24 @@ describe('Roles (e2e)', () => {
     expect((await send('GET', `/webhooks?profileId=${profileId}`, admin)).statusCode).toBe(200);
   });
 
+  it("an admin sets the organization's time zone, which moves its profiles' next reset; a member cannot; an unknown one is a 400", async () => {
+    expect((await send('GET', '/organizations/current', viewer)).json().timezone).toBe('Asia/Jakarta'); // registered without one
+    await prisma.profile.update({ where: { id: profileId }, data: { dailyResetAt: new Date(Date.now() + 3_600_000) } });
+    expect((await send('PUT', '/organizations/current', admin, { timezone: 'Mars/Olympus_Mons' })).statusCode).toBe(400);
+    expect((await send('PUT', '/organizations/current', admin, { timezone: null })).statusCode).toBe(400);
+    expect((await send('PUT', '/organizations/current', member, { timezone: 'America/New_York' })).statusCode).toBe(403);
+
+    const set = await send('PUT', '/organizations/current', admin, { timezone: 'America/New_York' });
+    expect(set.statusCode).toBe(200);
+    expect(set.json().timezone).toBe('America/New_York');
+    expect((await send('GET', '/organizations/current', viewer)).json().timezone).toBe('America/New_York');
+    const { dailyResetAt } = await prisma.profile.findUniqueOrThrow({ where: { id: profileId } });
+    const inNewYork = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    expect(inNewYork.format(dailyResetAt!)).toBe('00:00');
+    expect(dailyResetAt!.getTime() - Date.now()).toBeGreaterThan(0);
+    expect(dailyResetAt!.getTime() - Date.now()).toBeLessThanOrEqual(25 * 3_600_000);
+  });
+
   it('an admin creates a webhook', async () => {
     expect((await send('POST', '/webhooks', admin, { profileId, url: 'https://example.com/hook', events: ['message.received'] })).statusCode).toBe(201);
   });
@@ -140,6 +158,16 @@ describe('Roles (e2e)', () => {
   it("only the server's owner reaches the server settings", async () => {
     expect((await send('GET', '/settings/smtp', owner)).statusCode).toBe(403); // owner of a later organization
     expect((await send('GET', '/auth/me', owner)).json().isServerOwner).toBe(false);
+
+    // Settings → Storage picks where every organization's media goes from the next start.
+    const saved = await prisma.systemSettings.findUnique({ where: { key: 'storage' } });
+    const s3 = { type: 's3', s3Endpoint: 'https://s3.example.com', s3Bucket: 'media', s3AccessKey: 'key', s3SecretKey: 'secret' };
+    for (const who of [owner, admin]) {
+      expect((await send('GET', '/settings/storage', who)).statusCode).toBe(403);
+      expect((await send('PUT', '/settings/storage', who, s3)).statusCode).toBe(403);
+      expect((await send('POST', '/settings/storage/test', who, s3)).statusCode).toBe(403);
+    }
+    expect(await prisma.systemSettings.findUnique({ where: { key: 'storage' } })).toEqual(saved);
   });
 
   it("a viewer's socket gets no pairing QR, and an owner's does", async () => {
@@ -366,6 +394,17 @@ describe('Roles (e2e)', () => {
     expect(await prisma.auditLog.count({ where: { id: { in: trail }, userId: null } })).toBe(trail.length);
     const erasure = await prisma.auditLog.findFirstOrThrow({ where: { action: 'auth.account_delete', resourceId: leaver.user.id } });
     expect(erasure).toMatchObject({ userId: null, organizationId: owner.user.organizationId });
+  });
+
+  it("a new organization takes the time zone its registration sends, and Asia/Jakarta for one this server does not know", async () => {
+    const zoneOf = async (who: string, timezone: string) => {
+      const { user } = await session('/auth/register', {
+        email: `${tag}-${who}@test.local`, password: 'password1234!', name: who, organizationName: `${tag}-${who}`, timezone,
+      });
+      return (await prisma.organization.findUniqueOrThrow({ where: { id: user.organizationId } })).timezone;
+    };
+    expect(await zoneOf('tz-ny', 'America/New_York')).toBe('America/New_York');
+    expect(await zoneOf('tz-unknown', 'Etc/Unknown')).toBe('Asia/Jakarta');
   });
 
   it('registration closes unless ALLOW_REGISTRATION=true', async () => {

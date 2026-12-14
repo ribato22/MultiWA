@@ -1,19 +1,10 @@
 // MultiWA Gateway API - Settings Service
 // apps/api/src/modules/settings/settings.service.ts
 
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
+import { resolveStorage, storageConfig, storageInEffect, type StorageConfig } from '@multiwa/engine-runtime';
 import { decrypt, encrypt } from '../../common/crypto/secret-box';
-
-export interface StorageConfig {
-  type: 'local' | 's3';
-  s3Endpoint?: string;
-  s3Bucket?: string;
-  s3Region?: string;
-  s3AccessKey?: string;
-  s3SecretKey?: string;
-  s3ForcePathStyle?: boolean;
-}
 
 export interface SmtpConfig {
   host?: string;
@@ -30,6 +21,20 @@ const typedOr = (typed: string | undefined, saved: string | undefined) => (typed
 /** The fields a form sent; a field it left out keeps the saved value. */
 const sent = <T extends object>(form: T): Partial<T> =>
   Object.fromEntries(Object.entries(form).filter(([, value]) => value !== undefined)) as Partial<T>;
+
+/** The storage the stores use with these saved settings over the environment (storageEnv), with the defaults they apply. */
+function storageIn(vars: Record<string, string>) {
+  const env = { ...process.env, ...vars };
+  if (env.STORAGE_TYPE !== 's3') return { type: 'local' as const };
+  return {
+    type: 's3' as const,
+    s3Endpoint: env.S3_ENDPOINT,
+    s3Bucket: env.S3_BUCKET || 'multiwa-media',
+    s3Region: env.S3_REGION || 'us-east-1',
+    s3AccessKey: env.S3_ACCESS_KEY,
+    s3SecretKey: env.S3_SECRET_KEY,
+  };
+}
 
 @Injectable()
 export class SettingsService {
@@ -55,60 +60,39 @@ export class SettingsService {
   }
 
   /**
-   * Get storage configuration (merged: DB overrides env vars)
+   * Get storage configuration (merged: DB overrides env vars, field by field)
    */
   async getStorageConfig(): Promise<StorageConfig> {
-    const dbConfig = await this.get<any>('storage');
-
-    // Default: check env vars
-    const envConfig: StorageConfig = {
-      // What uploads use (uploads.module.ts): S3_ENDPOINT may be set for call recordings alone.
-      type: process.env.STORAGE_TYPE === 's3' ? 's3' : 'local',
-      s3Endpoint: process.env.S3_ENDPOINT,
-      s3Bucket: process.env.S3_BUCKET,
-      s3Region: process.env.S3_REGION || 'us-east-1',
-      s3AccessKey: process.env.S3_ACCESS_KEY,
-      s3SecretKey: process.env.S3_SECRET_KEY,
-    };
-
-    if (!dbConfig) return envConfig;
-
-    // Decrypt sensitive fields
-    const config: StorageConfig = {
-      type: dbConfig.type || envConfig.type,
-      s3Endpoint: dbConfig.s3Endpoint || envConfig.s3Endpoint,
-      s3Bucket: dbConfig.s3Bucket || envConfig.s3Bucket,
-      s3Region: dbConfig.s3Region || envConfig.s3Region,
-      s3ForcePathStyle: dbConfig.s3ForcePathStyle ?? true,
-    };
-
-    if (dbConfig.s3AccessKeyEnc) {
-      config.s3AccessKey = decrypt(dbConfig.s3AccessKeyEnc);
-    } else {
-      config.s3AccessKey = envConfig.s3AccessKey;
-    }
-
-    if (dbConfig.s3SecretKeyEnc) {
-      config.s3SecretKey = decrypt(dbConfig.s3SecretKeyEnc);
-    } else {
-      config.s3SecretKey = envConfig.s3SecretKey;
-    }
-
-    return config;
+    return storageConfig(await this.get('storage'));
   }
 
   /**
-   * Get storage config with secrets masked for frontend display
+   * The saved storage config (or the environment's) with secrets masked, for the form; the storage in effect since this
+   * API started, as the stores use it (the worker reads the same at its start); and whether the saved config waits for
+   * a restart.
    */
-  async getStorageConfigMasked(): Promise<StorageConfig & { source: 'env' | 'database' }> {
-    const config = await this.getStorageConfig();
-    const dbConfig = await this.get<any>('storage');
+  async getStorageConfigMasked() {
+    const saved = await this.get<unknown>('storage');
+    const config = storageConfig(saved);
+    const inEffect = storageInEffect();
+    const now = storageIn(inEffect.vars);
 
     return {
       ...config,
       s3AccessKey: config.s3AccessKey ? this.mask(config.s3AccessKey) : undefined,
       s3SecretKey: config.s3SecretKey ? this.mask(config.s3SecretKey) : undefined,
-      source: dbConfig ? 'database' : 'env',
+      source: saved ? 'database' : 'env',
+      inEffect: {
+        source: inEffect.source,
+        // Why the saved config is not in effect: it could not be used at the start (the log says it too).
+        problem: inEffect.problem,
+        type: now.type,
+        s3Endpoint: now.type === 's3' ? now.s3Endpoint : undefined,
+        s3Bucket: now.type === 's3' ? now.s3Bucket : undefined,
+        s3Region: now.type === 's3' ? now.s3Region : undefined,
+      },
+      // A restart would put another storage in effect: the saved config's, or the environment's when it cannot be used.
+      restartNeeded: JSON.stringify(storageIn(resolveStorage(saved).vars)) !== JSON.stringify(now),
     };
   }
 
@@ -124,7 +108,6 @@ export class SettingsService {
       s3Endpoint: config.s3Endpoint,
       s3Bucket: config.s3Bucket,
       s3Region: config.s3Region,
-      s3ForcePathStyle: config.s3ForcePathStyle ?? true,
     };
 
     // Encrypt sensitive fields, or preserve existing encrypted values
@@ -139,6 +122,10 @@ export class SettingsService {
     } else if (existing.s3SecretKeyEnc) {
       dataToStore.s3SecretKeyEnc = existing.s3SecretKeyEnc;
     }
+
+    // Refused now, not at the next start, where it would leave the environment's storage in effect.
+    const { problem } = resolveStorage(dataToStore);
+    if (problem) throw new BadRequestException(`Storage config not saved: ${problem}`);
 
     await this.set('storage', dataToStore);
     this.logger.log(`Storage config updated: type=${config.type}`);
@@ -175,7 +162,7 @@ export class SettingsService {
           accessKeyId: testConfig.s3AccessKey,
           secretAccessKey: testConfig.s3SecretKey,
         },
-        forcePathStyle: testConfig.s3ForcePathStyle ?? true,
+        forcePathStyle: true, // as every store addresses the bucket: <endpoint>/<bucket>/<key>
       });
 
       // Test 1: List buckets (validates credentials)

@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   DEFAULT_ACTIVE_WINDOW, activeMinutesBetween, formatDuration, formatLocal, parseActiveWindow,
-  quietAlarmText, quietRecoveredText, windowLabel,
+  quietAlarmText, quietRecoveredText, windowLabel, inTimeZone,
 } from './quiet-profile';
 
 const W = DEFAULT_ACTIVE_WINDOW; // 07:00-22:00 Asia/Jakarta (UTC+7, no DST)
@@ -68,7 +68,13 @@ describe('parseActiveWindow', () => {
   });
 
   it('labels a window for the log', () => {
-    expect(windowLabel(W)).toBe('07:00-22:00 Asia/Jakarta');
+    expect(windowLabel(W)).toBe('07:00-22:00');
+  });
+
+  it("moves the window to the organization's time zone, and keeps the configured one for a zone this Node does not know", () => {
+    expect(inTimeZone(W, 'America/New_York')).toEqual({ ...W, timeZone: 'America/New_York' });
+    expect(inTimeZone(W, 'Mars/Base')).toEqual(W);
+    expect(inTimeZone(W, undefined)).toEqual(W);
   });
 });
 

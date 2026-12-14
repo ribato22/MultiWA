@@ -1,6 +1,6 @@
 // apps/worker/src/main.ts
 import 'reflect-metadata'; // MUST be first — required for NestJS DI decorator metadata
-import { reportFinalFailure } from './instrument'; // Sentry next, before the rest is loaded
+import { isFinalFailure, reportFinalFailure } from './instrument'; // Sentry next, before the rest is loaded
 import { Worker, Queue } from 'bullmq';
 import Redis from 'ioredis';
 import http from 'node:http';
@@ -9,11 +9,13 @@ import pino from 'pino';
 import { createPrismaClient } from '@multiwa/database';
 import {
   installBrowserRejectionGuard,
+  loadStorageSettings,
   logAsJson,
   logLevel,
   useAppLogger,
   SEND_GATE_REJECTIONS,
   sendGateRejections,
+  inboundNotSaved,
   OUTBOUND_SEND_MAX_ATTEMPTS,
 } from '@multiwa/engine-runtime';
 import { NestFactory } from '@nestjs/core';
@@ -24,7 +26,7 @@ import { EngineManagerService } from './engine/engine-manager.service';
 import { WorkerMessagesService } from './engine/messages.service';
 import { EngineCommandProcessor } from './engine/engine-command-processor';
 import { countSends, messagesFailedTotal, messagesSentTotal } from './engine/send-metrics';
-import { WebhookProcessor, webhookDeliveriesTotal } from './processors/webhook.processor';
+import { WebhookProcessor, webhookDeliveriesTotal, webhookEventsDroppedTotal } from './processors/webhook.processor';
 import { ScheduledProcessor } from './processors/scheduled.processor';
 import { QUEUES } from './queues';
 
@@ -87,6 +89,7 @@ const metricsRegistry = new Registry();
 metricsRegistry.setDefaultLabels({ app: 'multiwa-worker' });
 collectDefaultMetrics({ register: metricsRegistry });
 metricsRegistry.registerMetric(webhookDeliveriesTotal);
+metricsRegistry.registerMetric(webhookEventsDroppedTotal);
 metricsRegistry.registerMetric(messagesSentTotal);
 metricsRegistry.registerMetric(messagesFailedTotal);
 // The send gate runs here when the worker hosts the engine (ENGINE_HOST=worker); the API counts it otherwise.
@@ -98,6 +101,13 @@ const sendGateRejectionsTotal = new Counter({
 });
 for (const reason of SEND_GATE_REJECTIONS) sendGateRejectionsTotal.inc({ reason }, 0);
 sendGateRejections.on('rejected', (reason: string) => sendGateRejectionsTotal.inc({ reason }));
+// The inbound queue runs here too when the worker hosts the engines.
+const inboundNotSavedTotal = new Counter({
+  name: 'multiwa_inbound_not_saved_total',
+  help: 'Incoming messages not saved after the last try from their copy in the inbound queue',
+  registers: [metricsRegistry],
+});
+inboundNotSaved.on('notSaved', () => inboundNotSavedTotal.inc());
 
 // Lightweight Queue handles used only to read job counts on scrape (share the
 // worker's Redis connection; getJobCounts is read-only).
@@ -159,6 +169,7 @@ webhookWorker.on('failed', (job, err) => {
     { jobId: job?.id, attempt: job?.attemptsMade, queue: 'webhooks', error: err.message },
     'Webhook delivery failed',
   );
+  if (isFinalFailure(job)) webhookEventsDroppedTotal.inc();
   reportFinalFailure('webhooks', job, err);
 });
 
@@ -241,6 +252,9 @@ const start = async () => {
   // provides the engine runtime (RealtimeEmitter, send gate, and — as they
   // relocate — EngineManager/RuleEngine/Messages/etc.). Inert when ENGINE_HOST=api.
   if (process.env.ENGINE_HOST === 'worker') {
+    // The media storage the engines keep customers' files in: Settings → Storage, read once as the api does. Not
+    // otherwise: nothing else here touches the storage.
+    await loadStorageSettings();
     nestApp = await NestFactory.createApplicationContext(WorkerEngineModule);
     await nestApp.init();
     logger.info('🧩 Worker engine Nest context initialized (ENGINE_HOST=worker)');

@@ -24,7 +24,9 @@
 #   multiwa_calls_recording_uploads_total{result}     counter
 #   multiwa_calls_recorder_failures_total{stage}      counter
 #   multiwa_send_gate_rejections_total{reason}        counter (api, or the worker with ENGINE_HOST=worker)
+#   multiwa_inbound_not_saved_total                   counter (api, or the worker with ENGINE_HOST=worker)
 #   multiwa_webhook_deliveries_total{outcome}         counter (worker)
+#   multiwa_webhook_events_dropped_total              counter (worker)
 #   multiwa_disk_available_bytes{dir}                 gauge (api)
 #   multiwa_disk_size_bytes{dir}                      gauge (api)
 #   multiwa_dependency_up{dependency}                 gauge (api: postgres, redis)
@@ -107,7 +109,7 @@ groups:
         labels: { severity: critical }
         annotations:
           summary: "Nothing takes the {{ $labels.queue }} queue"
-          description: "At least {{ $value }} jobs have waited in {{ $labels.queue }} for 15 minutes, and none ran. Restart the process that runs the queue: the worker, or for outbound-send with ENGINE_HOST=api, the api."
+          description: "At least {{ $value }} jobs have waited in {{ $labels.queue }} for 15 minutes, and none ran. Restart the process that runs the queue: the worker, or for outbound-send and inbound with ENGINE_HOST=api, the api."
 
   - name: multiwa-whatsapp
     rules:
@@ -172,7 +174,7 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "Sends are refused: {{ $labels.reason }}"
-          description: "The send gate refused {{ $value | humanize }} sends in 15 minutes. DAILY_LIMIT_REACHED (replies too) and COLD_DAILY_LIMIT_REACHED (sends to contacts outside the service window) last until the counters reset at 00:00 WIB. COLD_CIRCUIT_OPEN pauses those sends while their delivery fails."
+          description: "The send gate refused {{ $value | humanize }} sends in 15 minutes. DAILY_LIMIT_REACHED (replies too) and COLD_DAILY_LIMIT_REACHED (sends to contacts outside the service window) last until the counters reset at midnight in the organization's time zone. COLD_CIRCUIT_OPEN pauses those sends while their delivery fails."
 
       - alert: WhatsAppSendTimeouts
         expr: sum(increase(multiwa_send_gate_rejections_total{reason="SEND_TIMEOUT"}[15m])) > 2
@@ -180,6 +182,15 @@ groups:
         annotations:
           summary: "The WhatsApp engine does not finish its sends"
           description: "{{ $value | humanize }} sends ran past SEND_TIMEOUT_MS in 15 minutes and were failed with 504, though each may still go out. A WhatsApp Web page that is stuck or out of memory does this: read the api logs."
+
+      # An incoming message the database refused is saved again from its copy in the inbound queue: 10 tries over about
+      # 43 minutes. One still not saved after them is not in the inbox, and nobody answers it.
+      - alert: WhatsAppIncomingNotSaved
+        expr: sum(increase(multiwa_inbound_not_saved_total[1h])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "Incoming WhatsApp messages were not saved"
+          description: "In the last hour, incoming messages were not saved after 10 tries, so the inbox lacks them. The log of the process that runs the engines names each one ('was not saved after 10 tries') with the database's error. Their copies stay among the inbound queue's failed jobs for 7 days."
 
   - name: multiwa-http-slo
     rules:
@@ -275,3 +286,11 @@ groups:
         annotations:
           summary: "Webhook deliveries are failing"
           description: "Over 20% of webhook delivery attempts failed in 10 minutes (value: {{ $value | humanizePercentage }}). Each is tried again (WEBHOOK_RETRY_ATTEMPTS, default 10, over about 8.5 hours), then dropped. Webhooks → Deliveries in the dashboard shows what its URL answered, and sends a delivery again."
+
+      # The end of the retries above: an event whose last attempt failed is not tried again, and its URL never got it.
+      - alert: WebhookEventsDropped
+        expr: sum(increase(multiwa_webhook_events_dropped_total[1h])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "Webhook events were dropped"
+          description: "In the last hour, webhook events were given up on after their last attempt (WEBHOOK_RETRY_ATTEMPTS, default 10, over about 8.5 hours), so their URL never got them. Webhooks → Deliveries in the dashboard shows what the URL answered, and sends a delivery again."

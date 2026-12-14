@@ -6,11 +6,16 @@ import { tmpdir } from 'os';
 import { basename, join } from 'path';
 import { Readable } from 'stream';
 import { Logger } from '@nestjs/common';
+
+const settings = vi.hoisted(() => ({ findUnique: vi.fn().mockResolvedValue(null) }));
+vi.mock('@multiwa/database', () => ({ prisma: { systemSettings: { findUnique: settings.findUnique } } }));
+
 import {
   LocalInboundMediaStore,
   S3InboundMediaStore,
   inboundMediaStore,
   inboundMediaStoreFrom,
+  loadStorageSettings,
   removeInboundMedia,
   resetInboundMediaStore,
 } from '@multiwa/engine-runtime';
@@ -213,6 +218,19 @@ describe('the store the settings name', () => {
     expect(logged).toHaveBeenCalledTimes(1);
     await inboundMediaStore(env, 600_000);
     expect(logged).toHaveBeenCalledTimes(2);
+  });
+
+  it('is the storage in effect: Settings → Storage, saved over the environment', async () => {
+    vi.stubEnv('STORAGE_TYPE', 's3'); // with no endpoint nor keys: the environment alone names no store
+    vi.stubEnv('STORAGE_PATH', dir);
+    settings.findUnique.mockResolvedValueOnce({ key: 'storage', value: { type: 'local' } });
+    await loadStorageSettings();
+    try {
+      expect(await inboundMediaStore()).toBeInstanceOf(LocalInboundMediaStore);
+    } finally {
+      await loadStorageSettings(); // none saved: the environment's again
+      vi.unstubAllEnvs();
+    }
   });
 
   it('a check that throws counts as failed', async () => {

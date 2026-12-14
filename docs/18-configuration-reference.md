@@ -48,15 +48,15 @@ Under Docker Compose, the API and the worker read every variable in the `.env` n
 | `OPENAI_MAX_TOKENS` | ❌ | `2000` | The longest answer a caller of `POST /ai/complete` may ask for, in tokens |
 | `SMTP_HOST` | for email | - | The mail server for password reset and notification emails, with `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM` ([Email](#email-smtp)) |
 | `WORKER_HEALTH_PORT` | ❌ | `3002` | The worker's health check and metrics port |
-| `QUIET_ALARM_ACTIVE_HOURS` | ❌ | `07:00-22:00` | Daily window in which a connected profile's silence counts toward its quiet-profile alarm |
-| `QUIET_ALARM_TIMEZONE` | ❌ | `Asia/Jakarta` | Time zone of that window |
+| `QUIET_ALARM_ACTIVE_HOURS` | ❌ | `07:00-22:00` | Daily window, in the time zone of the profile's organization, in which a connected profile's silence counts toward its quiet-profile alarm |
+| `QUIET_ALARM_TIMEZONE` | ❌ | `Asia/Jakarta` | Time zone of the call audio server's alert, and of the window for an organization zone this server does not know |
 | `CALL_RING_TIMEOUT_MS` | ❌ | `90000` | A call still ringing after this long is closed as `unknown` |
 | `CALL_LOG_GRACE_MS` | ❌ | `60000` | How long a call that stopped ringing as `unknown` waits for WhatsApp's call log before the team is told about an unanswered call |
 | `CALLS_MEDIA_ENABLED` | ❌ | `false` | Answering calls in the dashboard: the media server's switch |
 | `CALLS_MEDIA_ANNOUNCED_ADDRESS` | with `CALLS_MEDIA_ENABLED` | - | The address agents' browsers reach the media port on |
 | `CALLS_MAX_TALK_MINUTES` | ❌ | `120` | A call answered in the dashboard is hung up after this long |
 | `CALLS_MAX_VIDEO_CALLS` | ❌ | `2` | How many calls the server answers with video at once; past it, and with `0`, video calls are answered as voice |
-| `CALL_RECORDINGS_STORAGE` | ❌ | `STORAGE_TYPE`, else `local` | Where call recordings go: `local` or `s3` |
+| `CALL_RECORDINGS_STORAGE` | ❌ | The media storage's type | Where call recordings go: `local` or `s3` |
 | `CALL_RECORDINGS_PATH` | for local recordings | - (Docker: `/data/call-recordings`) | The directory of local call recordings |
 | `CALL_RECORDINGS_TMP` | for recording | - (Docker: `/data/call-recordings-tmp`) | The directory of recordings in progress |
 
@@ -656,25 +656,28 @@ Set it on profiles that normally receive messages throughout the active hours: a
 profile that is quiet for long stretches will raise and recover regularly.
 
 Silence is counted only inside a daily active window, so a quiet night does not
-raise an alarm. Two variables set that window.
+raise an alarm. The window is in the time zone of the profile's organization
+(**Settings → Organization**), as are the times written in the alarm message.
 
 ### `QUIET_ALARM_ACTIVE_HOURS`
 **Optional** | `HH:MM-HH:MM` | Default: `07:00-22:00`
 
-Daily window in which a connected profile's silence counts, in the time zone
-below. The start is included, the end is not, the window cannot cross midnight
-and it must last at least an hour. An invalid value falls back to the default.
+Daily window in which a connected profile's silence counts, in the time zone of
+the profile's organization. The start is included, the end is not, the window
+cannot cross midnight and it must last at least an hour. An invalid value falls
+back to the default.
 
 ### `QUIET_ALARM_TIMEZONE`
 **Optional** | IANA time zone | Default: `Asia/Jakarta`
 
-Time zone of that window, also used for the times written in the alarm message.
-An unknown zone falls back to the default.
+Time zone of the times in the alert sent when the call audio server stops, one
+text for every organization. The quiet-profile alarm uses it only for an
+organization whose zone this server does not know. An unknown zone falls back to
+the default.
 
 ```env
-# Count silence from 08:00 to 20:00 Jakarta time
+# Count silence from 08:00 to 20:00 in each organization's time zone
 QUIET_ALARM_ACTIVE_HOURS=08:00-20:00
-QUIET_ALARM_TIMEZONE=Asia/Jakarta
 ```
 
 ---
@@ -778,7 +781,7 @@ The same nightly job deletes the recordings older than each profile's retention 
 > ⚠️ **One recordings location per MultiWA database**: never point two installations, or a restored copy, at the same bucket and prefix or the same directory — each night each would delete the other's files.
 
 ### `CALL_RECORDINGS_STORAGE`
-**Optional** | `local` / `s3` | Default: `STORAGE_TYPE`, else `local`
+**Optional** | `local` / `s3` | Default: the media storage's type ([Media storage](#media-storage))
 
 Where recordings go. Media can stay local while recordings go to a bucket, or the other way round. Changing it leaves the recordings already stored behind: this server can neither play nor delete them until it uses that storage again (retention skips them, and the log says how many).
 
@@ -792,9 +795,9 @@ A directory of their own, on a persistent volume.
 - Unset or refused, recording cannot be turned on. `GET /calls/media/status` says why, in `server.recordings.problem`.
 
 ### `CALL_RECORDINGS_BUCKET`
-**Optional** | Bucket name | Default: `S3_BUCKET`
+**Optional** | Bucket name | Default: the media bucket
 
-- S3 recordings need `S3_ENDPOINT`, `S3_ACCESS_KEY` and `S3_SECRET_KEY`, and use `S3_REGION` (default `us-east-1`).
+- S3 recordings use the media storage's S3 settings: `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` and `S3_REGION` (default `us-east-1`), or those saved in Settings → Storage ([Media storage](#media-storage)).
 - A private bucket of their own is strongly advised. Objects are written without an ACL, so they are as private as the bucket.
 - The check fetches a probe without credentials at `S3_ENDPOINT`, and at `S3_PUBLIC_URL` when it is set (a loopback `S3_PUBLIC_URL`, such as `http://localhost:9000`, is the same server and is not fetched twice). A refusal (`400`, `401`, `403` or `404`) or a page that is not the probe (a login page) passes, the probe's own bytes are `storage_not_private`, and any other answer, or none within 5 seconds, is `storage_check_failed`.
 - The check sees only those addresses. Turn off every other public way to the recordings bucket: a public bucket URL (Cloudflare R2's `r2.dev`, a custom domain) or a CDN that reads the bucket on its own credentials.
@@ -975,13 +978,20 @@ Uploaded media goes to `STORAGE_PATH` (`STORAGE_TYPE=local`, the default; `/data
 | `S3_REGION` | `us-east-1` | |
 | `S3_PUBLIC_URL` | `S3_ENDPOINT` | The address in media links, when browsers reach the bucket elsewhere |
 
-With `STORAGE_TYPE=s3` and the endpoint or a key missing, the API stops at start and names the setting.
+With `STORAGE_TYPE=s3` and the endpoint or a key missing, the API stops at start and names the setting. Every store addresses the bucket path-style: `<endpoint>/<bucket>/<key>`.
+
+The server's owner can set the storage in the dashboard's Settings → Storage instead. What is saved there wins, field by field, over `STORAGE_TYPE`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY` and `S3_SECRET_KEY`, and these variables fill in the rest. `STORAGE_PATH` and `S3_PUBLIC_URL` come from the environment only.
+
+- The API reads the saved storage once, at start. A change saved later applies when the API and the worker restart. Until then the tab says "Saved. Restart the api and worker to apply."
+- Saving moves no files. Those stored before stay in the old storage, and the server reads files only from the storage in use, so links to them may stop working.
+- A saved storage the API cannot use at start is skipped: S3 without an endpoint, a bucket or a key, or keys that cannot be decrypted with this `ENCRYPTION_KEY`. The environment's storage is used instead, the log says why, and so does the tab. Saving such a storage is refused (`400`).
+- The keys are stored encrypted with `ENCRYPTION_KEY`. A worker that hosts the engines (`ENGINE_HOST=worker`) reads the saved storage too, so it needs the API's key. The key the API image generates stays in the API's volume: set `ENCRYPTION_KEY` in `.env`, which the compose files give to both. Without it, the worker logs why and uses the environment's storage.
 
 Files your customers send go to the same storage, under `inbound/<profileId>/`. Uploads are public there: WhatsApp fetches the media of a send by its link, so the API serves upload links without a login and puts S3 uploads public-read. A customer's file is not. The API serves none of `inbound/` without a login, and its S3 objects carry no ACL. Each one is read at `GET /messages/media/:profileId/:file`, the URL in its message's `content.url`, by a login or an API key of the profile's organization.
 
 Before it keeps one in a bucket, the server stores a probe there and fetches it without credentials, at `S3_ENDPOINT` and at `S3_PUBLIC_URL`. A bucket that serves the probe to anyone, for example a MinIO bucket with an anonymous download policy, is not used. The same happens when the check cannot tell. Incoming files then stay in the database, up to 5 MB each, and the log says why. To fix it, give `inbound/` no anonymous access, or use another bucket for uploads.
 
-Deleting a message or a chat deletes its files. The files of a deleted profile, workspace or organization are deleted by a daily sweep at 04:30 (server time). With `ENGINE_HOST=worker` the worker keeps the files, so give it the same storage: the same `STORAGE_*` settings and, for `local`, the same volume. The compose files do both. `scripts/backup.sh` backs up the api's `/data`, where the compose files put `STORAGE_PATH`.
+Deleting a message or a chat deletes its files. The files of a deleted profile, workspace or organization are deleted by a daily sweep at 04:30 (server time). With `ENGINE_HOST=worker` the worker keeps the files, so give it the same storage: the same `STORAGE_*` and `S3_*` settings and, for `local`, the same volume. The compose files do both. What is saved in Settings → Storage applies to both. `scripts/backup.sh` backs up the api's `/data`, where the compose files put `STORAGE_PATH`.
 
 ### Email (SMTP)
 

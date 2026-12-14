@@ -5,6 +5,7 @@ import { Injectable, UnauthorizedException, ConflictException, BadRequestExcepti
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { prisma } from '@multiwa/database';
+import { isTimeZone } from 'class-validator';
 import { LoginDto, RegisterDto, TokenResponseDto } from './dto';
 import { TwoFactorService } from './two-factor.service';
 import { SessionsService } from './sessions.service';
@@ -97,11 +98,13 @@ export class AuthService {
         throw new ConflictException('Email already registered');
       }
 
-      // Create organization and user
+      // Create organization and user. The time zone is the browser's: one this server does not know (a browser can
+      // answer "Etc/Unknown") leaves the default rather than refuse the sign-up; Settings changes it.
       const organization = await tx.organization.create({
         data: {
           name: dto.organizationName,
           slug: this.generateSlug(dto.organizationName),
+          timezone: isTimeZone(dto.timezone) ? dto.timezone : undefined,
         },
       });
 

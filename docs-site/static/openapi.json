@@ -3591,7 +3591,7 @@
             }
           },
           "429": {
-            "description": "Per-profile daily send limit reached. Retry after the limit resets (00:00 WIB).",
+            "description": "Per-profile daily send limit reached. Retry after the limit resets, at midnight in the organization's time zone.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3689,7 +3689,7 @@
             }
           },
           "429": {
-            "description": "Per-profile daily send limit reached. Retry after the limit resets (00:00 WIB).",
+            "description": "Per-profile daily send limit reached. Retry after the limit resets, at midnight in the organization's time zone.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3787,7 +3787,7 @@
             }
           },
           "429": {
-            "description": "Per-profile daily send limit reached. Retry after the limit resets (00:00 WIB).",
+            "description": "Per-profile daily send limit reached. Retry after the limit resets, at midnight in the organization's time zone.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3885,7 +3885,7 @@
             }
           },
           "429": {
-            "description": "Per-profile daily send limit reached. Retry after the limit resets (00:00 WIB).",
+            "description": "Per-profile daily send limit reached. Retry after the limit resets, at midnight in the organization's time zone.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3983,7 +3983,7 @@
             }
           },
           "429": {
-            "description": "Per-profile daily send limit reached. Retry after the limit resets (00:00 WIB).",
+            "description": "Per-profile daily send limit reached. Retry after the limit resets, at midnight in the organization's time zone.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4081,7 +4081,7 @@
             }
           },
           "429": {
-            "description": "Per-profile daily send limit reached. Retry after the limit resets (00:00 WIB).",
+            "description": "Per-profile daily send limit reached. Retry after the limit resets, at midnight in the organization's time zone.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4179,7 +4179,7 @@
             }
           },
           "429": {
-            "description": "Per-profile daily send limit reached. Retry after the limit resets (00:00 WIB).",
+            "description": "Per-profile daily send limit reached. Retry after the limit resets, at midnight in the organization's time zone.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4277,7 +4277,7 @@
             }
           },
           "429": {
-            "description": "Per-profile daily send limit reached. Retry after the limit resets (00:00 WIB).",
+            "description": "Per-profile daily send limit reached. Retry after the limit resets, at midnight in the organization's time zone.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4375,7 +4375,7 @@
             }
           },
           "429": {
-            "description": "Per-profile daily send limit reached. Retry after the limit resets (00:00 WIB).",
+            "description": "Per-profile daily send limit reached. Retry after the limit resets, at midnight in the organization's time zone.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4473,7 +4473,7 @@
             }
           },
           "429": {
-            "description": "Per-profile daily send limit reached. Retry after the limit resets (00:00 WIB).",
+            "description": "Per-profile daily send limit reached. Retry after the limit resets, at midnight in the organization's time zone.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4571,7 +4571,7 @@
             }
           },
           "429": {
-            "description": "Per-profile daily send limit reached. Retry after the limit resets (00:00 WIB).",
+            "description": "Per-profile daily send limit reached. Retry after the limit resets, at midnight in the organization's time zone.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13169,7 +13169,7 @@
             }
           },
           "429": {
-            "description": "Per-profile daily send limit reached. Retry after the limit resets (00:00 WIB).",
+            "description": "Per-profile daily send limit reached. Retry after the limit resets, at midnight in the organization's time zone.",
             "content": {
               "application/json": {
                 "schema": {
@@ -16859,7 +16859,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Storage configuration"
+            "description": "The saved configuration, else the environment's; `inEffect`: the storage in use since the API started, and why the saved one is not when it could not be used; `restartNeeded`: a restart would put another storage in effect"
           },
           "401": {
             "description": "Missing or invalid JWT / API key.",
@@ -16894,12 +16894,13 @@
             "bearer": []
           }
         ],
-        "summary": "Get storage configuration (secrets masked)",
+        "summary": "Get storage configuration (secrets masked), and the storage in effect",
         "tags": [
           "Settings"
         ]
       },
       "put": {
+        "description": "The api and the worker use it from their next start; files already stored are not moved. A configuration they could not use (S3 without an endpoint, a bucket or keys) is refused with 400.",
         "operationId": "SettingsController_updateStorageConfig",
         "parameters": [],
         "requestBody": {
@@ -18123,7 +18124,7 @@
             }
           },
           "429": {
-            "description": "Per-profile daily send limit reached. Retry after the limit resets (00:00 WIB).",
+            "description": "Per-profile daily send limit reached. Retry after the limit resets, at midnight in the organization's time zone.",
             "content": {
               "application/json": {
                 "schema": {
@@ -18465,6 +18466,11 @@
           "organizationName": {
             "type": "string",
             "example": "My Company"
+          },
+          "timezone": {
+            "type": "string",
+            "example": "Asia/Jakarta",
+            "description": "The new organization's IANA time zone, the browser's. One this server does not know leaves Asia/Jakarta."
           }
         },
         "required": [
@@ -18845,6 +18851,11 @@
           },
           "settings": {
             "type": "object"
+          },
+          "timezone": {
+            "type": "string",
+            "example": "Asia/Jakarta",
+            "description": "The organization's IANA time zone. Its profiles' daily limits reset at its midnight, and its automation hours and days, the quiet-profile alarm's hours and the dashboard's \"today\" follow it."
           }
         }
       },
@@ -21728,9 +21739,6 @@
           },
           "s3SecretKey": {
             "type": "string"
-          },
-          "s3ForcePathStyle": {
-            "type": "boolean"
           }
         },
         "required": [

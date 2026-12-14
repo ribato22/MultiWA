@@ -31,6 +31,7 @@ vi.mock('../profiles/engine-manager.service', () => ({
 }));
 
 import { prisma } from '@multiwa/database';
+import { classifyColdSend } from '@multiwa/engine-runtime';
 import { AppEvents } from '@multiwa/core';
 import { MessagesService } from './messages.service';
 import { ScheduledMessageCron } from './scheduled-message.cron';
@@ -141,6 +142,30 @@ describe('MessagesService: send through a disconnected profile (API-hosted synch
 
     expect(outboundQueue.add).not.toHaveBeenCalled();
     expect(realtime.emitOutgoingMessage).toHaveBeenCalledExactlyOnceWith('p1', failed);
+  });
+
+  it("ramps a cold send's warm-up by the days of the profile's organization before queueing it", async () => {
+    vi.stubEnv('DURABLE_SEND', 'true');
+    vi.useFakeTimers({ now: new Date('2026-12-01T05:00:00Z'), toFake: ['Date'] }); // 1 Dec: 00:00 in New York, 12:00 in Jakarta
+    try {
+      vi.mocked(classifyColdSend).mockResolvedValueOnce(true);
+      vi.mocked(prisma.profile.findUnique).mockResolvedValue({
+        id: 'p1', dailyMessageLimit: 100, coldMessageCount: 20, dailyResetAt: new Date('2026-12-02T05:00:00Z'),
+        warmupEnabled: true, warmupStartPerDay: 20, warmupRampDays: 5, warmupStartedAt: new Date('2026-12-01T03:00:00Z'),
+        workspace: { organization: { timezone: 'America/New_York' } },
+      } as any);
+      const { svc, outboundQueue } = makeService();
+
+      // Day 1 of the ramp in New York, where it started on 30 November: a cap of 40. In Jakarta it is still day 0, 20.
+      await expect(svc.sendText(DTO as any)).resolves.toMatchObject({ status: 'queued' });
+      expect(outboundQueue.add).toHaveBeenCalledTimes(1);
+      expect(prisma.profile.findUnique).toHaveBeenCalledWith({
+        where: { id: 'p1' },
+        include: { workspace: { select: { organization: { select: { timezone: true } } } } },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
