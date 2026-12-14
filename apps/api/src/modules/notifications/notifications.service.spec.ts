@@ -59,8 +59,9 @@ describe('NotificationsService.createForOrg', () => {
   });
 });
 
-// A notification goes out by email and push too, where they are configured and the user has not turned them off. Neither
-// holds the notification up, and neither failing loses it.
+// A notification goes out by email and push too, where they are configured: by email to a user who turned email on
+// (Settings shows it off until then), by push unless the user turned push off. Neither holds the notification up, and
+// neither failing loses it.
 describe('NotificationsService.create, by email and push', () => {
   const email = { enabled: true, send: vi.fn() };
   const push = { enabled: true, sendPush: vi.fn() };
@@ -71,12 +72,20 @@ describe('NotificationsService.create, by email and push', () => {
 
   beforeEach(() => {
     db.notification.create.mockReset().mockResolvedValue({ id: 'n1' });
-    db.user.findUnique.mockReset().mockResolvedValue({ email: 'agent@example.com', preferences: {} });
+    db.user.findUnique.mockReset().mockResolvedValue({ email: 'agent@example.com', preferences: { emailNotifications: true } });
     email.send.mockReset().mockResolvedValue(undefined);
     push.sendPush.mockReset().mockResolvedValue(undefined);
   });
 
-  it('emails and pushes it to a user who has not turned them off', async () => {
+  it('does not email a user who never turned email on, as Settings shows, and still pushes', async () => {
+    db.user.findUnique.mockResolvedValue({ email: 'agent@example.com', preferences: {} });
+    await service.create(assigned);
+    await settle();
+    expect(email.send).not.toHaveBeenCalled();
+    expect(push.sendPush).toHaveBeenCalledTimes(1);
+  });
+
+  it('emails a user who turned email on, and pushes to one who has not turned push off', async () => {
     await expect(service.create(assigned)).resolves.toEqual({ id: 'n1' });
     await settle();
     expect(email.send).toHaveBeenCalledWith({ to: 'agent@example.com', subject: '[MultiWA] A chat was assigned to you', text: 'Ana' });
