@@ -105,6 +105,29 @@ that is not connected answers `409` with `"error": "PROFILE_DISCONNECTED"`. A
 queued send ([Durable Sending](#durable-sending-optional)) answers
 `"status": "queued"` and has no `waMessageId` yet.
 
+### Retrying a send safely
+
+A send with no answer (a timeout, a dropped connection) may still have gone
+out. Give each message an `Idempotency-Key` header of your own, such as a UUID,
+and retry with the same key: within 24 hours, the retry sends nothing and gets
+the first answer, with `Idempotent-Replayed: true`. The same key with a
+different message is refused with `422`, and while the first request still runs
+with `409`. See [Messages](./07-api-specification.md#messages-messages) for the
+details.
+
+```bash
+KEY=$(uuidgen)   # one key per message: a retry sends the same one
+curl -X POST http://localhost:3333/api/v1/messages/text \
+  -H "Content-Type: application/json" \
+  -H "x-api-key: YOUR_KEY" \
+  -H "Idempotency-Key: $KEY" \
+  -d '{
+    "profileId": "profile-123",
+    "to": "628123456789",
+    "text": "Hello from MultiWA!"
+  }'
+```
+
 ---
 
 ## Send Gate (pacing & daily limit)
@@ -144,6 +167,39 @@ cannot take the send back: WhatsApp may still deliver it, so a retry can send it
 twice. The gateway never retries one itself: with `DURABLE_SEND=true` it ends
 `failed` without another attempt, and a broadcast counts it failed even when
 `retryFailed` is on. It counts toward the daily limit only if it does go out later.
+
+A send through the API (`POST /messages/text` and the other single-send routes)
+waits its turn behind the profile's earlier sends for at most **`SEND_WAIT_MAX_MS`**
+(`SEND_TIMEOUT_MS` by default). The gate estimates the wait when the send arrives:
+the pacing still owed since the profile's last send, plus `messageDelayMs` and the
+most `messageDelayJitterMs` can add for each send already waiting. A send that would
+wait longer is refused at once with **HTTP 429**, and its message is stored as
+`failed` with the code `SEND_QUEUE_FULL`:
+
+```json
+{ "error": "SEND_QUEUE_FULL", "message": "The profile's earlier sends would hold this one for about 75 s, longer than the 60 s a send through the API may wait", "retryInMs": 15000 }
+```
+
+Without the bound, a client or a proxy could give up on a held request and send it
+again while the first one still went out. Sends that no request waits for (bulk,
+broadcast, scheduled, automation replies, and every send with `DURABLE_SEND=true`)
+wait their turn however long it takes, and so do OTPs.
+
+Every 429 of the send gate carries a **`Retry-After`** header: the seconds until
+`resetAt` (a daily limit), `retryAt` (the cold circuit) or `retryInMs` (a repeated
+reply, a full queue) has passed.
+
+A send the server stops in the middle of (a restart, a crash) leaves its message
+`pending`. The process that runs the engines (the API, or the worker with
+`ENGINE_HOST=worker`) fails such a message with the code `SEND_INTERRUPTED` when it
+starts and each minute, once the message is 10 minutes old (twice `SEND_TIMEOUT_MS`,
+if that is longer), with `message.failed` and the `message:outgoing` event, as any
+failed send. A message pending for over an hour (one a server left long before, or
+before the release that fails them) is failed the same way with no event, so that
+no webhook speaks of an old send. It is not sent again, since it may already have
+gone out. A send that
+process is still working on is never failed this way, however long it waits for
+its turn, and a queued message (`status: "queued"`) is left to its queue.
 
 ## Durable Sending (optional)
 

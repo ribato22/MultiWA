@@ -246,6 +246,81 @@ describe('SendGateService send timeout', () => {
   });
 });
 
+// A send through the API waits its turn at most maxWaitMs: a client or a proxy that gives up on the request first may
+// send it again while the first still goes out.
+describe('SendGateService wait bound', () => {
+  const PACE = 10_000;
+  let gate: SendGateService;
+  const sent = () => Promise.resolve({ success: true });
+  /** Records how the gate answered a send: 'waiting' until it does. */
+  const track = (run: Promise<unknown>) => {
+    const send = { outcome: 'waiting' as unknown };
+    run.then(
+      () => (send.outcome = 'sent'),
+      (e) => (send.outcome = e),
+    );
+    return send;
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.mocked(prisma.profile.findUnique).mockReset().mockResolvedValue(profileRow({ messageDelayMs: PACE }) as any);
+    vi.mocked(prisma.profile.update).mockReset().mockResolvedValue({} as any);
+    gate = new SendGateService();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("refuses at once a send its profile's earlier sends would hold too long, and lets one with no bound wait", async () => {
+    await gate.executeWithGate('p1', sent, undefined, false, undefined, 15_000); // nothing before it: goes at once
+    const second = track(gate.executeWithGate('p1', sent, undefined, false, undefined, 15_000)); // owes 10 s of pacing
+    await vi.advanceTimersByTimeAsync(0);
+    const refusedSend = vi.fn();
+    let third: { outcome: unknown } | undefined;
+    const reasons = await reported(async () => {
+      third = track(gate.executeWithGate('p1', refusedSend, undefined, false, undefined, 15_000)); // 10 s, then 10 s behind the second
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    const unbounded = track(gate.executeWithGate('p1', () => Promise.reject(new Error('Client not ready')), undefined, false));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(third!.outcome).toBeInstanceOf(HttpException);
+    expect((third!.outcome as HttpException).getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+    expect((third!.outcome as HttpException).getResponse()).toEqual({
+      error: 'SEND_QUEUE_FULL',
+      message: "The profile's earlier sends would hold this one for about 20 s, longer than the 15 s a send through the API may wait",
+      retryInMs: 5_000,
+    });
+    expect(reasons).toEqual(['SEND_QUEUE_FULL']);
+    expect(refusedSend).not.toHaveBeenCalled();
+    expect([second.outcome, unbounded.outcome]).toEqual(['waiting', 'waiting']);
+
+    await vi.advanceTimersByTimeAsync(PACE);
+    expect(second.outcome).toBe('sent');
+    await vi.advanceTimersByTimeAsync(PACE);
+    expect(unbounded.outcome).toEqual(new Error('Client not ready'));
+
+    // Both left the chain, the failed one too: a bounded send owes only the pacing again.
+    const later = track(gate.executeWithGate('p1', sent, undefined, false, undefined, 15_000));
+    await vi.advanceTimersByTimeAsync(PACE);
+    expect(later.outcome).toBe('sent');
+  });
+
+  it('counts the jitter at its most, and the default pace for a profile with none', async () => {
+    vi.mocked(prisma.profile.findUnique).mockResolvedValue(profileRow({ messageDelayMs: PACE, messageDelayJitterMs: PACE }) as any);
+    await gate.executeWithGate('p1', sent, undefined, false);
+    const refused = await gate.executeWithGate('p1', sent, undefined, false, undefined, 15_000).catch((e: HttpException) => e.getResponse());
+    expect(refused).toMatchObject({ error: 'SEND_QUEUE_FULL', retryInMs: 5_000 });
+
+    vi.mocked(prisma.profile.findUnique).mockResolvedValue(profileRow({ messageDelayMs: null }) as any);
+    await gate.executeWithGate('p2', sent, undefined, false);
+    const tooLong = await gate.executeWithGate('p2', sent, undefined, false, undefined, 1_000).catch((e: HttpException) => e.getResponse());
+    expect(tooLong).toMatchObject({ error: 'SEND_QUEUE_FULL', retryInMs: 500 });
+  });
+});
+
 describe('nextMidnightWIB', () => {
   it('returns the next 00:00 Asia/Jakarta as a UTC instant', () => {
     // 2026-06-16T05:00:00Z = 12:00 WIB → next WIB midnight = 2026-06-17T00:00 WIB = 2026-06-16T17:00:00Z

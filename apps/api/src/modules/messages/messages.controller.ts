@@ -5,8 +5,9 @@ import { Controller, Get, Post, Delete, Body, Param, Query, UseGuards, Req, Res,
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiSecurity, ApiQuery, ApiCreatedResponse, ApiOkResponse, ApiProduces } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { FastifyReply } from 'fastify';
+import { SEND_WAIT_MAX_MS } from '@multiwa/engine-runtime';
 import { ApiAuthErrors, ApiValidationError, ApiRateLimited, ApiNotFound } from '../../common/decorators/api-responses';
-import { MessagesService } from './messages.service';
+import { MessagesService, type SendOptions } from './messages.service';
 import { JwtOrApiKeyGuard } from '../auth/guards/jwt-auth.guard';
 import { RequireScope } from '../auth/decorators/require-scope.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -32,6 +33,7 @@ import {
   SendOtpDto,
 } from './dto';
 import { OtpService } from './otp.service';
+import { Idempotent } from './idempotency';
 import { AuditService, AuditAction } from '../audit/audit.service';
 
 // Composite for the send endpoints: operation summary + the queued 201 response +
@@ -43,6 +45,10 @@ const ApiSend = (summary: string, description?: string) =>
     ApiValidationError(),
     ApiRateLimited(),
   );
+
+// A send made here has its caller waiting: it waits at most SEND_WAIT_MAX_MS for the profile's earlier sends, and is
+// answered 429 SEND_QUEUE_FULL rather than held longer. Bulk, broadcast, scheduled and automation sends wait their turn.
+const HTTP_SEND: SendOptions = { maxWaitMs: SEND_WAIT_MAX_MS };
 
 @ApiTags('Messages')
 @Controller('messages')
@@ -70,8 +76,9 @@ export class MessagesController {
   @Roles(...AGENT_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiSend('Send text message', 'Queue a plain-text WhatsApp message.')
+  @Idempotent()
   async sendText(@Body() dto: SendTextDto) {
-    return this.service.sendText(dto);
+    return this.service.sendText(dto, HTTP_SEND);
   }
 
   // Send OTP with delivery-confirmed failover to a secondary channel.
@@ -107,8 +114,9 @@ export class MessagesController {
   @Roles(...AGENT_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiSend('Send image message', 'Queue an image by URL or base64, with an optional caption.')
+  @Idempotent()
   async sendImage(@Body() dto: SendImageDto) {
-    return this.service.sendImage(dto);
+    return this.service.sendImage(dto, HTTP_SEND);
   }
 
   // Send video
@@ -116,8 +124,9 @@ export class MessagesController {
   @Roles(...AGENT_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiSend('Send video message', 'Queue a video by URL or base64, with an optional caption.')
+  @Idempotent()
   async sendVideo(@Body() dto: SendVideoDto) {
-    return this.service.sendVideo(dto);
+    return this.service.sendVideo(dto, HTTP_SEND);
   }
 
   // Send audio/voice note
@@ -125,8 +134,9 @@ export class MessagesController {
   @Roles(...AGENT_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiSend('Send audio/voice note', 'Queue an audio clip; set ptt=true for a push-to-talk voice note.')
+  @Idempotent()
   async sendAudio(@Body() dto: SendAudioDto) {
-    return this.service.sendAudio(dto);
+    return this.service.sendAudio(dto, HTTP_SEND);
   }
 
   // Send document
@@ -134,8 +144,9 @@ export class MessagesController {
   @Roles(...AGENT_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiSend('Send document/file', 'Queue a document (PDF, DOCX, …) by URL or base64.')
+  @Idempotent()
   async sendDocument(@Body() dto: SendDocumentDto) {
-    return this.service.sendDocument(dto);
+    return this.service.sendDocument(dto, HTTP_SEND);
   }
 
   // Send location
@@ -143,8 +154,9 @@ export class MessagesController {
   @Roles(...AGENT_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiSend('Send location', 'Queue a location pin (latitude/longitude, optional name/address).')
+  @Idempotent()
   async sendLocation(@Body() dto: SendLocationDto) {
-    return this.service.sendLocation(dto);
+    return this.service.sendLocation(dto, HTTP_SEND);
   }
 
   // Send contact card
@@ -152,8 +164,9 @@ export class MessagesController {
   @Roles(...AGENT_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiSend('Send contact card (vCard)', 'Queue a contact as a vCard: the first of `contacts`.')
+  @Idempotent()
   async sendContact(@Body() dto: SendContactDto) {
-    return this.service.sendContact(dto);
+    return this.service.sendContact(dto, HTTP_SEND);
   }
 
   // Send reaction
@@ -161,8 +174,9 @@ export class MessagesController {
   @Roles(...AGENT_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiSend('React to a message', 'Add or change an emoji reaction on a message.')
+  @Idempotent()
   async sendReaction(@Body() dto: SendReactionDto) {
-    return this.service.sendReaction(dto);
+    return this.service.sendReaction(dto, HTTP_SEND);
   }
 
   // Reply to message
@@ -170,8 +184,9 @@ export class MessagesController {
   @Roles(...AGENT_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiSend('Reply to a message', 'Send a message that quotes an existing one.')
+  @Idempotent()
   async sendReply(@Body() dto: SendReplyDto) {
-    return this.service.sendReply(dto);
+    return this.service.sendReply(dto, HTTP_SEND);
   }
 
   // Send poll
@@ -179,8 +194,9 @@ export class MessagesController {
   @Roles(...AGENT_ROLES)
   @RequireTenant({ from: 'body', key: 'profileId', resource: 'profile' })
   @ApiSend('Send interactive poll', 'Queue a poll with options and single/multi-select.')
+  @Idempotent()
   async sendPoll(@Body() dto: SendPollDto) {
-    return this.service.sendPoll(dto);
+    return this.service.sendPoll(dto, HTTP_SEND);
   }
 
   // ========== Typing Indicator ==========
