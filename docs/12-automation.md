@@ -108,7 +108,9 @@ POST /api/v1/autoreply/ai-hook
 GET  /api/v1/autoreply/ai-hook/:profileId
 ```
 
-The AI hook answers text messages with the server's OpenAI key ([`OPENAI_API_KEY`](./18-configuration-reference.md#openai_api_key); `GET /ai/status` says whether one is set). A profile sets only its prompt and its model. Without them, the hook uses a default customer-service prompt and `gpt-4o-mini`. The customer's name and the chat's last messages follow the prompt. A `POST` sets the whole hook: a prompt or model left out goes back to the default. `provider` can be left out or be `openai`; there is no other.
+The AI hook answers text messages with the server's OpenAI key ([`OPENAI_API_KEY`](./18-configuration-reference.md#openai_api_key); `GET /ai/status` says whether one is set). A profile sets only its prompt and its model. Without them, the hook uses a default customer-service prompt and `gpt-4o-mini`. The customer's name and the chat's last messages follow the prompt, and so does what the profile's knowledge base says about the message. A `POST` sets the whole hook: a prompt or model left out goes back to the default. `provider` can be left out or be `openai`; there is no other.
+
+The knowledge base is the profile's documents on the dashboard's **AI Knowledge Base** page (in the API, `/ai/knowledge`). For each message, the three chunks of it that best match the message's words go with the prompt, at most 2,000 characters, each with its document's name, and the AI is asked to answer from them. A message that matches nothing goes without them. A flow's AI Reply action works the same way.
 
 ### Quick Replies
 

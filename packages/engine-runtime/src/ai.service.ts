@@ -104,8 +104,8 @@ export class AIService {
   }
 
   /**
-   * Generate auto-reply based on incoming message and context.
-   * Enhanced with RAG: pulls relevant context from knowledge base if profileId is provided.
+   * Generate auto-reply based on incoming message and context. knowledgeContext, the profile's best knowledge-base chunks
+   * for the message (knowledge-search.ts), goes into the system prompt.
    */
   async generateAutoReply(
     incomingMessage: string,
@@ -114,8 +114,7 @@ export class AIService {
       businessName?: string;
       previousMessages?: string[];
       customPrompt?: string;
-      profileId?: string; // If provided, search knowledge base for context
-      knowledgeContext?: string; // Pre-fetched KB context
+      knowledgeContext?: string; // The profile's knowledge-base chunks for the message
       model?: string; // The server's default when unset
     }
   ): Promise<AICompletionResult> {

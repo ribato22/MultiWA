@@ -27,6 +27,7 @@ export * from './engine-type';
 export * from './inbound-message';
 export * from './inbound-queue';
 export * from './bot-reply';
+export * from './knowledge-search';
 export * from './engine-lifecycle';
 export * from './connect-watchdog';
 export * from './call-state';

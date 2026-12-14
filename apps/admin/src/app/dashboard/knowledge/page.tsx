@@ -174,7 +174,7 @@ export default function KnowledgePage() {
           AI Knowledge Base
         </h1>
         <p className="text-muted-foreground mt-1">
-          Upload documents to train context-aware AI responses per profile
+          Documents a profile&apos;s AI replies answer from: each reply gets the parts that best match the message
         </p>
       </div>
 

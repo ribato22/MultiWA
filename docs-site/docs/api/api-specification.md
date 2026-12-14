@@ -570,7 +570,7 @@ Owner and admin only, reads included (they carry the signing secret). A key with
 
 Every role lists and reads the rules and the quick replies. Owners and admins create, change, toggle and delete them, configure the two hooks, and read the hooks' settings (`GET /autoreply/webhook-reply/:profileId` and `GET /autoreply/ai-hook/:profileId`); a profile's own settings leave the hooks out.
 
-A message gets one answer at most: the automation rules first; a message none of them answered goes to the reply webhook, then to the AI hook, and the first reply sent ends it. Neither hook answers in a group or in a chat that has an assignee. The AI hook answers text with the server's `OPENAI_API_KEY`; a profile sets its prompt and model. The bodies, the webhook's request and answer, and the defaults are in [12 - Automation](<../features/automation.md#auto-reply>).
+A message gets one answer at most: the automation rules first; a message none of them answered goes to the reply webhook, then to the AI hook, and the first reply sent ends it. Neither hook answers in a group or in a chat that has an assignee. The AI hook answers text with the server's `OPENAI_API_KEY`; a profile sets its prompt and model, and its knowledge base gives the AI its best matches for the message. The bodies, the webhook's request and answer, and the defaults are in [12 - Automation](<../features/automation.md#auto-reply>).
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|

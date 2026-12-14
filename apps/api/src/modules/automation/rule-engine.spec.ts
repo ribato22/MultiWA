@@ -18,6 +18,7 @@ vi.mock('@multiwa/database', () => ({
     automation: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
     contact: { findFirst: vi.fn(), update: vi.fn() },
     message: { findMany: vi.fn() },
+    knowledgeChunk: { findMany: vi.fn() },
     profile: { findUnique: vi.fn() },
     conversation: { findUnique: vi.fn(), update: vi.fn() },
     user: { findFirst: vi.fn() },
@@ -75,6 +76,7 @@ beforeEach(() => {
   vi.mocked(prisma.conversation.update).mockReset().mockResolvedValue({} as any);
   vi.mocked(prisma.user.findFirst).mockReset().mockResolvedValue({ name: 'Rina' } as any);
   vi.mocked(prisma.message.findMany).mockReset().mockResolvedValue([]);
+  vi.mocked(prisma.knowledgeChunk.findMany).mockReset().mockResolvedValue([]);
   fetchMock.mockReset().mockResolvedValue({ ok: true, status: 200, body: null });
   vi.stubGlobal('fetch', fetchMock);
   vi.mocked(prisma.automation.findUnique).mockReset().mockResolvedValue({ id: 'a1', stats: {} } as any);
@@ -423,6 +425,27 @@ describe('the actions', () => {
 
     ai.generateAutoReply.mockResolvedValueOnce({ success: false, error: 'rate limited' });
     expect(await run({ type: 'ai_reply' })).toEqual({ action: 'ai_reply', success: false, error: 'rate limited' });
+  });
+
+  // The profile's knowledge base: its best chunks for the message go with the prompt, the AI hook's reply too (it runs
+  // this action). Unread, the reply still goes, without them.
+  it("ai_reply gives the AI the profile's best knowledge-base chunks for the message, and answers without them when unread", async () => {
+    ai.isConfigured.mockReturnValue(true);
+    vi.mocked(prisma.contact.findFirst).mockResolvedValue(null);
+    vi.mocked(prisma.knowledgeChunk.findMany).mockResolvedValue([
+      { content: 'Say hello there to our office team.', document: { name: 'Greetings' } },
+      { content: 'Outages are reported by phone.', document: { name: 'Outages' } },
+    ] as any);
+    ai.generateAutoReply.mockResolvedValue({ success: true, content: 'Hello!' });
+    expect(await run({ type: 'ai_reply' })).toMatchObject({ action: 'ai_reply', success: true });
+    expect(prisma.knowledgeChunk.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { document: { profileId: 'p1' } } }));
+    expect(ai.generateAutoReply).toHaveBeenLastCalledWith('hello there', expect.objectContaining({
+      knowledgeContext: '[From: Greetings]\nSay hello there to our office team.',
+    }));
+
+    vi.mocked(prisma.knowledgeChunk.findMany).mockRejectedValueOnce(new Error('Connection terminated'));
+    expect(await run({ type: 'ai_reply' })).toMatchObject({ action: 'ai_reply', success: true });
+    expect(ai.generateAutoReply).toHaveBeenLastCalledWith('hello there', expect.objectContaining({ knowledgeContext: '' }));
   });
 
   it('a delay waits, simulateTyping shows typing first, and a type the rules do not run fails', async () => {
