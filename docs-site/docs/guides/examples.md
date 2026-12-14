@@ -249,8 +249,8 @@ Any other `triggerType`, such as `schedule` or `webhook`, is a `400`: nothing wo
 | `message_type` | `types`, a list of message types, as for the trigger (`value` also takes one or a list) |
 | `is_private`, `not_group` | none. No rule runs in a group, so these always hold |
 | `is_group` | none; `value: false` means a chat that is not a group. No rule runs in a group, so without `value: false` it never holds |
-| `time_range` | `startHour` and `endHour`: from the start hour up to, not including, the end hour, in the server's time zone |
-| `day_of_week` | `days`, with `0` for Sunday, in the server's time zone |
+| `time_range` | `startHour` and `endHour`: from the start hour up to, not including, the end hour, in the organization's time zone |
+| `day_of_week` | `days`, with `0` for Sunday, in the organization's time zone |
 | `contact_tag` | `tags`: the sender's contact has one of them |
 
 Any condition takes `negate: true`: it must then not hold. The Flow Builder saves a condition's **No** output so. A condition of a type the engine does not know fails, negated or not.

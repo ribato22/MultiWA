@@ -100,7 +100,7 @@ Each lane has an independent policy. Only cold lanes are capped/warmed:
 | **AUTHENTICATION** | dedicated OTP budget | priority, tighter timeout | optional | Delivery-confirmed (Phase 2) |
 | **MARKETING** | strictest sub-cap of cold | heaviest | yes | Most ban-prone |
 
-**Counters** are per-lane and reset on the same WIB midnight boundary as today's
+**Counters** are per-lane and reset on the same midnight, in the organization's time zone, as today's
 `dailyMessageCount`:
 - `dailyMessageCount` (existing) = total safety backstop.
 - `coldMessageCount` (new) = cold-lane traffic; the warm-up ramp + `coldDailyLimit`

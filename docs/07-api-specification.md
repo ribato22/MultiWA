@@ -113,7 +113,7 @@ The tables below mirror the `@Controller(...)` decorators in `apps/api/src/`. Us
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `POST` | `/auth/register` | Register an account, with its organization, and receive tokens. Open to the first user of a new server; after that it answers `403` unless [`ALLOW_REGISTRATION`](./18-configuration-reference.md#allow_registration) is `true` |
+| `POST` | `/auth/register` | Register an account, with its organization, and receive tokens. An optional `timezone`, the browser's IANA zone, becomes the organization's; one the server does not know leaves `Asia/Jakarta`. Open to the first user of a new server; after that it answers `403` unless [`ALLOW_REGISTRATION`](./18-configuration-reference.md#allow_registration) is `true` |
 | `GET` | `/auth/registration` | Whether registration is open: `{ "open": boolean }` (public) |
 | `POST` | `/auth/login` | Log in and receive tokens. With 2FA on, it answers `{ "requires2FA": true, "twoFactorToken": "…" }` instead. After 20 wrong passwords for one email within 15 minutes, from any address, that email gets `429` `TOO_MANY_FAILED_SIGN_INS` until the 15 minutes are over; the right password clears the count |
 | `POST` | `/auth/2fa/verify` | Finish a 2FA login: `{ "twoFactorToken", "token" }`, where `token` is an authenticator or backup code. An authenticator code is taken from the 30 seconds before or after too, and only once. The `twoFactorToken` lasts 5 minutes, allows 5 wrong codes and is spent by the right one; after that, `401` until the password is entered again. After 10 wrong codes for one user within 15 minutes, over any number of sign-ins, their codes get `429` `TOO_MANY_FAILED_SIGN_INS` until the 15 minutes are over |
@@ -280,7 +280,7 @@ A broadcast's `message` is `{ "type": "text", "text": "..." }`, or an `image`, `
 
 A broadcast's `stats` count its recipients: `total`, `pending`, `sent` and `failed` as the broadcast tried them, and `delivered` and `read` from WhatsApp's receipts for the messages it sent. A queued send that fails later counts as failed. `sent` includes the delivered ones, and `delivered` the read ones. Each recipient is sent the message at most once, even when two API servers resume a running broadcast: a restart during a send skips that recipient rather than send it again.
 
-A daily limit or the cold circuit of the send gate (`DAILY_LIMIT_REACHED`, `COLD_DAILY_LIMIT_REACHED` or `COLD_CIRCUIT_OPEN`) pauses a broadcast instead of failing the recipients it has left. It becomes `paused`, with the gate's code in `pauseReason` and, in `resumeAt`, when the gate opens again: the next 00:00 WIB after a daily limit, the circuit's `retryAt` after the cold circuit. It then goes on by itself from the recipient the gate refused, which counts as neither sent nor failed, and pauses again if the gate still refuses. `POST /broadcast/:id/resume` goes on sooner and `/cancel` ends it. A broadcast a person paused has neither field and waits for a resume.
+A daily limit or the cold circuit of the send gate (`DAILY_LIMIT_REACHED`, `COLD_DAILY_LIMIT_REACHED` or `COLD_CIRCUIT_OPEN`) pauses a broadcast instead of failing the recipients it has left. It becomes `paused`, with the gate's code in `pauseReason` and, in `resumeAt`, when the gate opens again: the next midnight in the organization's time zone after a daily limit, the circuit's `retryAt` after the cold circuit. It then goes on by itself from the recipient the gate refused, which counts as neither sent nor failed, and pauses again if the gate still refuses. `POST /broadcast/:id/resume` goes on sooner and `/cancel` ends it. A broadcast a person paused has neither field and waits for a resume.
 
 `GET /broadcast/:id/recipients` lists the recipients in the broadcast's order, 50 at a time by default and at most 500 (`limit`, `offset`). Each one has `index`, `phone`, `messageId`, `attemptedAt` and a `status`:
 
@@ -629,7 +629,7 @@ The server's owner only (the owner of the oldest organization).
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/statistics/dashboard` | Dashboard summary: the organization's profiles (`total`, `connected`), messages (`total`, `today`), contacts and broadcasts; with `profileId`, those of that profile only |
+| `GET` | `/statistics/dashboard` | Dashboard summary: the organization's profiles (`total`, `connected`), messages (`total`, `today`, from midnight in the organization's time zone), contacts and broadcasts; with `profileId`, those of that profile only |
 | `GET` | `/statistics/messages` | Message totals |
 | `GET` | `/statistics/messages/trend` | Message volume trend |
 | `GET` | `/statistics/contacts` | Contact stats |
@@ -674,7 +674,7 @@ The API writes an entry for each request that changes something, and for the two
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/organizations/current` | Get current organization |
-| `PUT` | `/organizations/current` | Update current organization. It keeps `settings.customers` whatever `settings` it is sent: only `PUT /customers/config` changes it |
+| `PUT` | `/organizations/current` | Update current organization (owner or admin). `timezone`, an IANA name (`400` for one the server does not know), sets when its profiles' daily limits reset and the hours its automation rules see. It keeps `settings.customers` whatever `settings` it is sent: only `PUT /customers/config` changes it |
 | `GET` | `/organizations/members` | List members |
 | `POST` | `/organizations/members` | Add a member: `{ email, name, role? }`, with `role` one of `admin` (the owner only), `member` (the default) or `viewer`. Answers the member with a `temporaryPassword` to sign in with. An email already in use gets `400` |
 | `PUT` | `/organizations/members/:id/role` | Change member role |

@@ -53,7 +53,7 @@ tests:
           - exp_labels: { severity: warning, reason: DAILY_LIMIT_REACHED }
             exp_annotations:
               summary: "Sends are refused: DAILY_LIMIT_REACHED"
-              description: "The send gate refused 4 sends in 15 minutes. DAILY_LIMIT_REACHED (replies too) and COLD_DAILY_LIMIT_REACHED (sends to contacts outside the service window) last until the counters reset at 00:00 WIB. COLD_CIRCUIT_OPEN pauses those sends while their delivery fails."
+              description: "The send gate refused 4 sends in 15 minutes. DAILY_LIMIT_REACHED (replies too) and COLD_DAILY_LIMIT_REACHED (sends to contacts outside the service window) last until the counters reset at midnight in the organization's time zone. COLD_CIRCUIT_OPEN pauses those sends while their delivery fails."
       - eval_time: 5m
         alertname: WhatsAppSendTimeouts
         exp_alerts: []

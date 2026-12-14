@@ -117,7 +117,7 @@ passes through a **per-profile send gate** that enforces anti-ban pacing:
 | `messageDelayMs` | Minimum delay between consecutive messages for the profile. The gate serializes sends per profile and waits out the remaining delay (block-and-wait). | `1500` |
 | `dailyMessageLimit` | Daily outbound cap for the profile. `null` = unlimited. | `null` (unlimited) |
 | `dailyMessageCount` | Messages sent so far in the current window (read-only). | `0` |
-| `dailyResetAt` | When the counter next resets (00:00 WIB / Asia-Jakarta). | — |
+| `dailyResetAt` | When the counter next resets: midnight in the organization's time zone. | — |
 
 Set `messageDelayMs` / `dailyMessageLimit` via `PUT /profiles/:id`. Each number is a whole number up to 2147483647. `null` turns a limit off (`dailyMessageLimit`, `coldDailyLimit`, `warmupStartPerDay`, `warmupRampDays`); a setting that always has a value (`messageDelayMs`, `messageDelayJitterMs`, `serviceWindowHours`, `warmupEnabled`, `engine`) answers `null` with a `400`.
 
@@ -128,7 +128,11 @@ When a profile reaches its `dailyMessageLimit`, further sends are rejected with
 { "error": "DAILY_LIMIT_REACHED", "limit": 1000, "count": 1000, "resetAt": "2026-06-17T00:00:00+07:00" }
 ```
 
-Counters reset daily at **midnight WIB (Asia/Jakarta, UTC+7)**.
+Counters reset daily at **midnight in the organization's time zone**: `Asia/Jakarta`
+unless an owner or admin sets another in **Settings → Organization** or with
+`PUT /organizations/current` (`timezone`, an IANA name such as `America/New_York`).
+A new zone moves the next reset to its midnight. A warm-up counts its days in the
+same zone.
 A broadcast that meets a daily limit or the cold circuit pauses until the gate opens
 again, then goes on by itself; a bulk batch stops (see [Broadcast](./07-api-specification.md#broadcast-broadcast)).
 
