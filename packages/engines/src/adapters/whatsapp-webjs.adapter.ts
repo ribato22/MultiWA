@@ -243,7 +243,14 @@ export class WhatsAppWebJsAdapter implements IWhatsAppEngine {
     this.client.on('disconnected', (reason: string) => {
       // A browser loss already reported for this client is the same disconnect: report it once.
       if (this.lostClients.has(client)) return;
-      console.log(`[WhatsApp-WebJS] Disconnected for profile ${this.config?.profileId}: ${reason}`);
+      // The address WhatsApp Web reloads to after a logout says why: logout_reason 1 or 2 when the sync with the phone
+      // failed, 3 when WhatsApp locked the account (with its message), none when the device was removed, on the phone or
+      // by WhatsApp.
+      let at = '';
+      try {
+        at = ` at ${(client as any).pupPage.url()}`;
+      } catch { /* the page is gone; the disconnect is reported all the same */ }
+      console.log(`[WhatsApp-WebJS] Disconnected for profile ${this.config?.profileId}: ${reason}${at}`);
       this.status = {
         isConnected: false,
         isAuthenticated: false,

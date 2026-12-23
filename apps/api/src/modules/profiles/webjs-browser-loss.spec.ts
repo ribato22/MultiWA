@@ -199,6 +199,20 @@ describe('WhatsAppWebJsAdapter browser loss', () => {
     expect(console.warn).toHaveBeenCalledTimes(2);
   });
 
+  it('logs the address of a logout, where WhatsApp Web says why, and reports it when the page is gone too', () => {
+    const { client, config } = wire();
+    client.pupPage.url = () => 'https://web.whatsapp.com/?post_logout=1&logout_reason=3';
+    client.emit('disconnected', 'LOGOUT');
+    expect(console.log).toHaveBeenLastCalledWith(
+      '[WhatsApp-WebJS] Disconnected for profile p1: LOGOUT at https://web.whatsapp.com/?post_logout=1&logout_reason=3',
+    );
+    client.pupPage.url = () => {
+      throw new Error('Requesting main frame too early!');
+    };
+    client.emit('disconnected', 'LOGOUT');
+    expect(config.onDisconnected.mock.calls).toEqual([['LOGOUT'], ['LOGOUT']]);
+  });
+
   it("accepts the page's dialogs: an unanswered one stops the page, and a logout with it", async () => {
     const { adapter, client } = wire();
     await adapter.connect();
