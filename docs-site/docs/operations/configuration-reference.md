@@ -345,8 +345,10 @@ lock does not hold, and run one engine host yourself.
 A profile on the `whatsapp-web-js` engine runs its own headless Chromium. When that page crashes or answers
 nothing for three minutes, or the browser dies (for example when the host runs out of memory and the kernel
 kills it), the profile's engine is restarted from its stored session automatically, without a QR, and the other
-profiles are not touched. If WhatsApp unlinked the number meanwhile, the restarted engine does show a QR, and
-the organization's users get a notification to scan it.
+profiles are not touched.
+
+A number that WhatsApp unlinked needs a new QR. When the server reconnects such a number on its own (after a
+lost page, at its start, or in the reconnect sweep), the organization's users get a notification to scan it.
 
 The variables of this section are read by the process that hosts the engines: the API, or the worker with
 `ENGINE_HOST=worker`.
