@@ -18,6 +18,7 @@ import type { EngineConfig } from '@multiwa/engines';
 // spec imports inside apps/api (only the mock paths, plain strings, name the source).
 import { applyAckStatusUpdate, evaluateColdCircuit } from '@multiwa/engine-runtime';
 import { EngineManagerService } from './engine-manager.service';
+import { NotificationType } from '../notifications/notifications.service';
 
 const P = '1eb28399-5fe1-40ed-bd0a-39a4b8ad4858';
 const db = prisma as any;
@@ -155,6 +156,38 @@ describe('onQR', () => {
   });
 });
 
+describe('the QR of an engine restarted on its own', () => {
+  it('tells the organization once that the number must be linked again; the QR someone pressed Connect for tells nobody', async () => {
+    const { config, engine, notifications } = await connect();
+    await config.onQR!('2@pressed-connect');
+    await config.onReady!('628111111111', 'Line 1');
+    await vi.waitFor(() => expect(notifications.createForOrg).toHaveBeenCalledTimes(1)); // Profile Connected
+    notifications.createForOrg.mockClear();
+
+    vi.useFakeTimers();
+    db.profile.findUnique.mockResolvedValueOnce({ id: P, engine: null, displayName: 'Line 1' });
+    const handled = config.onDisconnected!('PAGE_FROZEN');
+    await vi.advanceTimersByTimeAsync(5_000); // the first retry
+    await handled;
+    vi.useRealTimers();
+    expect(notifications.createForOrg).not.toHaveBeenCalled(); // most restarts come back online on their own
+
+    const restarted = engine.initialize.mock.calls[1][0] as EngineConfig;
+    await restarted.onQR!('2@first');
+    await restarted.onQR!('2@refreshed'); // WhatsApp draws a new one every 20 s
+    await vi.waitFor(() => expect(notifications.createForOrg).toHaveBeenCalled());
+    expect(notifications.createForOrg.mock.calls).toEqual([
+      [
+        'org-1',
+        NotificationType.DISCONNECTION,
+        '⚠️ Profile Disconnected',
+        'Line 1 is offline: WhatsApp asks for its QR code to be scanned. Open the profile and scan it with the phone.',
+        { profileId: P, reason: 'qr-required' },
+      ],
+    ]);
+  });
+});
+
 describe('onReady: the number guard', () => {
   it('refuses a scanned number that is not the profile own: the engine is let go and the profile stays disconnected', async () => {
     const { svc, config, engine, realtime } = await connect();
@@ -186,7 +219,7 @@ describe('the connect watchdog', () => {
       expect(realtime.emitConnectionStatus).toHaveBeenLastCalledWith(P, `reconnecting (${attempt}/3)`);
     }
     expect(engine.destroy).toHaveBeenCalledTimes(3);
-    expect(reconnect).toHaveBeenCalledTimes(3);
+    expect(reconnect.mock.calls).toEqual([[P, true], [P, true], [P, true]]); // true: a QR then tells the organization
 
     await stuck();
     expect(reconnect).toHaveBeenCalledTimes(3);
