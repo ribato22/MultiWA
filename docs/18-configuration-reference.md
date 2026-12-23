@@ -336,9 +336,11 @@ lock does not hold, and run one engine host yourself.
 
 ## WhatsApp Web Engine
 
-A profile on the `whatsapp-web-js` engine runs its own headless Chromium. When that page crashes or the
-browser dies (for example when the host runs out of memory and the kernel kills it), the profile's engine is
-restarted from its stored session automatically, without a QR, and the other profiles are not touched.
+A profile on the `whatsapp-web-js` engine runs its own headless Chromium. When that page crashes or answers
+nothing for three minutes, or the browser dies (for example when the host runs out of memory and the kernel
+kills it), the profile's engine is restarted from its stored session automatically, without a QR, and the other
+profiles are not touched. If WhatsApp unlinked the number meanwhile, the restarted engine does show a QR, and
+the organization's users get a notification to scan it.
 
 The variables of this section are read by the process that hosts the engines: the API, or the worker with
 `ENGINE_HOST=worker`.
@@ -463,7 +465,7 @@ A text identical to one the profile sent the same recipient within this long is 
 ### `SEND_WAIT_MAX_MS`
 **Optional** | Number (milliseconds) | Default: `SEND_TIMEOUT_MS`
 
-The longest a send through the API (`POST /messages/text` and the other single-send routes) may wait for its turn behind the profile's earlier sends. The gate estimates the wait when the send arrives, from the profile's `messageDelayMs` and `messageDelayJitterMs` and the sends already waiting; a send that would wait longer is refused at once with `429` `{ "error": "SEND_QUEUE_FULL", "retryInMs": … }` and a `Retry-After` header, and its message is stored as `failed`. Keep it below the time your clients and proxies wait for an answer: a client that gives up on a held request may send it again while the first one still goes out. Bulk, broadcast, scheduled, automation and queued sends, and OTPs, are not bounded. A value below 1, or one that is not a number, means the default.
+The longest a send through the API (`POST /messages/text` and the other single-send routes) may wait for its turn behind the profile's earlier sends. The gate estimates the wait when the send arrives, from the profile's `messageDelayMs` and `messageDelayJitterMs` and the sends already waiting; a send that would wait longer is refused at once with `429` `{ "error": "SEND_QUEUE_FULL", "retryInMs": … }` and a `Retry-After` header, and its message is stored as `failed`. The estimate leaves out how long the engine takes, so a send that slow earlier sends did hold longer is refused the same way when its turn comes, and does not go out late. Keep it below the time your clients and proxies wait for an answer: a client that gives up on a held request may send it again while the first one still goes out. Bulk, broadcast, scheduled, automation and queued sends, and OTPs, are not bounded. A value below 1, or one that is not a number, means the default.
 
 ```env
 SEND_WAIT_MAX_MS=30000

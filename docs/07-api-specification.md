@@ -239,7 +239,7 @@ A scheduled message is `pending` until it is due, `sending` while it goes out, t
 > - A `4xx` answer to the first request, such as a validation error, `409 PROFILE_DISCONNECTED` or a `429`, is not kept: nothing was sent, so the key can be used again. A `5xx` answer, such as `504 SEND_TIMEOUT`, is kept, as the message may have gone out: to send it anyway, use a new key.
 > - A request without the header is handled as before. `POST /messages/otp` does not take the header.
 
-> **Wait bound.** The same endpoints answer **`429 Too Many Requests`** with `"error": "SEND_QUEUE_FULL"` at once when the profile's earlier sends would hold the send longer than `SEND_WAIT_MAX_MS` (`SEND_TIMEOUT_MS`, 60 s, by default). Nothing was sent, and the message is stored as `failed`. Send it again after the `Retry-After` header's seconds. See [Send Gate](./10-messaging.md#send-gate-pacing--daily-limit).
+> **Wait bound.** The same endpoints answer **`429 Too Many Requests`** with `"error": "SEND_QUEUE_FULL"` at once when the profile's earlier sends would hold the send longer than `SEND_WAIT_MAX_MS` (`SEND_TIMEOUT_MS`, 60 s, by default), or when its turn comes, if they did hold it longer. Nothing was sent, and the message is stored as `failed`. Send it again after the `Retry-After` header's seconds. See [Send Gate](./10-messaging.md#send-gate-pacing--daily-limit).
 
 > **Send timeout.** The same endpoints answer **`504 Gateway Timeout`** with `"error": "SEND_TIMEOUT"` when the WhatsApp engine has not finished the send after `SEND_TIMEOUT_MS` (60 s by default). The message is stored as `failed` and `message.failed` is emitted, but WhatsApp may still deliver it, so a retry can send it twice. See [Send Gate](./10-messaging.md#send-gate-pacing--daily-limit).
 
