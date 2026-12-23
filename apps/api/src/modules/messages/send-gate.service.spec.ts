@@ -308,6 +308,33 @@ describe('SendGateService wait bound', () => {
     expect(later.outcome).toBe('sent');
   });
 
+  it('refuses a send held past its bound by slow earlier sends when its turn comes, and sends one with no bound', async () => {
+    vi.mocked(prisma.profile.findUnique).mockResolvedValue(profileRow() as any); // no pacing: the estimate is 0 s
+    // The engine takes 20 s over the first send, longer than the 15 s the second may wait.
+    const first = track(gate.executeWithGate('p1', () => new Promise((resolve) => setTimeout(() => resolve({ success: true }), 20_000)), undefined, false));
+    const lateSend = vi.fn(sent);
+    const late = track(gate.executeWithGate('p1', lateSend, undefined, false, undefined, 15_000));
+    const unbounded = track(gate.executeWithGate('p1', sent, undefined, false));
+    await vi.advanceTimersByTimeAsync(5_000);
+    const inTime = track(gate.executeWithGate('p1', sent, undefined, false, undefined, 15_000)); // waits 15 s: within its bound
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect([first.outcome, late.outcome, unbounded.outcome, inTime.outcome]).toEqual(['waiting', 'waiting', 'waiting', 'waiting']);
+
+    const reasons = await reported(() => vi.advanceTimersByTimeAsync(1));
+
+    expect(first.outcome).toBe('sent');
+    expect(late.outcome).toBeInstanceOf(HttpException);
+    expect((late.outcome as HttpException).getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+    expect((late.outcome as HttpException).getResponse()).toEqual({
+      error: 'SEND_QUEUE_FULL',
+      message: "The profile's earlier sends held this one for about 20 s, longer than the 15 s a send through the API may wait",
+      retryInMs: 5_000,
+    });
+    expect(lateSend).not.toHaveBeenCalled();
+    expect(reasons).toEqual(['SEND_QUEUE_FULL']);
+    expect([unbounded.outcome, inTime.outcome]).toEqual(['sent', 'sent']);
+  });
+
   it('counts the jitter at its most, and the default pace for a profile with none', async () => {
     vi.mocked(prisma.profile.findUnique).mockResolvedValue(profileRow({ messageDelayMs: PACE, messageDelayJitterMs: PACE }) as any);
     await gate.executeWithGate('p1', sent, undefined, false);

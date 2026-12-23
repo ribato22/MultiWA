@@ -106,12 +106,24 @@ export const SEND_TIMEOUT_MS = sendTimeoutEnv >= 1 && sendTimeoutEnv <= 2_147_48
 
 /**
  * The longest a send made through the API may wait for its profile's earlier sends (ms): SEND_WAIT_MAX_MS, else
- * SEND_TIMEOUT_MS. A send that would wait longer is refused at once (429 SEND_QUEUE_FULL), since a client or a proxy that
- * gives up on the held request first may send it again while it still goes out. Sends with no caller waiting (bulk,
- * broadcast, scheduled, automation, queued) wait as long as it takes.
+ * SEND_TIMEOUT_MS. A send that would wait longer is refused at once (429 SEND_QUEUE_FULL), and one that did, when its
+ * turn comes, since a client or a proxy that gives up on the held request first may send it again while it still goes
+ * out. Sends with no caller waiting (bulk, broadcast, scheduled, automation, queued) wait as long as it takes.
  */
 const sendWaitEnv = Number(process.env.SEND_WAIT_MAX_MS);
 export const SEND_WAIT_MAX_MS = sendWaitEnv >= 1 ? sendWaitEnv : SEND_TIMEOUT_MS;
+
+/** The 429 for a send its profile's earlier sends would hold, or held, for waitMs: longer than maxWaitMs. */
+function queueFull(hold: 'would hold' | 'held', waitMs: number, maxWaitMs: number): HttpException {
+  return new HttpException(
+    {
+      error: 'SEND_QUEUE_FULL',
+      message: `The profile's earlier sends ${hold} this one for about ${Math.ceil(waitMs / 1000)} s, longer than the ${Math.ceil(maxWaitMs / 1000)} s a send through the API may wait`,
+      retryInMs: waitMs - maxWaitMs,
+    },
+    HttpStatus.TOO_MANY_REQUESTS,
+  );
+}
 
 /** Engine sends report most failures by returning { success: false }, not by throwing. */
 function wentOut(result: unknown): boolean {
@@ -360,7 +372,8 @@ export class SendGateService {
    *
    * `maxWaitMs` bounds the wait of a send whose caller is waiting for it (an HTTP
    * request): one that would wait longer is refused at once with 429
-   * SEND_QUEUE_FULL. Without it, a send waits its turn however long it takes.
+   * SEND_QUEUE_FULL, and one that did wait longer, when its turn comes. Without
+   * it, a send waits its turn however long it takes.
    */
   async executeWithGate<T>(
     profileId: string,
@@ -373,11 +386,16 @@ export class SendGateService {
     // Nothing awaits after this, so the sends a send is measured against are the ones it joins.
     if (maxWaitMs !== undefined) this.refuseLongWait(profileId, await this.paceOf(profileId), maxWaitMs);
     const prev = this.profileChains.get(profileId) ?? Promise.resolve();
+    const joinedAt = Date.now();
+    const run = () => {
+      // The estimate leaves out how long the engine takes, up to SEND_TIMEOUT_MS a send: a send held past its bound is
+      // refused before it paces or reaches the engine, not sent long after its caller gave up.
+      const waitedMs = Date.now() - joinedAt;
+      if (maxWaitMs !== undefined && waitedMs > maxWaitMs) throw queueFull('held', waitedMs, maxWaitMs);
+      return this.gatedRun(profileId, sendFn, recipient, isCold, dedupeText);
+    };
     // Run after the previous send for this profile, whether it resolved or rejected.
-    const runResult = prev.then(
-      () => this.gatedRun(profileId, sendFn, recipient, isCold, dedupeText),
-      () => this.gatedRun(profileId, sendFn, recipient, isCold, dedupeText),
-    );
+    const runResult = prev.then(run, run);
     runResult.catch(reportSendGateRejection);
     this.inChain.set(profileId, (this.inChain.get(profileId) ?? 0) + 1);
     const settled = () => {
@@ -408,16 +426,7 @@ export class SendGateService {
     const owedMs = Math.max(0, (this.lastSentAt.get(profileId) ?? 0) + paceMs - Date.now());
     const waitMs = owedMs + (this.inChain.get(profileId) ?? 0) * paceMs;
     if (waitMs <= maxWaitMs) return;
-    throw reportSendGateRejection(
-      new HttpException(
-        {
-          error: 'SEND_QUEUE_FULL',
-          message: `The profile's earlier sends would hold this one for about ${Math.ceil(waitMs / 1000)} s, longer than the ${Math.ceil(maxWaitMs / 1000)} s a send through the API may wait`,
-          retryInMs: waitMs - maxWaitMs,
-        },
-        HttpStatus.TOO_MANY_REQUESTS,
-      ),
-    );
+    throw reportSendGateRejection(queueFull('would hold', waitMs, maxWaitMs));
   }
 
   private async gatedRun<T>(
