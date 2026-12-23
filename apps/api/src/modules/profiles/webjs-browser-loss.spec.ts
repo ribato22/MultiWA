@@ -1,7 +1,8 @@
 // WhatsAppWebJsAdapter: a crashed or frozen page, a dead browser, or a Chromium over WWEBJS_MEMORY_LIMIT_MB is
 // reported as a disconnect, so the engine-manager recycles the engine from its stored session. 2026-10-31: the OOM
 // killer took a profile's 4.9 GB renderer and the profile read "connected" with a dead page for 21 hours. 2026-12-23:
-// a page stopped in the middle of a logout, and the profile read "connected" for 10 hours.
+// a page stopped in the middle of a logout, and the profile read "connected" for 10 hours. The same day WhatsApp Web
+// reloaded its page in place, minutes after a link, and logged the number out: such a reload is refused.
 // The Client is a bare emitter (as in webjs-call-events.spec.ts): no browser starts.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'node:events';
@@ -264,6 +265,57 @@ describe('WhatsAppWebJsAdapter browser loss', () => {
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(client.pupPage.evaluate).not.toHaveBeenCalled();
     expect(config.onDisconnected).not.toHaveBeenCalled();
+  });
+
+  it('asks the page which reload it refused as soon as the number is linked, then every minute', async () => {
+    vi.useFakeTimers();
+    const { adapter, client, config } = wire();
+    client.pupPage.evaluate = vi.fn(async () => null);
+    await adapter.connect();
+    expect(client.pupPage.evaluate).not.toHaveBeenCalled(); // on the QR page a reload loses nothing
+    client.emit('authenticated'); // the first question makes the page refuse; ready comes seconds later
+    expect(client.pupPage.evaluate).toHaveBeenCalledTimes(1);
+    ready(adapter);
+    client.emit('authenticated'); // repeated for a new document, which refuses nothing yet
+    expect(client.pupPage.evaluate).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(client.pupPage.evaluate).toHaveBeenCalledTimes(3);
+    expect(config.onDisconnected).not.toHaveBeenCalled();
+  });
+
+  it('leaves a profile online whose page refused the reload WhatsApp Web plans after a link', async () => {
+    vi.useFakeTimers();
+    const { adapter, client, config } = wire('p-linked\n');
+    ready(adapter);
+    client.pupPage.evaluate = vi.fn().mockResolvedValueOnce('canonical').mockResolvedValue(null);
+    await adapter.connect();
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(config.onDisconnected).not.toHaveBeenCalled();
+    expect(adapter.isReady()).toBe(true);
+    expect(vi.mocked(console.log).mock.calls.filter(([line]) => /reload/.test(line))).toEqual([
+      ["[WhatsApp-WebJS] Refused WhatsApp Web's reload of its page after the link of profile p-linked: the page goes on as it is"],
+    ]);
+  });
+
+  it('restarts the engine for any other reload the page refused, once in 30 minutes', async () => {
+    vi.useFakeTimers();
+    const first = wire('p-reload');
+    ready(first.adapter);
+    first.client.pupPage.evaluate = vi.fn(async () => 'other');
+    await first.adapter.connect();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(first.config.onDisconnected.mock.calls).toEqual([['PAGE_RELOAD']]);
+    expect(first.adapter.isReady()).toBe(false);
+    // The engine-manager recycles it: a new adapter for the same profile, whose page asks again.
+    const second = wire('p-reload');
+    ready(second.adapter);
+    second.client.pupPage.evaluate = vi.fn(async () => 'other');
+    await second.adapter.connect();
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(second.config.onDisconnected).not.toHaveBeenCalled(); // no restart loop
+    expect(vi.mocked(console.warn).mock.lastCall?.[0]).toMatch(/profile p-reload.*WWEBJS_WEB_VERSION/);
+    await vi.advanceTimersByTimeAsync(21 * 60_000); // past 30 minutes since the first restart
+    expect(second.config.onDisconnected.mock.calls).toEqual([['PAGE_RELOAD']]);
   });
 
   it('fails a send that was in flight when it was destroyed, instead of reporting it sent', async () => {
