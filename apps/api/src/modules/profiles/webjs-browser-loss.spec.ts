@@ -1,6 +1,7 @@
-// WhatsAppWebJsAdapter: a crashed page, a dead browser, or a Chromium over WWEBJS_MEMORY_LIMIT_MB is reported as
-// a disconnect, so the engine-manager recycles the engine from its stored session. 2026-10-31: the OOM killer
-// took a profile's 4.9 GB renderer and the profile read "connected" with a dead page for 21 hours.
+// WhatsAppWebJsAdapter: a crashed or frozen page, a dead browser, or a Chromium over WWEBJS_MEMORY_LIMIT_MB is
+// reported as a disconnect, so the engine-manager recycles the engine from its stored session. 2026-10-31: the OOM
+// killer took a profile's 4.9 GB renderer and the profile read "connected" with a dead page for 21 hours. 2026-12-23:
+// a page stopped in the middle of a logout, and the profile read "connected" for 10 hours.
 // The Client is a bare emitter (as in webjs-call-events.spec.ts): no browser starts.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'node:events';
@@ -117,8 +118,11 @@ describe('WhatsAppWebJsAdapter browser loss', () => {
     vi.useFakeTimers();
     vi.stubEnv('WWEBJS_MEMORY_LIMIT_MB', '0');
     const { adapter } = wire();
+    ready(adapter);
+    adapter.readBrowserMemoryMb = vi.fn(() => 9999);
     await adapter.connect();
-    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(adapter.readBrowserMemoryMb).not.toHaveBeenCalled();
   });
 
   it('does not restart the same profile for memory again within 30 minutes', async () => {
@@ -193,6 +197,59 @@ describe('WhatsAppWebJsAdapter browser loss', () => {
     await vi.advanceTimersByTimeAsync(2 * 60_000);
     expect(config.onDisconnected).not.toHaveBeenCalled();
     expect(console.warn).toHaveBeenCalledTimes(2);
+  });
+
+  it("accepts the page's dialogs: an unanswered one stops the page, and a logout with it", async () => {
+    const { adapter, client } = wire();
+    await adapter.connect();
+    const accept = vi.fn().mockRejectedValue(new Error('Protocol error: No dialog is showing')); // gone meanwhile
+    client.pupPage.emit('dialog', { type: () => 'beforeunload', accept });
+    await Promise.resolve();
+    expect(accept).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a page that answers nothing for three minutes as PAGE_FROZEN, once, asking it only once', async () => {
+    vi.useFakeTimers();
+    vi.stubEnv('WWEBJS_MEMORY_LIMIT_MB', '0'); // the page is watched with the memory check off too
+    const { adapter, client, config } = wire();
+    ready(adapter);
+    client.pupPage.evaluate = vi.fn(() => new Promise(() => undefined));
+    await adapter.connect();
+    await vi.advanceTimersByTimeAsync(3 * 60_000); // asked after 1 minute, unanswered for 2
+    expect(config.onDisconnected).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(config.onDisconnected.mock.calls).toEqual([['PAGE_FROZEN']]);
+    expect(client.pupPage.evaluate).toHaveBeenCalledTimes(1);
+    expect(adapter.isReady()).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('leaves a page alone that answers late, or answers with an error', async () => {
+    vi.useFakeTimers();
+    const { adapter, client, config } = wire();
+    ready(adapter);
+    let asked = 0;
+    client.pupPage.evaluate = vi.fn(
+      () =>
+        new Promise((resolve, reject) => {
+          const settle = asked++ % 2 ? () => reject(new Error('Execution context was destroyed')) : () => resolve(1);
+          setTimeout(settle, 150_000); // busy for two and a half minutes, every time
+        }),
+    );
+    await adapter.connect();
+    await vi.advanceTimersByTimeAsync(20 * 60_000);
+    expect(asked).toBeGreaterThan(4);
+    expect(config.onDisconnected).not.toHaveBeenCalled();
+  });
+
+  it('does not ask the page of a profile that is not ready yet: the connect watchdog watches that one', async () => {
+    vi.useFakeTimers();
+    const { adapter, client, config } = wire();
+    client.pupPage.evaluate = vi.fn(() => new Promise(() => undefined));
+    await adapter.connect();
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(client.pupPage.evaluate).not.toHaveBeenCalled();
+    expect(config.onDisconnected).not.toHaveBeenCalled();
   });
 
   it('fails a send that was in flight when it was destroyed, instead of reporting it sent', async () => {
