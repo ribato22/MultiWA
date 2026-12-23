@@ -1,6 +1,7 @@
 // The adapter's watch over its page in a real headless Chrome: what the fakes of webjs-browser-loss.spec.ts take for
 // granted. A page that asks before it is left (beforeunload) stops at that question, and a logout with it; a frozen
-// page answers nothing, and its browser still closes, which is how the engine-manager restarts the engine.
+// page answers nothing, and its browser still closes, which is how the engine-manager restarts the engine; a reload the
+// page asks of itself can be refused before anything in the page hears of it, while a logout still goes through.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { WhatsAppWebJsAdapter } from '@multiwa/engines';
@@ -35,7 +36,9 @@ describe('WhatsAppWebJsAdapter browser loss in a real browser', () => {
     });
     adapter.config = { profileId: 'p1', onDisconnected };
     adapter.status = { isConnected: true, isAuthenticated: true };
+    adapter.setupEventHandlers();
     await adapter.connect();
+    adapter.client.emit('authenticated'); // from here on the page refuses to reload itself
   }, 30_000);
 
   afterEach(async () => {
@@ -55,6 +58,24 @@ describe('WhatsAppWebJsAdapter browser loss in a real browser', () => {
     expect(asked).toEqual(['beforeunload']);
     await fourChecks();
     expect(onDisconnected).not.toHaveBeenCalled();
+  }, 30_000);
+
+  it('a page that reloads itself stays as it is: the reload after a link is only refused, any other restarts the engine', async () => {
+    const reload = async () => {
+      await page.evaluate(() => setTimeout(() => window.location.reload(), 0));
+      await fourChecks();
+    };
+    await page.evaluate(() => {
+      const w = window as any;
+      w.require = () => ({ isCanonicalReloadPending: () => true }); // WhatsApp Web's WAWebCanonicalUtils, from a link on
+      w.leaving = 0; // a new document would not know it
+      window.addEventListener('beforeunload', () => w.leaving++); // where WhatsApp Web already lets go of its tab
+    });
+    await reload();
+    expect(onDisconnected).not.toHaveBeenCalled();
+    await reload(); // the one after the link comes once per document
+    expect(onDisconnected.mock.calls).toEqual([['PAGE_RELOAD']]);
+    expect(await page.evaluate(() => (window as any).leaving)).toBe(0);
   }, 30_000);
 
   it('a page whose script never ends is reported as PAGE_FROZEN, and its browser still closes', async () => {

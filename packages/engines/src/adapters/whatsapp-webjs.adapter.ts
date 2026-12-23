@@ -48,6 +48,7 @@ const DROPPED_CALL_LOG_NOTE_MS = 60_000;
 export const BROWSER_LOSS_REASONS = {
   pageCrashed: 'PAGE_CRASHED',
   pageFrozen: 'PAGE_FROZEN',
+  pageReload: 'PAGE_RELOAD',
   browserClosed: 'BROWSER_CLOSED',
   memoryLimit: 'MEMORY_LIMIT',
 } as const;
@@ -61,6 +62,42 @@ const PAGE_FROZEN_CHECKS = 3;
 const MEMORY_RECYCLE_COOLDOWN_MS = 30 * 60_000;
 /** profileId -> when it was last restarted for memory (module-wide: each restart makes a new adapter). */
 const memoryRecycledAt = new Map<string, number>();
+// As above, for a reload the page asked for: a version WhatsApp no longer accepts would ask again after every restart.
+const RELOAD_RESTART_COOLDOWN_MS = 30 * 60_000;
+const reloadRestartedAt = new Map<string, number>();
+
+/**
+ * Runs in the page. From the first call on the page refuses every reload WhatsApp Web asks of itself, and each call
+ * answers which one that was since the last call, or null.
+ *
+ * WhatsApp Web can log the number out right after it reloaded its page in place (logout_reason=0, its own error), and
+ * the number then needs a new QR scan; a browser started from the stored session opens the same data. The page
+ * refuses in 'navigate', before the 'beforeunload' in which WhatsApp Web lets go of its tab and its calls. A logout
+ * leaves for another address instead of reloading, so it goes through.
+ *
+ * 'canonical' is WhatsApp Web's own name for the reload it plans after a link, once per document and within minutes, to
+ * get the page of a signed-in browser: this page works on without it. Any other reload (a retired version, too many
+ * messages waiting after an outage) says the page needs a new start.
+ */
+function refuseReloads(): 'canonical' | 'other' | null {
+  const w = window as any;
+  if (!w.__mwReloads) {
+    const seen: any = (w.__mwReloads = { asked: null, canonical: false });
+    w.navigation.addEventListener('navigate', (event: any) => {
+      if (event.navigationType !== 'reload') return;
+      event.preventDefault();
+      let canonical = false;
+      try {
+        canonical = !seen.canonical && w.require('WAWebCanonicalUtils').isCanonicalReloadPending() === true;
+      } catch { /* not under this name any more: it counts as any other */ }
+      if (canonical) seen.canonical = true;
+      seen.asked = canonical ? (seen.asked ?? 'canonical') : 'other';
+    });
+  }
+  const { asked } = w.__mwReloads;
+  w.__mwReloads.asked = null;
+  return asked;
+}
 
 /**
  * WWEBJS_MEMORY_LIMIT_MB: the anonymous resident memory, in MB, of a profile's Chromium (browser and renderers)
@@ -238,14 +275,19 @@ export class WhatsAppWebJsAdapter implements IWhatsAppEngine {
       this.config?.onAuthenticated?.();
     });
 
-    // Disconnected
+    // From the link on, the page refuses to reload itself. On EVERY authenticated: a new document refuses nothing yet.
     const client = this.client;
+    this.client.on('authenticated', () => {
+      this.askPage(client).catch(() => undefined); // the page is gone: the next check asks the one that replaced it
+    });
+
+    // Disconnected
     this.client.on('disconnected', (reason: string) => {
       // A browser loss already reported for this client is the same disconnect: report it once.
       if (this.lostClients.has(client)) return;
-      // The address WhatsApp Web reloads to after a logout says why: logout_reason 1 or 2 when the sync with the phone
-      // failed, 3 when WhatsApp locked the account (with its message), none when the device was removed, on the phone or
-      // by WhatsApp.
+      // The address WhatsApp Web goes to after a logout says why: logout_reason 0 when WhatsApp Web itself failed, 1 or 2
+      // when the sync with the phone did, 3 when WhatsApp locked the account (with its message), none when the device was
+      // removed, on the phone or by WhatsApp.
       let at = '';
       try {
         at = ` at ${(client as any).pupPage.url()}`;
@@ -508,8 +550,8 @@ export class WhatsAppWebJsAdapter implements IWhatsAppEngine {
 
   /**
    * A frozen page answers nothing, yet its engine still reads connected and every send runs into its timeout. The page
-   * is asked for a constant, one question at a time; an error is an answer too. Checks are counted, not time, so a host
-   * that was suspended does not read as a frozen page. Before the page is ready, the connect watchdog watches it.
+   * is asked one question at a time; an error is an answer too. Checks are counted, not time, so a host that was
+   * suspended does not read as a frozen page. Before the page is ready, the connect watchdog watches it.
    */
   private checkPage(client: Client): void {
     if (client !== this.client || !this.isReady()) return;
@@ -521,7 +563,28 @@ export class WhatsAppWebJsAdapter implements IWhatsAppEngine {
     const answered = () => {
       this.unansweredChecks = 0;
     };
-    Promise.resolve((client as any).pupPage?.evaluate?.('1')).then(answered, answered);
+    this.askPage(client).then(answered, answered);
+  }
+
+  /** The one question the page is asked: which reload of its own it refused since the last time (refuseReloads). */
+  private async askPage(client: Client): Promise<void> {
+    const refused = await (client as any).pupPage?.evaluate?.(refuseReloads);
+    if (client !== this.client) return;
+    const profileId = (this.config?.profileId ?? '').replace(/[\r\n]/g, '');
+    if (refused === 'canonical') {
+      console.log(
+        `[WhatsApp-WebJS] Refused WhatsApp Web's reload of its page after the link of profile ${profileId}: the page goes on as it is`,
+      );
+    } else if (refused === 'other') {
+      if (Date.now() - (reloadRestartedAt.get(profileId) ?? -Infinity) < RELOAD_RESTART_COOLDOWN_MS) {
+        console.warn(
+          `[WhatsApp-WebJS] Refused another reload of WhatsApp Web within 30 minutes of the last restart for one, for profile ${profileId}; not restarting it again yet. If WWEBJS_WEB_VERSION pins a version, WhatsApp may no longer accept it.`,
+        );
+        return;
+      }
+      reloadRestartedAt.set(profileId, Date.now());
+      this.reportBrowserLoss(client, BROWSER_LOSS_REASONS.pageReload);
+    }
   }
 
   /**

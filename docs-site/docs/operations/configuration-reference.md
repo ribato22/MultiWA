@@ -347,6 +347,11 @@ nothing for three minutes, or the browser dies (for example when the host runs o
 kills it), the profile's engine is restarted from its stored session automatically, without a QR, and the other
 profiles are not touched.
 
+WhatsApp Web reloads its own page at times: minutes after a link, after an outage with many messages waiting, and when
+its version is retired. It can log the number out right after such a reload, and the number then needs a new QR. So the
+page of a linked number refuses to reload itself. After a link it goes on as it is; for any other reload the engine is
+restarted from its stored session, as after a crash, at most once in 30 minutes.
+
 A number that WhatsApp unlinked needs a new QR. When the server reconnects such a number on its own (after a
 lost page, at its start, or in the reconnect sweep), the organization's users get a notification to scan it.
 
@@ -377,7 +382,7 @@ The Chromium or Chrome the engine launches. The Docker images and compose files 
 ### `WWEBJS_WEB_VERSION`
 **Optional** | Version | Default: unset
 
-Pins the WhatsApp Web version a profile loads, such as `2.3000.1012345678`. Unset, whatsapp-web.js loads the version WhatsApp serves. With a pin, the page of that version is downloaded from `WWEBJS_WEB_VERSION_URL` (default `https://raw.githubusercontent.com/wppconnect-team/wa-version/main/html/{version}.html`, with the pin in place of `{version}`), so the server must reach that address. A pin stays until you remove it: set one only to get past a problem with the current version.
+Pins the WhatsApp Web version a profile loads, such as `2.3000.1012345678`. Unset, whatsapp-web.js loads the version WhatsApp serves. With a pin, the page of that version is downloaded from `WWEBJS_WEB_VERSION_URL` (default `https://raw.githubusercontent.com/wppconnect-team/wa-version/main/html/{version}.html`, with the pin in place of `{version}`), so the server must reach that address. A pin stays until you remove it: set one only to get past a problem with the current version. WhatsApp retires its versions, so an old pin stops working one day. When the pinned page cannot be downloaded as a profile starts, that profile loads the current version instead, and the log does not say so.
 
 ---
 
