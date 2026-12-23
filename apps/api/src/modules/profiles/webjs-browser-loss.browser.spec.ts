@@ -45,11 +45,14 @@ describe('WhatsAppWebJsAdapter browser loss in a real browser', () => {
   }, 30_000);
 
   it('a logout that asks whether to leave the page goes through, and the page answers on', async () => {
+    const asked: string[] = [];
+    page.on('dialog', (dialog: any) => asked.push(dialog.type()));
     await page.evaluate(() => {
       window.addEventListener('beforeunload', (e) => e.preventDefault());
       setTimeout(() => window.location.replace('/?post_logout=1'), 0); // the address whatsapp-web.js reads a logout from
     });
     expect(await until(() => page.url().includes('post_logout=1'), 5_000)).toBe(true);
+    expect(asked).toEqual(['beforeunload']);
     await fourChecks();
     expect(onDisconnected).not.toHaveBeenCalled();
   }, 30_000);
