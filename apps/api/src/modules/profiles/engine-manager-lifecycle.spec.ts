@@ -156,7 +156,7 @@ describe('onQR', () => {
   });
 });
 
-describe('the QR of an engine restarted on its own', () => {
+describe('the QR of a connect nobody pressed', () => {
   it('tells the organization once that the number must be linked again; the QR someone pressed Connect for tells nobody', async () => {
     const { config, engine, notifications } = await connect();
     await config.onQR!('2@pressed-connect');
@@ -165,7 +165,7 @@ describe('the QR of an engine restarted on its own', () => {
     notifications.createForOrg.mockClear();
 
     vi.useFakeTimers();
-    db.profile.findUnique.mockResolvedValueOnce({ id: P, engine: null, displayName: 'Line 1' });
+    db.profile.findUnique.mockResolvedValueOnce({ id: P, engine: null, displayName: 'Line 1', lastConnectedAt: new Date() });
     const handled = config.onDisconnected!('PAGE_FROZEN');
     await vi.advanceTimersByTimeAsync(5_000); // the first retry
     await handled;
@@ -185,6 +185,15 @@ describe('the QR of an engine restarted on its own', () => {
         { profileId: P, reason: 'qr-required' },
       ],
     ]);
+  });
+
+  it('tells nobody about a number that was never linked', async () => {
+    const { svc, engine, notifications } = await connect();
+    db.profile.findUnique.mockResolvedValueOnce({ id: P, engine: null, displayName: 'Line 1', lastConnectedAt: null });
+    await svc.connectProfile(P, true);
+    await (engine.initialize.mock.calls[1][0] as EngineConfig).onQR!('2@first');
+    await Promise.resolve();
+    expect(notifications.createForOrg).not.toHaveBeenCalled();
   });
 });
 
@@ -219,7 +228,7 @@ describe('the connect watchdog', () => {
       expect(realtime.emitConnectionStatus).toHaveBeenLastCalledWith(P, `reconnecting (${attempt}/3)`);
     }
     expect(engine.destroy).toHaveBeenCalledTimes(3);
-    expect(reconnect.mock.calls).toEqual([[P, true], [P, true], [P, true]]); // true: a QR then tells the organization
+    expect(reconnect.mock.calls).toEqual([[P, true], [P, true], [P, true]]); // true: nobody pressed Connect
 
     await stuck();
     expect(reconnect).toHaveBeenCalledTimes(3);

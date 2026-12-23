@@ -69,7 +69,7 @@ describe('a profile someone disconnected', () => {
     const again = start();
     const reconnects = watchConnects(again);
     await (again as any).autoReconnectProfiles();
-    expect(reconnects.mock.calls).toEqual([[P]]);
+    expect(reconnects.mock.calls).toEqual([[P, true]]); // true: nobody pressed Connect
   });
 });
 
@@ -107,6 +107,6 @@ describe('what a restart reconnects', () => {
     (svc as any).engines.set(CONNECTING, { profileId: CONNECTING, status: 'connecting' });
     const connects = watchConnects(svc);
     await (svc as any).reconnectSweep();
-    expect(connects.mock.calls).toEqual([[P]]);
+    expect(connects.mock.calls).toEqual([[P, true]]);
   });
 });
