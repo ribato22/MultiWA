@@ -190,6 +190,10 @@ wait longer is refused at once with **HTTP 429**, and its message is stored as
 { "error": "SEND_QUEUE_FULL", "message": "The profile's earlier sends would hold this one for about 75 s, longer than the 60 s a send through the API may wait", "retryInMs": 15000 }
 ```
 
+The estimate leaves out how long the engine takes over the earlier sends. A send they
+did hold longer than the bound is refused the same way when its turn comes, before it
+reaches the engine.
+
 Without the bound, a client or a proxy could give up on a held request and send it
 again while the first one still went out. Sends that no request waits for (bulk,
 broadcast, scheduled, automation replies, and every send with `DURABLE_SEND=true`)

@@ -195,7 +195,7 @@ export abstract class EngineManager {
     this.readyTimeoutRetries.set(profileId, retries);
     await prisma.profile.update({ where: { id: profileId }, data: { status: 'connecting' } }).catch(() => {});
     this.realtime.emitConnectionStatus(profileId, `reconnecting (${retries}/${max})`);
-    this.connectProfile(profileId).catch(err =>
+    this.connectProfile(profileId, true).catch(err =>
       this.logger.warn(`Ready-timeout reconnect failed for ${profileId}: ${(err as Error).message}`));
   }
 
@@ -639,7 +639,7 @@ export abstract class EngineManager {
         if (this.engines.has(profile.id)) continue;              // already (re)connecting
         if (!(await hasValidSession(profile.id))) continue;  // logged out — needs QR
         this.logger.log(`Reconnect sweep: attempting ${profile.displayName || profile.id}`);
-        this.connectProfile(profile.id).catch(err =>
+        this.connectProfile(profile.id, true).catch(err =>
           this.logger.warn(`Reconnect sweep failed for ${profile.displayName || profile.id}: ${(err as Error).message}`));
         attempted++;
         await new Promise(r => setTimeout(r, 2000)); // pace, don't overwhelm WhatsApp
@@ -682,7 +682,7 @@ export abstract class EngineManager {
           this.logger.log(`Auto-reconnecting profile: ${profile.displayName || profile.id}`);
           
           // Connect in background (don't await to avoid blocking startup)
-          this.connectProfile(profile.id)
+          this.connectProfile(profile.id, true)
             .then(result => {
               this.logger.log(`Auto-reconnect result for ${profile.displayName || profile.id}: ${result.message}`);
             })
@@ -794,7 +794,13 @@ export abstract class EngineManager {
       autoReadOnReceive: process.env.AUTO_READ_ON_RECEIVE === 'true',
     };
   }
-  async connectProfile(profileId: string): Promise<{ status: string; message: string }> {
+
+  /**
+   * Connects a profile. `unattended`: nobody pressed Connect (the server started, or an engine was lost or stuck), so
+   * nobody is looking at the QR it may show. A number that was online before shows one when WhatsApp unlinked it
+   * meanwhile: the organization is told.
+   */
+  async connectProfile(profileId: string, unattended = false): Promise<{ status: string; message: string }> {
     // Defense-in-depth: profileId is server-generated (uuid) and the DB lookup below
     // already rejects unknown ids, but validate the shape up front so it can NEVER
     // reach the SESSIONS_DIR/<profileId> filesystem paths (path traversal) even if a
@@ -858,6 +864,14 @@ export abstract class EngineManager {
         this.logger.log(`QR code received for profile ${profileId}`);
         // A QR means the page loaded and WhatsApp is waiting for a human: not a hang.
         this.watchdog.qrIssued(profileId);
+        if (unattended && profile.lastConnectedAt) {
+          unattended = false; // once: WhatsApp draws a new QR every 20 s
+          this.notifyOrgUsers(profileId, NotificationType.DISCONNECTION,
+            '⚠️ Profile Disconnected',
+            `${profile.displayName || profileId} is offline: WhatsApp asks for its QR code to be scanned. Open the profile and scan it with the phone.`,
+            { profileId, reason: 'qr-required' },
+          ).catch(err => this.logger.warn(`Notification error (qr-required): ${err.message}`));
+        }
         
         try {
           // Convert QR string to data URL for frontend <img> display
@@ -1041,7 +1055,7 @@ export abstract class EngineManager {
             await new Promise(resolve => setTimeout(resolve, delay));
             
             try {
-              const result = await this.connectProfile(profileId);
+              const result = await this.connectProfile(profileId, true);
               if (result.status === 'connecting' || result.status === 'already_connected') {
                 this.logger.log(`Auto-retry successful for ${profileId} on attempt ${attempt}`);
                 return; // Success, exit the retry loop

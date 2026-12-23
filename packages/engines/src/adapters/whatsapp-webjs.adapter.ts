@@ -47,12 +47,15 @@ const DROPPED_CALL_LOG_NOTE_MS = 60_000;
 /** Reasons the adapter reports through onDisconnected when the browser side failed, not WhatsApp. */
 export const BROWSER_LOSS_REASONS = {
   pageCrashed: 'PAGE_CRASHED',
+  pageFrozen: 'PAGE_FROZEN',
   browserClosed: 'BROWSER_CLOSED',
   memoryLimit: 'MEMORY_LIMIT',
 } as const;
 
-/** How often a ready profile's Chromium memory is measured. */
-const MEMORY_CHECK_MS = 60_000;
+/** How often a ready profile's page is asked for an answer and its Chromium's memory is measured. */
+const WATCH_MS = 60_000;
+/** A page that has not answered for this many checks is frozen: far longer than the work of a busy page takes. */
+const PAGE_FROZEN_CHECKS = 3;
 // A profile restarted for memory is not restarted for memory again this soon: if its normal size is above the
 // limit, a restart every few minutes would only take it offline. A crash is still recovered meanwhile.
 const MEMORY_RECYCLE_COOLDOWN_MS = 30 * 60_000;
@@ -98,7 +101,9 @@ export class WhatsAppWebJsAdapter implements IWhatsAppEngine {
   private lostClients = new WeakSet<object>();
   // Clients the adapter let go of itself (destroy, logout): their browser closing is not a loss.
   private releasedClients = new WeakSet<object>();
-  private memoryTimer: ReturnType<typeof setInterval> | null = null;
+  private watchTimer: ReturnType<typeof setInterval> | null = null;
+  /** The checks the page's last question has been open for; 0 once the page answered it. */
+  private unansweredChecks = 0;
   private warnedMemoryCooldown = false;
   private warnedMemoryOnCall = false;
 
@@ -238,7 +243,14 @@ export class WhatsAppWebJsAdapter implements IWhatsAppEngine {
     this.client.on('disconnected', (reason: string) => {
       // A browser loss already reported for this client is the same disconnect: report it once.
       if (this.lostClients.has(client)) return;
-      console.log(`[WhatsApp-WebJS] Disconnected for profile ${this.config?.profileId}: ${reason}`);
+      // The address WhatsApp Web reloads to after a logout says why: logout_reason 1 or 2 when the sync with the phone
+      // failed, 3 when WhatsApp locked the account (with its message), none when the device was removed, on the phone or
+      // by WhatsApp.
+      let at = '';
+      try {
+        at = ` at ${(client as any).pupPage.url()}`;
+      } catch { /* the page is gone; the disconnect is reported all the same */ }
+      console.log(`[WhatsApp-WebJS] Disconnected for profile ${this.config?.profileId}: ${reason}${at}`);
       this.status = {
         isConnected: false,
         isAuthenticated: false,
@@ -441,7 +453,7 @@ export class WhatsAppWebJsAdapter implements IWhatsAppEngine {
     if (this.client) {
       // whatsapp-web.js logout() closes the browser: that close is ours, not a loss.
       this.releasedClients.add(this.client);
-      this.stopMemoryWatch();
+      this.stopWatch();
       try {
         await this.client.logout();
       } catch (e) {
@@ -458,7 +470,7 @@ export class WhatsAppWebJsAdapter implements IWhatsAppEngine {
     // closed, so a send still in flight fails against the closing browser instead of finding no client and
     // reading as sent.
     this.releasedClients.add(client);
-    this.stopMemoryWatch();
+    this.stopWatch();
     try {
       await client.destroy();
     } catch (e) {
@@ -469,23 +481,47 @@ export class WhatsAppWebJsAdapter implements IWhatsAppEngine {
   }
 
   /**
-   * whatsapp-web.js reports WhatsApp's own disconnects, never a crashed page or a dead browser: on 2026-10-31
-   * the OOM killer took a profile's renderer and the profile read "connected" with a dead page for 21 hours.
-   * Report those as disconnects, so the engine-managers recycle the engine from its stored session, and do the
-   * same for a Chromium whose memory passes WWEBJS_MEMORY_LIMIT_MB, before the host runs out.
+   * whatsapp-web.js reports WhatsApp's own disconnects, never a crashed or frozen page or a dead browser: on
+   * 2026-10-31 the OOM killer took a profile's renderer and the profile read "connected" with a dead page for 21
+   * hours. Report those as disconnects, so the engine-managers recycle the engine from its stored session, and do
+   * the same for a Chromium whose memory passes WWEBJS_MEMORY_LIMIT_MB, before the host runs out.
    */
   private watchBrowser(client: Client): void {
     if (client !== this.client || this.releasedClients.has(client)) return; // destroyed while connecting
-    (client as any).pupPage?.on?.('error', () => this.reportBrowserLoss(client, BROWSER_LOSS_REASONS.pageCrashed));
+    const page = (client as any).pupPage;
+    page?.on?.('error', () => this.reportBrowserLoss(client, BROWSER_LOSS_REASONS.pageCrashed));
+    // Nobody sees the page's dialogs, and one left open stops the page. A logout reloads WhatsApp Web, which can ask
+    // first whether to leave the page (beforeunload): unanswered, the logout never ended and was never reported.
+    page?.on?.('dialog', (dialog: any) => dialog.accept().catch(() => undefined));
     (client as any).pupBrowser?.on?.('disconnected', () =>
       this.reportBrowserLoss(client, BROWSER_LOSS_REASONS.browserClosed),
     );
     const limitMb = memoryLimitMb(process.env.WWEBJS_MEMORY_LIMIT_MB);
-    this.stopMemoryWatch();
-    if (limitMb > 0) {
-      this.memoryTimer = setInterval(() => this.checkMemory(client, limitMb), MEMORY_CHECK_MS);
-      this.memoryTimer.unref?.();
+    this.stopWatch();
+    this.unansweredChecks = 0;
+    this.watchTimer = setInterval(() => {
+      this.checkPage(client);
+      if (limitMb > 0) this.checkMemory(client, limitMb);
+    }, WATCH_MS);
+    this.watchTimer.unref?.();
+  }
+
+  /**
+   * A frozen page answers nothing, yet its engine still reads connected and every send runs into its timeout. The page
+   * is asked for a constant, one question at a time; an error is an answer too. Checks are counted, not time, so a host
+   * that was suspended does not read as a frozen page. Before the page is ready, the connect watchdog watches it.
+   */
+  private checkPage(client: Client): void {
+    if (client !== this.client || !this.isReady()) return;
+    if (this.unansweredChecks > 0) {
+      if (this.unansweredChecks++ >= PAGE_FROZEN_CHECKS) this.reportBrowserLoss(client, BROWSER_LOSS_REASONS.pageFrozen);
+      return;
     }
+    this.unansweredChecks = 1;
+    const answered = () => {
+      this.unansweredChecks = 0;
+    };
+    Promise.resolve((client as any).pupPage?.evaluate?.('1')).then(answered, answered);
   }
 
   /**
@@ -529,16 +565,16 @@ export class WhatsAppWebJsAdapter implements IWhatsAppEngine {
     return processTreeRssAnonMb(pid);
   }
 
-  private stopMemoryWatch(): void {
-    if (this.memoryTimer) clearInterval(this.memoryTimer);
-    this.memoryTimer = null;
+  private stopWatch(): void {
+    if (this.watchTimer) clearInterval(this.watchTimer);
+    this.watchTimer = null;
   }
 
   /** Once per client, and only for the client this adapter still holds: its own destroy() is not a loss. */
   private reportBrowserLoss(client: Client, reason: string): void {
     if (client !== this.client || this.releasedClients.has(client) || this.lostClients.has(client)) return;
     this.lostClients.add(client);
-    this.stopMemoryWatch();
+    this.stopWatch();
     console.warn(
       `[WhatsApp-WebJS] ${reason} for profile ${this.config?.profileId}: reported as a disconnect to recycle its engine from the stored session`,
     );
