@@ -2,9 +2,9 @@
 // apps/api/src/modules/messages/ops-alert.ts
 //
 // Sent through ANOTHER connected profile of the organization, one not in a quiet alarm itself: the alert may be about a
-// profile whose own session is in doubt. Never to that profile's own number (it would arrive there as an incoming
-// message). A failed send is logged, never thrown: an alert must not break what raised it. The quiet-profile alarm and
-// the call media alert use it.
+// profile whose own session is in doubt. The oldest one sends it; when that cannot, the next one tries. Never to that
+// profile's own number (it would arrive there as an incoming message). A failed send is logged, never thrown: an alert
+// must not break what raised it. The quiet-profile alarm, the call media alert and the overdue-backup alert use it.
 import { normalizePhone } from '@multiwa/core';
 import { prisma } from '@multiwa/database';
 import type { MessagesService } from './messages.service';
@@ -23,6 +23,9 @@ const reason = (e: unknown) => {
 // Digits of a number or JID ("+62 812-3456-789", "62812…@s.whatsapp.net"). A local 0… counts with the default country code, the way normalizeJid sends it.
 const digits = (s: unknown) => normalizePhone(String(s).replace(/@.*$/, ''));
 
+// How many profiles try a number: one that nobody can reach (a typo) must not cost a send from every profile there is.
+const MAX_SENDERS = 3;
+
 export interface OpsAlert {
   /** Names the alert in the logs, e.g. "Quiet-profile alarm for <profile id>". */
   what: string;
@@ -39,12 +42,13 @@ export interface OpsAlert {
 export async function sendOpsAlert(messages: Pick<MessagesService, 'sendText'>, logger: { warn: (m: string) => void }, alert: OpsAlert): Promise<void> {
   const to = Array.isArray(alert.recipients) ? alert.recipients.filter((r): r is string => typeof r === 'string') : [];
   if (!to.length) return;
-  const sender = await prisma.profile.findFirst({
+  const senders = await prisma.profile.findMany({
     where: { id: { not: alert.excludeProfileId }, status: 'connected', quietAlarmAt: null, workspace: { organizationId: alert.organizationId } },
     orderBy: { createdAt: 'asc' },
     select: { id: true },
+    take: MAX_SENDERS,
   });
-  if (!sender) {
+  if (!senders.length) {
     logger.warn(`${alert.what}: no other connected profile to send it through, bell only`);
     return;
   }
@@ -55,11 +59,19 @@ export async function sendOpsAlert(messages: Pick<MessagesService, 'sendText'>, 
     const phone = digits(recipient);
     if ((own && phone === own) || sent.has(phone)) continue;
     sent.add(phone);
-    try {
-      const res = await messages.sendText({ profileId: sender.id, to: recipient, text: alert.text });
-      if (res?.success === false) logger.warn(`${alert.what} not sent through ${sender.id}: ${clean(res.error ?? 'failed')}`);
-    } catch (e) {
-      logger.warn(`${alert.what} not sent through ${sender.id}: ${reason(e)}`);
+    // A connected profile may still fail to send: its page is frozen, or it is at its daily limit. A send that timed out
+    // may arrive as well: an alert twice is better than none.
+    for (const { id } of senders) {
+      let why: string;
+      try {
+        const res = await messages.sendText({ profileId: id, to: recipient, text: alert.text });
+        if (res?.success !== false) break;
+        why = clean(res.error ?? 'failed');
+      } catch (e) {
+        why = reason(e);
+      }
+      logger.warn(`${alert.what} not sent through ${id}: ${why}`);
+      if (why === 'REPEAT_SUPPRESSED') break; // the number got this text within the last minute
     }
   }
 }

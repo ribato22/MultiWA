@@ -4,7 +4,7 @@ import { BadRequestException, HttpException, Logger } from '@nestjs/common';
 
 vi.mock('@multiwa/database', () => ({
   prisma: {
-    profile: { findMany: vi.fn(), updateMany: vi.fn(), findFirst: vi.fn() },
+    profile: { findMany: vi.fn(), updateMany: vi.fn() },
     message: { findFirst: vi.fn() },
   },
 }));
@@ -27,11 +27,14 @@ const inNewYork = { workspace: { organizationId: 'o1', organization: { timezone:
 let messages: { sendText: ReturnType<typeof vi.fn> };
 let notifications: { createForOrg: ReturnType<typeof vi.fn> };
 let cron: QuietProfileCron;
+let senders: { id: string }[];
+// The sweep lists every profile; an alarm then asks for the ones that are connected.
+const profiles = (...rows: unknown[]) => db.profile.findMany.mockImplementation(async (q: any) => (q.where ? senders : rows));
 
 beforeEach(() => {
   db.profile.findMany.mockReset();
+  senders = [{ id: 'p2' }];
   db.profile.updateMany.mockReset().mockResolvedValue({ count: 1 });
-  db.profile.findFirst.mockReset().mockResolvedValue({ id: 'p2' });
   db.message.findFirst.mockReset();
   messages = { sendText: vi.fn().mockResolvedValue({ success: true }) };
   notifications = { createForOrg: vi.fn().mockResolvedValue([]) };
@@ -47,7 +50,7 @@ const lastIncoming = (iso: string | null) => db.message.findFirst.mockResolvedVa
 
 describe('QuietProfileCron', () => {
   it('raises once after 2 active hours: bell, then WhatsApp through another connected profile', async () => {
-    db.profile.findMany.mockResolvedValue([profile()]);
+    profiles(profile());
     lastIncoming('2026-10-28T03:30:00Z'); // 10:30 WIB, 150 active minutes ago
 
     await cron.checkQuietProfiles(NOW);
@@ -60,10 +63,11 @@ describe('QuietProfileCron', () => {
       profileId: 'p1',
       kind: 'quiet_profile',
     });
-    expect(db.profile.findFirst).toHaveBeenCalledWith({
+    expect(db.profile.findMany).toHaveBeenCalledWith({
       where: { id: { not: 'p1' }, status: 'connected', quietAlarmAt: null, workspace: { organizationId: 'o1' } },
       orderBy: { createdAt: 'asc' },
       select: { id: true },
+      take: 3,
     });
     expect(messages.sendText).toHaveBeenCalledTimes(2);
     expect(messages.sendText).toHaveBeenCalledWith({ profileId: 'p2', to: '628111000111', text });
@@ -71,7 +75,7 @@ describe('QuietProfileCron', () => {
   });
 
   it('counts only active hours: a silence from 21:30 WIB waits for the morning', async () => {
-    db.profile.findMany.mockResolvedValue([profile()]);
+    profiles(profile());
     lastIncoming('2026-10-27T14:30:00Z'); // 21:30 WIB
 
     await cron.checkQuietProfiles(at('2026-10-27T23:59:00Z')); // 06:59 WIB: 30 active minutes
@@ -83,7 +87,7 @@ describe('QuietProfileCron', () => {
 
   it("counts the active hours of the organization's time zone, and writes its times in the texts", async () => {
     // 10:30 to 13:00 in Jakarta is 22:30 to 01:00 in New York: outside its active hours, nothing counts.
-    db.profile.findMany.mockResolvedValue([profile(inNewYork)]);
+    profiles(profile(inNewYork));
     lastIncoming('2026-10-28T03:30:00Z');
     await cron.checkQuietProfiles(NOW);
     expect(db.profile.updateMany).not.toHaveBeenCalled();
@@ -96,14 +100,14 @@ describe('QuietProfileCron', () => {
   });
 
   it('a recent (re)link starts a new count', async () => {
-    db.profile.findMany.mockResolvedValue([profile({ lastConnectedAt: at('2026-10-28T05:30:00Z') })]);
+    profiles(profile({ lastConnectedAt: at('2026-10-28T05:30:00Z') }));
     lastIncoming('2026-10-25T03:00:00Z');
     await cron.checkQuietProfiles(NOW);
     expect(db.profile.updateMany).not.toHaveBeenCalled();
   });
 
   it('never raises for a profile that is not connected, and does not even look up its messages', async () => {
-    db.profile.findMany.mockResolvedValue([profile({ status: 'disconnected' })]);
+    profiles(profile({ status: 'disconnected' }));
     lastIncoming('2026-10-28T01:00:00Z');
     await cron.checkQuietProfiles(NOW);
     expect(db.profile.updateMany).not.toHaveBeenCalled();
@@ -113,7 +117,7 @@ describe('QuietProfileCron', () => {
 
   it('a disconnected profile with an open alarm is still looked up, so the alarm can close', async () => {
     const alarmAt = at('2026-10-28T05:00:00Z');
-    db.profile.findMany.mockResolvedValue([profile({ status: 'disconnected', quietAlarmAt: alarmAt })]);
+    profiles(profile({ status: 'disconnected', quietAlarmAt: alarmAt }));
     lastIncoming('2026-10-28T05:30:00Z');
     await cron.checkQuietProfiles(NOW);
     expect(db.message.findFirst).toHaveBeenCalledTimes(1);
@@ -121,7 +125,7 @@ describe('QuietProfileCron', () => {
   });
 
   it('no second alarm while one is open', async () => {
-    db.profile.findMany.mockResolvedValue([profile({ quietAlarmAt: at('2026-10-28T05:00:00Z') })]);
+    profiles(profile({ quietAlarmAt: at('2026-10-28T05:00:00Z') }));
     lastIncoming('2026-10-28T03:30:00Z');
     await cron.checkQuietProfiles(NOW);
     expect(db.profile.updateMany).not.toHaveBeenCalled();
@@ -130,7 +134,7 @@ describe('QuietProfileCron', () => {
 
   it('recovers once when a message arrives after the alarm', async () => {
     const alarmAt = at('2026-10-28T05:00:00Z'); // 12:00 WIB
-    db.profile.findMany.mockResolvedValue([profile({ quietAlarmAt: alarmAt })]);
+    profiles(profile({ quietAlarmAt: alarmAt }));
     lastIncoming('2026-10-28T05:30:00Z');
 
     await cron.checkQuietProfiles(NOW);
@@ -146,7 +150,7 @@ describe('QuietProfileCron', () => {
 
   it('turning the alarm off clears an open one without a notice', async () => {
     const alarmAt = at('2026-10-28T05:00:00Z');
-    db.profile.findMany.mockResolvedValue([profile({ settings: { quietAlarmHours: null }, quietAlarmAt: alarmAt })]);
+    profiles(profile({ settings: { quietAlarmHours: null }, quietAlarmAt: alarmAt }));
     await cron.checkQuietProfiles(NOW);
     expect(db.profile.updateMany).toHaveBeenCalledWith({ where: { id: 'p1', quietAlarmAt: alarmAt }, data: { quietAlarmAt: null } });
     expect(notifications.createForOrg).not.toHaveBeenCalled();
@@ -154,22 +158,22 @@ describe('QuietProfileCron', () => {
   });
 
   it('skips profiles without the alarm', async () => {
-    db.profile.findMany.mockResolvedValue([profile({ settings: {} })]);
+    profiles(profile({ settings: {} }));
     await cron.checkQuietProfiles(NOW);
     expect(db.message.findFirst).not.toHaveBeenCalled();
   });
 
   it('no other connected profile: bell only', async () => {
-    db.profile.findMany.mockResolvedValue([profile()]);
+    profiles(profile());
     lastIncoming('2026-10-28T03:30:00Z');
-    db.profile.findFirst.mockResolvedValue(null);
+    senders = [];
     await cron.checkQuietProfiles(NOW);
     expect(notifications.createForOrg).toHaveBeenCalledTimes(1);
     expect(messages.sendText).not.toHaveBeenCalled();
   });
 
   it('a failed WhatsApp send does not stop the others', async () => {
-    db.profile.findMany.mockResolvedValue([profile()]);
+    profiles(profile());
     lastIncoming('2026-10-28T03:30:00Z');
     messages.sendText.mockRejectedValueOnce(new Error('Profile is not connected; the message was not sent'));
     await expect(cron.checkQuietProfiles(NOW)).resolves.toBeUndefined();
@@ -178,7 +182,7 @@ describe('QuietProfileCron', () => {
 
   it('logs why the send gate refused a message: the reason is in the 429 body, not in its message', async () => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
-    db.profile.findMany.mockResolvedValue([profile()]);
+    profiles(profile());
     lastIncoming('2026-10-28T03:30:00Z');
     messages.sendText.mockRejectedValueOnce(new HttpException({ error: 'REPEAT_SUPPRESSED', retryInMs: 1000 }, 429));
 
@@ -189,7 +193,7 @@ describe('QuietProfileCron', () => {
 
   it('still logs the message of an exception that has both a message and an error code', async () => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
-    db.profile.findMany.mockResolvedValue([profile()]);
+    profiles(profile());
     lastIncoming('2026-10-28T03:30:00Z');
     messages.sendText.mockRejectedValueOnce(new BadRequestException('Invalid recipient: 628111000111'));
 
@@ -199,7 +203,7 @@ describe('QuietProfileCron', () => {
   });
 
   it('names a profile without a display name by its id', async () => {
-    db.profile.findMany.mockResolvedValue([profile({ displayName: null })]);
+    profiles(profile({ displayName: null }));
     lastIncoming('2026-10-28T03:30:00Z');
 
     await cron.checkQuietProfiles(NOW);
@@ -210,7 +214,7 @@ describe('QuietProfileCron', () => {
   });
 
   it('another process raised it first: no duplicate notice', async () => {
-    db.profile.findMany.mockResolvedValue([profile()]);
+    profiles(profile());
     lastIncoming('2026-10-28T03:30:00Z');
     db.profile.updateMany.mockResolvedValue({ count: 0 });
     await cron.checkQuietProfiles(NOW);
@@ -220,7 +224,7 @@ describe('QuietProfileCron', () => {
 
   // --- one clock -----------------------------------------------------------------------------------------------
   it('asks for the newest message by timestamp (the index) and reads its createdAt, the host clock', async () => {
-    db.profile.findMany.mockResolvedValue([profile()]);
+    profiles(profile());
     lastIncoming('2026-10-28T05:50:00Z');
     await cron.checkQuietProfiles(NOW);
     expect(db.message.findFirst).toHaveBeenCalledWith({
@@ -233,7 +237,7 @@ describe('QuietProfileCron', () => {
   it('a skewed host clock is not silence: a message stamped 7 h before it was stored does not raise the alarm', async () => {
     const createdAt = at('2026-10-28T05:50:00Z'); // 10 minutes before NOW on this host's clock
     const timestamp = new Date(createdAt.getTime() - 7 * 3_600_000); // WhatsApp's clock is 7 h behind the host's
-    db.profile.findMany.mockResolvedValue([profile()]);
+    profiles(profile());
     db.message.findFirst.mockResolvedValue({ timestamp, createdAt });
 
     await cron.checkQuietProfiles(NOW);
@@ -245,7 +249,7 @@ describe('QuietProfileCron', () => {
   // --- no silent raise -----------------------------------------------------------------------------------------
   it('a profile without an organization is skipped with one warning, and the episode is not marked raised', async () => {
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
-    db.profile.findMany.mockResolvedValue([profile({ workspace: null })]);
+    profiles(profile({ workspace: null }));
     lastIncoming('2026-10-28T03:30:00Z');
 
     await cron.checkQuietProfiles(NOW);
@@ -258,14 +262,14 @@ describe('QuietProfileCron', () => {
 
   // --- never through its own number ----------------------------------------------------------------------------
   it("never sends the alarm to the quiet profile's own number, however it is written", async () => {
-    db.profile.findMany.mockResolvedValue([
+    profiles(
       profile({
         settings: {
           quietAlarmHours: 2,
           quietAlarmNotify: ['628123456789@s.whatsapp.net', '+62 812-3456-789', '0812 3456 789', '628111000111'],
         },
       }),
-    ]);
+    );
     lastIncoming('2026-10-28T03:30:00Z');
 
     await cron.checkQuietProfiles(NOW);
@@ -276,7 +280,7 @@ describe('QuietProfileCron', () => {
   });
 
   it('a profile without a number keeps all its recipients, even one with no digits in it', async () => {
-    db.profile.findMany.mockResolvedValue([profile({ phoneNumber: null, settings: { quietAlarmHours: 2, quietAlarmNotify: ['628111000111', 'ops@lid'] } })]);
+    profiles(profile({ phoneNumber: null, settings: { quietAlarmHours: 2, quietAlarmNotify: ['628111000111', 'ops@lid'] } }));
     lastIncoming('2026-10-28T03:30:00Z');
     await cron.checkQuietProfiles(NOW);
     expect(messages.sendText).toHaveBeenCalledTimes(2);
