@@ -686,6 +686,13 @@ ops numbers through another connected profile of the same organization) and
 **one** notice when messages resume. Profiles are checked every 5 minutes. A
 disconnected profile never raises the alarm: the disconnect alert covers that.
 
+The oldest connected profile sends the WhatsApp message. When it cannot (its
+page is frozen, or it is at its daily limit), the next one tries, up to three
+for each number. The alerts about backups, calls and call recordings use the
+same numbers and go out the same way. This assumes synchronous sends: with
+`DURABLE_SEND=true` or `ENGINE_HOST=worker` the message is only queued, so no
+other profile tries when it fails later.
+
 The alarm is set per profile, on the profile page or with
 `PUT /api/v1/profiles/:id`:
 

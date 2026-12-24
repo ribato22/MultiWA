@@ -9,7 +9,7 @@ vi.mock('@multiwa/database', () => ({
   prisma: {
     organization: { findFirst: vi.fn() },
     notification: { findFirst: vi.fn() },
-    profile: { findMany: vi.fn(), findFirst: vi.fn() },
+    profile: { findMany: vi.fn() },
   },
 }));
 
@@ -31,12 +31,12 @@ beforeEach(async () => {
   vi.stubEnv('SESSIONS_DIR', dir);
   db.organization.findFirst.mockReset().mockResolvedValue({ id: 'o1', timezone: 'Asia/Jakarta' });
   db.notification.findFirst.mockReset().mockResolvedValue(null);
-  db.profile.findMany.mockReset().mockResolvedValue([
+  // The cron reads every profile's numbers; the alert then asks for the profiles that are connected.
+  db.profile.findMany.mockReset().mockImplementation(async (q: any) => q.where.status ? [{ id: 'p2' }] : [
     { settings: { quietAlarmNotify: ['628111000111'] } },
     { settings: { quietAlarmNotify: ['+62 811-1000-111', '628222000222'] } },
     { settings: null },
   ]);
-  db.profile.findFirst.mockReset().mockResolvedValue({ id: 'p2' });
   messages = { sendText: vi.fn().mockResolvedValue({ success: true }) };
   notifications = { createForOrg: vi.fn().mockResolvedValue([{ id: 'n1' }]) };
 });
