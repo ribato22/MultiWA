@@ -58,6 +58,7 @@ Under Docker Compose, the API and the worker read every variable in the `.env` n
 | `WORKER_HEALTH_PORT` | ❌ | `3002` | The worker's health check and metrics port |
 | `QUIET_ALARM_ACTIVE_HOURS` | ❌ | `07:00-22:00` | Daily window, in the time zone of the profile's organization, in which a connected profile's silence counts toward its quiet-profile alarm |
 | `QUIET_ALARM_TIMEZONE` | ❌ | `Asia/Jakarta` | Time zone of the call audio server's alert, and of the window for an organization zone this server does not know |
+| `BACKUP_ALERT_HOURS` | ❌ | `26` | Age in hours at which the newest backup is overdue and the server's owners are told; `0` turns the alert off |
 | `CALL_RING_TIMEOUT_MS` | ❌ | `90000` | A call still ringing after this long is closed as `unknown` |
 | `CALL_LOG_GRACE_MS` | ❌ | `60000` | How long a call that stopped ringing as `unknown` waits for WhatsApp's call log before the team is told about an unanswered call |
 | `CALLS_MEDIA_ENABLED` | ❌ | `false` | Answering calls in the dashboard: the media server's switch |
@@ -720,6 +721,20 @@ the default.
 ```env
 # Count silence from 08:00 to 20:00 in each organization's time zone
 QUIET_ALARM_ACTIVE_HOURS=08:00-20:00
+```
+
+---
+
+## Backup Alert
+
+### `BACKUP_ALERT_HOURS`
+**Optional** | Number (hours) | Default: `26`
+
+How old the newest complete backup of [`scripts/backup.sh`](<database-backup.md>) may get. Past it, the server's oldest organization is told: its owners and admins in the dashboard's bell, and the alarm numbers of its profiles (`quietAlarmNotify`) on WhatsApp, once a day until a backup completes. The default fits a backup every night. Set it to match a longer schedule, such as `170` for a weekly backup, or to `0` for no alert. A server that never completed a backup with the script gets none.
+
+```env
+# Backups run once a week
+BACKUP_ALERT_HOURS=170
 ```
 
 ---
