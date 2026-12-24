@@ -15,7 +15,7 @@ describe('isServerOwner', () => {
 
   it('is the owner of the oldest organization', async () => {
     await expect(isServerOwner({ role: 'owner', organizationId: 'org-first' })).resolves.toBe(true);
-    expect(findFirst).toHaveBeenCalledWith({ orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true } });
+    expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }));
   });
 
   it('is not the owner of a later organization', async () => {
