@@ -4,14 +4,18 @@
 import { ForbiddenException } from '@nestjs/common';
 import { prisma } from '@multiwa/database';
 
+/** The oldest organization: the one that set this server up. */
+export function serverOrganization() {
+  return prisma.organization.findFirst({ orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, timezone: true } });
+}
+
 /**
  * The owner of the oldest organization: whoever set this server up. Server-wide settings (SMTP, storage) are theirs
  * alone; an owner or admin of another organization on the same server does not reach them.
  */
 export async function isServerOwner(user: { role?: string; organizationId?: string } | undefined): Promise<boolean> {
   if (user?.role !== 'owner' || !user.organizationId) return false;
-  const first = await prisma.organization.findFirst({ orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true } });
-  return first?.id === user.organizationId;
+  return (await serverOrganization())?.id === user.organizationId;
 }
 
 /**

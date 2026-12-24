@@ -9,6 +9,7 @@ import { MessagesService } from './messages.service';
 import { OtpService } from './otp.service';
 import { ScheduledMessageCron } from './scheduled-message.cron';
 import { QuietProfileCron } from './quiet-profile.cron';
+import { BackupOverdueCron } from './backup-overdue.cron';
 import { SendGateService } from '@multiwa/engine-runtime';
 import { DailyResetCron } from './daily-reset.cron';
 import { InboundMediaSweepCron } from './inbound-media-sweep.cron';
@@ -28,6 +29,7 @@ import { EventsGateway } from '../events/events.gateway';
     OtpService,
     ScheduledMessageCron,
     QuietProfileCron,
+    BackupOverdueCron,
     SendGateService,
     DailyResetCron,
     InboundMediaSweepCron,

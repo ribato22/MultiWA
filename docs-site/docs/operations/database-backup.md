@@ -53,7 +53,11 @@ What the script does:
 0 2 * * * /srv/multiwa/scripts/backup.sh >> /var/log/multiwa-backup.log 2>&1
 ```
 
-A failed run exits non-zero, and cron mails its output when `MAILTO` is set. Each complete set also writes its time to `.last-backup` in the api's sessions directory. The API reports it as `multiwa_backup_last_success_timestamp_seconds`, and the sample alert `MultiWABackupStale` fires when the newest set is over 26 hours old ([Monitoring](<monitoring.md>)).
+A failed run exits non-zero, and cron mails its output when `MAILTO` is set.
+
+Each complete set also writes its time to `.last-backup` in the api's sessions directory, and the API watches it. Once the newest set is over 26 hours old, the owners and admins of the server's oldest organization get a notification in the dashboard, and the numbers set for its profiles' [quiet-profile alarm](<configuration-reference.md#quiet-profile-alarm>) a WhatsApp message, once a day until a set completes. If you back up less often than every night, set [`BACKUP_ALERT_HOURS`](<configuration-reference.md#backup_alert_hours>).
+
+The API also reports the time as `multiwa_backup_last_success_timestamp_seconds`, and the sample alert `MultiWABackupStale` fires when the newest set is over 26 hours old ([Monitoring](<monitoring.md>)).
 
 ### Off the server
 
