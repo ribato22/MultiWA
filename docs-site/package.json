@@ -52,6 +52,7 @@
   },
   "overrides": {
     "websocket-driver": "0.8.3",
-    "katex": "0.18.11"
+    "katex": "0.18.11",
+    "parse5": "^8.1.1"
   }
 }
