@@ -55,8 +55,8 @@
   "devDependencies": {
     "@types/node": "^20.19.43",
     "eslint": "^8.0.0",
-    "n8n-workflow": "^1.120.37",
-    "tsx": "^4.23.15",
+    "n8n-workflow": "^1.120.38",
+    "tsx": "^4.23.16",
     "typescript": "^5.0.0"
   },
   "peerDependencies": {
