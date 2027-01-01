@@ -1,5 +1,5 @@
 # Build stage - use node with full Chromium support for Puppeteer
-FROM node:24-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS builder
+FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS builder
 
 WORKDIR /app
 
@@ -98,7 +98,7 @@ RUN pnpm --filter @multiwa/api build
 RUN test -f apps/api/dist/main.js || (echo "::error::API build produced no dist/main.js" && exit 1)
 
 # Production stage - use Debian slim for Chromium support
-FROM node:24-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS runner
+FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS runner
 
 WORKDIR /app
 
