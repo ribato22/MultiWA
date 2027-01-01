@@ -11,7 +11,7 @@
     "test": "tsx --test src/index.test.ts"
   },
   "dependencies": {
-    "axios": "^1.22.0",
+    "axios": "^1.23.0",
     "express": "^4.22.3"
   },
   "devDependencies": {
